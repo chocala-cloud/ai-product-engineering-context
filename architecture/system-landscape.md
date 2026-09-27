@@ -1,0 +1,233 @@
+---
+type: reference
+scope: system-wide
+section_path: arc42/§5-building-blocks
+last_updated: 2026-09-27
+status: needs-review
+tags:
+  [
+    architecture,
+    c4-container,
+    system-landscape,
+    serverless,
+    amplify,
+    cognito,
+    bff,
+    cloudfront,
+    waf,
+    api-gateway,
+    lambda,
+    dynamodb,
+    cedar,
+    current-vs-target,
+  ]
+related_docs:
+  [
+    architecture/README.md,
+    architecture/system-context.md,
+    architecture/api-request-path.md,
+    repos.md,
+    repos/web-subscriptions/CONTEXT.md,
+    repos/cdk-platform-infra/CONTEXT.md,
+    integrations/amazon-cognito.md,
+    infrastructure/aws-accounts-and-environments.md,
+    infrastructure/dns-hosted-zones.md,
+    infrastructure/frontend-hosting-amplify.md,
+    infrastructure/ci-cd-github-actions.md,
+    patterns/cross-repo-infrastructure-contracts.md,
+    decisions/ADR-003-authenticate-with-cognito-managed-login.md,
+    decisions/ADR-007-api-entries-cloudfront-waf-http-apis.md,
+    decisions/ADR-009-authorization-with-cedar-policies.md,
+    decisions/ADR-010-waf-per-entry.md,
+    risks/amplify-proxy-cookie-passthrough-unverified.md,
+    methodology/ADR-023-system-architecture-overview.md,
+  ]
+---
+
+# System View: Container — the avila-labs landscape, current and target
+
+> `status` is `needs-review`: AI-drafted from the code and the agreed target views on 2026-09-24, updated 2026-09-27; awaiting a named human's curation (ADR-015). Verify every claim below before relying on it.
+
+## Summary
+
+This is the C4 **Container** view (arc42 §5, level 1): every deployable component of the avila-labs subscriptions platform and how they talk to each other — "what talks to what". It is the entry point for understanding the architecture before drilling into one repository. **As-of scope:** on 2026-09-27 the components with code are the two Next.js frontends on Amplify Hosting with their custom domains and the SSM parameters they exchange (`web-subscriptions`, HEAD `e0b3dd3`), and the Route 53 hosted zones with the dev delegation and the DNS parameters (`cdk-platform-infra`, HEAD `f09e6cf`) — **all deployed in both accounts**, verified from CloudFormation, Amplify, Route 53 and CloudTrail on 2026-09-27. The rest is the **target** the team fixed on 2026-09-24 in a set of definitive views: the web is a **backend-for-frontend (BFF)** — the browser holds only a session cookie — and the platform API has **two entries**, one for the web behind a proxy and one public — for the landing's anonymous reads and any future client presenting a Bearer JWT — both behind CloudFront + WAF and API Gateway HTTP APIs. The web repository already applies the target on its infrastructure side, behind flags: the `/api/*` proxy rule to the web API, the WAF association, and no Cognito resource of its own. The API side has no code — the web entry's repository, `bff-subscriptions`, is registered in [`repos.md`](../repos.md) as an empty directory, and the public entry's repository is not yet named — and its decisions are recorded as `proposed` ADRs; the platform's User Pool, certificates and WAF are planned, not code. Current and target are separated in the table, in the prose and in the diagram.
+
+## Components
+
+One row per container. "Status" is `current` when the component exists as code in a registered repository, `target` when it exists only in the agreed views. Owners follow the ownership table the team fixed: `cdk-platform-infra` (shared base — the zones today, the rest planned), **`bff-subscriptions`** (the **web entry** of the API — registered, an empty directory, no code), the **public API entry** repository (unnamed), the **backend services** repository (unnamed) and `web-subscriptions`. Per-module internals belong to `repos/<repo>/CONTEXT.md` and `data-models/`.
+
+| Component                                                | Responsibility                                                                                                                                                                                                                                                                                                                                | Status  | Repo / where it lives                                                                                                                                                                        |
+| -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **landing** (Next.js 15 SSR)                             | Public site at the zone apex: service offering, plans, sign-up call to action. Indexable, static-first. Amplify app `landing-<env>`. Target: reads anonymous data (plans) from the public API entry.                                                                                                                                          | current | `web-subscriptions` — `${AVILA_REPOS_ROOT}/web-subscriptions/apps/landing`                                                                                                                   |
+| **subscriptions** (Next.js 15 SSR)                       | Authenticated area at `app.<zone>`. Not indexed. Amplify app `subscriptions-<env>`. In code, behind a flag: the Amplify rule proxying `/api/*` to the web API entry. Target: the session middleware. Holds no token.                                                                                                                          | current | `web-subscriptions` — `${AVILA_REPOS_ROOT}/web-subscriptions/apps/subscriptions`                                                                                                             |
+| **Amplify Hosting** (4 apps: 2 frontends × 2 envs)       | Builds the frontends from GitHub and serves them with SSR compute behind Amplify's own CDN on their **custom domains** (on in both environments); dev behind basic auth. The `/api/*` rewrite rule and the WAF association (`ChocalaWebWaf-<env>` in `us-east-1`) are in code behind flags, off today.                                        | current | `web-subscriptions` — `${AVILA_REPOS_ROOT}/web-subscriptions/infra/lib/constructs/amplify-next-app.ts`                                                                                       |
+| **SSM Parameter Store** (contract)                       | The cross-repository interface: the web stack publishes its Amplify app IDs and URLs and, behind flags, reads the web API URL from `bff-subscriptions` and the web ACL ARN from platform infra; the platform stack publishes each zone's ID and name.                                                                                         | current | Names in `${AVILA_REPOS_ROOT}/web-subscriptions/infra/lib/config/environments.ts` and inline in `${AVILA_REPOS_ROOT}/cdk-platform-infra/infra/stacks/platform_stack.py`; rule in `patterns/` |
+| **GitHub Actions** (CI, deploy dev, deploy prod)         | Validates every pull request, deploys the dev web stack on merge, and releases production from a `v*` tag — no approval step; the tag ruleset is the gate. The platform repository has CI only; its stacks are deployed from a workstation.                                                                                                   | current | `web-subscriptions` — `${AVILA_REPOS_ROOT}/web-subscriptions/.github/workflows/ci.yml` and siblings; `${AVILA_REPOS_ROOT}/cdk-platform-infra/.github/workflows/ci.yml`                       |
+| **Route 53 hosted zones**                                | `chocala.cloud` in the prod account; `dev.chocala.cloud` in the dev account, delegated from the parent with a static NS record. Created by hand, imported by the `Platform-<env>` stack, which owns the delegation and publishes the zone ID and name. Resolve **every** host: apex, `app.` today; `auth.`, `web-api.`, `api.` in the target. | current | `cdk-platform-infra` — `${AVILA_REPOS_ROOT}/cdk-platform-infra/infra/stacks/platform_stack.py`                                                                                               |
+| **Cognito User Pool + managed login** `auth.<zone>`      | The user directory and the hosted sign-in/sign-up screens. Publishes its ID and managed-login domain to SSM. Custom domain needs a certificate in `us-east-1`.                                                                                                                                                                                | target  | `cdk-platform-infra` (planned in the author's spec; no code)                                                                                                                                 |
+| **WAF web ACLs and IP sets** (`us-east-1`)               | The rule sets each entry associates: DEV IP allowlists, rate limiting, bot control, managed rules; a reduced IP-independent set for the web API entry. Created once, associated by each consumer.                                                                                                                                             | target  | `cdk-platform-infra` (planned `PlatformGlobal-<env>`; no code)                                                                                                                               |
+| **Wildcard certificates**                                | ACM certificates covering the platform hosts under each zone (CloudFront-scoped, `us-east-1`).                                                                                                                                                                                                                                                | target  | `cdk-platform-infra` (planned `PlatformGlobal-<env>`; no code)                                                                                                                               |
+| **CloudFront + WAF — web entry** `web-api.<zone>`        | Origin for the subscriptions app's `/api/*` proxy. Adds a **secret header** (`x-origin-verify`) towards the HTTP API; AWS WAF cannot be attached to an HTTP API, so the **authorizers validate it** (401 missing, 403 wrong). Sees Amplify's IP, not the user's.                                                                              | target  | `bff-subscriptions` (registered; no code yet)                                                                                                                                                |
+| **HTTP API · web** (API Gateway, no default endpoint)    | Routes `/auth/*` to `lambda-auth` and `/v1/*` through the session authorizer to the business Lambdas, which register their routes here. Reachable only via the web entry (default `execute-api` endpoint disabled).                                                                                                                           | target  | `bff-subscriptions` (registered; no code yet)                                                                                                                                                |
+| **lambda-auth**                                          | Completes the OAuth 2.0 code flow for the web with a **confidential** Cognito client: generates PKCE and `state`, exchanges the code, stores tokens in the sessions table, issues and refreshes the session.                                                                                                                                  | target  | `bff-subscriptions` (registered; no code yet)                                                                                                                                                |
+| **Session authorizer**                                   | Attached to the HTTP API · web: checks the secret header first, then turns the `__Host-avl-session` cookie into a user context by reading the sessions table (result cached) — **resolving the tenant** into that context.                                                                                                                    | target  | `bff-subscriptions` (registered; no code yet)                                                                                                                                                |
+| **DynamoDB — sessions**                                  | Server-side session store: written by `lambda-auth`, read by the session authorizer. Holds the tokens the browser never sees.                                                                                                                                                                                                                 | target  | `bff-subscriptions` (registered; no code yet)                                                                                                                                                |
+| **Web Cognito client (confidential) + secret**           | The web's registration in the User Pool; its secret is an SSM `SecureString` parameter used only by `lambda-auth`. The public client the web stack used to create was removed from the web code on 2026-09-24.                                                                                                                                | target  | `bff-subscriptions` (registered; no code yet)                                                                                                                                                |
+| **CloudFront + WAF — public entry** `api.<zone>`         | Entry for the landing site's anonymous reads and for any future client presenting a Bearer JWT. Sees the caller's real IP. Adds its own secret header towards its HTTP API.                                                                                                                                                                   | target  | public API entry repository (name pending)                                                                                                                                                   |
+| **HTTP API · public** (API Gateway, no default endpoint) | Routes `/v1/*` through the JWT authorizer to the same business Lambdas, which register their routes here as well as in the web API.                                                                                                                                                                                                           | target  | public API entry repository (name pending)                                                                                                                                                   |
+| **JWT authorizer**                                       | Checks the secret header, validates the Cognito access token presented as `Authorization: Bearer`, and builds the **same user context** the session authorizer builds (tenant included).                                                                                                                                                      | target  | public API entry repository (name pending)                                                                                                                                                   |
+| **Business Lambdas** (`/v1/*`)                           | The domain API. Each service **registers its own routes in both HTTP APIs**; receives the user context from either authorizer; reads and writes the data tables; asks Cedar what the caller may do.                                                                                                                                           | target  | backend services repository (name pending)                                                                                                                                                   |
+| **Cedar policies**                                       | Declarative authorisation policies evaluated for each request **in-process by the Cedar library inside the business Lambdas** (not Amazon Verified Permissions).                                                                                                                                                                              | target  | backend services repository (name pending)                                                                                                                                                   |
+| **DynamoDB — data**                                      | Domain data for the business Lambdas.                                                                                                                                                                                                                                                                                                         | target  | backend services repository (name pending)                                                                                                                                                   |
+
+Every component exists once per environment; dev and prod are the same topology in different AWS accounts and DNS zones ([`infrastructure/aws-accounts-and-environments.md`](../infrastructure/aws-accounts-and-environments.md)).
+
+## How They Communicate
+
+Prose first ([ADR-006](../methodology/ADR-006-writing-conventions.md)). Contracts are referenced, never copied ([ADR-013](../methodology/ADR-013-content-origin.md)); [`repos.md`](../repos.md) holds the authoritative per-repository links. Each subsection says whether it describes current code or the target.
+
+### Browsing (current)
+
+The browser reaches **landing** over HTTPS at the zone apex (`chocala.cloud`, `dev.chocala.cloud`), resolved by the platform's hosted zones. Landing is static-first and renders no user data. Its sign-up call to action is a plain link to **subscriptions**, whose URL the CDK stack injects at build time as `NEXT_PUBLIC_SUBSCRIPTIONS_URL`. Subscriptions is served the same way at `app.<zone>`. Both are SSR Next.js apps on Amplify's `WEB_COMPUTE` platform; how Amplify builds them is in [`infrastructure/frontend-hosting-amplify.md`](../infrastructure/frontend-hosting-amplify.md). **Target:** landing also calls the **public API entry** (`api.<zone>`) for anonymous data such as plans — which `/v1/*` routes are anonymous is open ([ADR-007](../decisions/ADR-007-api-entries-cloudfront-waf-http-apis.md)).
+
+### Signing in on the web — the BFF login flow (target)
+
+The web is a backend-for-frontend: the browser never holds a token, only an opaque session cookie, and every `/api/*` call it makes stays on its own origin. The flow the team fixed, step by step ([ADR-003](../decisions/ADR-003-authenticate-with-cognito-managed-login.md)):
+
+1. The Next.js **session middleware** in the subscriptions app finds no session and redirects the browser to `/api/auth/login` — same origin.
+2. The app's **`/api/*` proxy rule** forwards that request to `web-api.<zone>/auth/login`; there **`lambda-auth`** generates the PKCE verifier and a `state`, and redirects the browser to Cognito managed login at `auth.<zone>`.
+3. The user signs in (or up) on Cognito's screens; the platform never sees a password.
+4. Cognito redirects back to `app.<zone>/api/auth/callback?code=…` — the web's hostname — and the proxy delivers the callback to `lambda-auth`.
+5. `lambda-auth` exchanges the code at Cognito's token endpoint with the web's **confidential** client (`client_id`, its secret and the `code_verifier`) and stores the resulting tokens in the **DynamoDB sessions** table.
+6. It answers with `Set-Cookie: __Host-avl-session=<id>`; because the response travels back through the proxy, the cookie is set on `app.<zone>` and stays there.
+
+Detail on the identity provider and the client: [`integrations/amazon-cognito.md`](../integrations/amazon-cognito.md).
+
+### Calling the API from the web (target)
+
+1. The browser calls `/api/v1/<resource>` on `app.<zone>` with the session cookie — same origin, so **no CORS**.
+2. Amplify's native **WAF** evaluates its rules with the user's real IP (DEV allowlist, rate limiting, bot control, managed rules) before the app sees the request.
+3. The proxy forwards to `web-api.<zone>/v1/<resource>`; the **CloudFront** distribution of the web entry adds the **secret header** towards the HTTP API.
+4. The **session authorizer** validates that header first (no WAF can do it on an HTTP API), then looks the session up in DynamoDB and builds the user context, resolving the tenant; the result is cached for subsequent calls.
+5. The **business Lambdas** receive the context and the **Cedar library** they embed decides what the caller may do ([ADR-009](../decisions/ADR-009-authorization-with-cedar-policies.md)).
+6. If the access token stored in the session has expired, the API answers `401`; the web calls `/api/auth/refresh` and `lambda-auth` renews the session with the refresh token.
+
+The two entries, the secret header and the HTTP APIs are decided in [ADR-007](../decisions/ADR-007-api-entries-cloudfront-waf-http-apis.md); the WAF rules per entry in [ADR-010](../decisions/ADR-010-waf-per-entry.md).
+
+### The public entry (target)
+
+The `api.<zone>` distribution serves the landing site's anonymous reads today and, when such clients exist, callers presenting a Cognito access token as `Authorization: Bearer`. CloudFront's WAF sees the caller's real IP and the distribution adds its secret header towards the public HTTP API; the **JWT authorizer** validates the header, then the token, and builds the **same user context** the session authorizer builds — tenant included — so the business Lambdas and Cedar do not know which entry a request came through ([ADR-007](../decisions/ADR-007-api-entries-cloudfront-waf-http-apis.md)). No client other than the landing is documented for this entry yet.
+
+### Deploying (current)
+
+**GitHub Actions** validates each pull request of `web-subscriptions` (lint, types, unit tests with coverage, build, Storybook, CDK synth, Playwright). On merge to `main`, Amplify (dev) builds both frontends from the webhook, and — when the infrastructure code under `${AVILA_REPOS_ROOT}/web-subscriptions/infra` changed — the workflow runs `cdk deploy` of the dev stack after assuming the dev deploy role through OIDC. Production is released from a `vX.Y.Z` tag: CI re-runs, the workflow moves the `deploy-prod` branch to the tagged commit, deploys the prod stack and starts one Amplify `RELEASE` job per frontend, polling until each succeeds — with **no approval step** (unavailable on the organisation's GitHub plan); who can create the tag is what the `release-tags` ruleset restricts. `cdk-platform-infra` runs CI only (pre-commit, mypy, pytest, synth); its `Platform-<env>` stacks are deployed by the platform owner from a workstation with `make deploy-prod` then `make deploy-dev`. Detail: [`infrastructure/ci-cd-github-actions.md`](../infrastructure/ci-cd-github-actions.md). The API and backend repositories do not exist yet; when they do, the same OIDC-per-repository rule applies ([ADR-006](../decisions/ADR-006-github-actions-oidc-to-aws.md)).
+
+### Sharing infrastructure values (current rule, producers arriving)
+
+The web stack publishes its Amplify app IDs and URLs to **SSM Parameter Store** — `bff-subscriptions` reads the subscriptions URL to set its Cognito client's callback and logout URLs — and, behind its flags, reads at deploy time the web API URL that `bff-subscriptions` will publish (`/avila-labs/<env>/bff-subscriptions/api-url`) and the web ACL ARN that `cdk-platform-infra` will publish (`/avila-labs/<env>/waf/amplify-web-acl-arn`); neither producer has published yet, so both flags stay off. The platform stack publishes the first platform parameters, `/avila-labs/<env>/dns/zone-id` and `/avila-labs/<env>/dns/zone-name`, with no consumer yet. The web stack no longer reads any Cognito parameter. The rule — SSM `String` parameters for shared values, SSM `SecureString` parameters for secrets (including the secret header value and the web client's secret; the Amplify GitHub token in Secrets Manager and the dev basic-auth `String` parameters are the recorded exceptions), never CloudFormation exports — is [`patterns/cross-repo-infrastructure-contracts.md`](../patterns/cross-repo-infrastructure-contracts.md).
+
+## Diagram
+
+The same landscape as the prose. **Legend:** solid boxes and arrows exist as code in `web-subscriptions` or `cdk-platform-infra` and are deployed (the `/api/*` proxy and the WAF association are behind flags, off); dashed boxes and arrows are the agreed target with no code behind them. Dev and prod are one instance each of this picture. The request path alone — the team's agreed diagram, without delivery and contracts — is drawn in [`api-request-path.md`](api-request-path.md).
+
+```mermaid
+flowchart TB
+  browser(["Subscriber's browser<br/>BFF client · session cookie only"])
+
+  subgraph dns["DNS — cdk-platform-infra"]
+    r53["Route 53 zones (imported)<br/>chocala.cloud (prod) · dev.chocala.cloud (dev)<br/>NS delegation · dns/* parameters"]
+  end
+
+  subgraph web["Frontends — web-subscriptions (Amplify Hosting)"]
+    landing["landing<br/>Next.js SSR · zone apex"]
+    subs["subscriptions<br/>Next.js SSR · app.&lt;zone&gt;<br/>native WAF · proxy /api/* · session middleware"]
+  end
+
+  subgraph identity["Identity — cdk-platform-infra"]
+    login["Cognito managed login<br/>auth.&lt;zone&gt;"]:::target
+    pool["Cognito User Pool"]:::target
+  end
+
+  subgraph apiweb["bff-subscriptions · web entry (registered, no code yet)"]
+    cfweb["CloudFront + WAF<br/>web-api.&lt;zone&gt;"]:::target
+    httpweb["HTTP API · web<br/>no default endpoint"]:::target
+    lauth["lambda-auth<br/>OAuth 2.0 · confidential client"]:::target
+    sessauth["session authorizer<br/>cookie → session"]:::target
+    sessions[("DynamoDB sessions")]:::target
+  end
+
+  subgraph apipub["Public API entry (repository name pending)"]
+    cfapi["CloudFront + WAF<br/>api.&lt;zone&gt;"]:::target
+    httppub["HTTP API · public<br/>no default endpoint"]:::target
+    jwtauth["JWT authorizer"]:::target
+  end
+
+  subgraph backend["Backend services (name pending)"]
+    lambdas["Business Lambdas<br/>routes /v1/*"]:::target
+    cedar["Cedar policies"]:::target
+    ddb[("DynamoDB data")]:::target
+  end
+
+  subgraph delivery["Delivery"]
+    gh["GitHub + Actions"]
+    ssm["SSM Parameter Store<br/>String + SecureString"]
+    secrets["Secrets Manager<br/>(GitHub token only — exception)"]
+  end
+
+  browser -->|DNS| r53
+  browser -->|HTTPS| landing
+  landing -->|CTA link| subs
+  browser -->|"HTTPS + __Host-avl-session"| subs
+  browser -.->|"login redirect"| login
+  subs -.->|"/api/* → /*"| cfweb
+  landing -.->|"anonymous /v1/* (target)"| cfapi
+  cfweb -.->|"+ secret header"| httpweb
+  httpweb -.->|"/auth/*"| lauth
+  httpweb -.->|"/v1/* (header checked by authorizer)"| sessauth
+  lauth -.->|"code exchange (PKCE + secret)"| login
+  login -.- pool
+  lauth -.->|writes| sessions
+  sessauth -.->|reads| sessions
+  httpweb -.->|context| lambdas
+
+  cfapi -.->|"+ secret header"| httppub
+  httppub -.->|"/v1/*"| jwtauth
+  httppub -.->|context| lambdas
+  lambdas -.->|permissions| cedar
+  lambdas -.-> ddb
+
+  gh -->|"webhook build dev · RELEASE job prod"| web
+  gh -->|"OIDC → cdk deploy"| web
+  r53 -->|"publishes zone id, name"| ssm
+  pool -.->|"publishes id, domain"| ssm
+  cfweb -.->|"publishes api-url"| ssm
+  ssm -->|"read at deploy (flags): api-url, web ACL ARN"| web
+  ssm -.->|"subscriptions url"| lauth
+  secrets -->|"GitHub token, dynamic ref"| web
+  web -->|"publishes app ids, urls"| ssm
+
+  classDef target stroke-dasharray: 5 5
+```
+
+## Current vs Target
+
+**Current, in code and deployed** (`web-subscriptions`, HEAD `e0b3dd3`; `cdk-platform-infra`, HEAD `f09e6cf` — deploys verified from both accounts on 2026-09-27): landing, subscriptions, their Amplify apps, branches and custom domains, dev basic auth, the SSM parameters they publish and — behind flags — read, the three GitHub Actions workflows, and the target's web-side infrastructure already applied: the Amplify rewrite rule proxying `/api/*` to the web API, the `us-east-1` WAF stack associating the platform's web ACL with both apps (both flags off), and **no Cognito resource** (the public app client an earlier version created is gone); on the platform side, the two hosted zones imported by `Platform-<env>`, the dev delegation and the DNS parameters, with the platform's CI workflow. Still missing on the web side: the session middleware in the subscriptions app.
+
+**Target, platform infrastructure** (`cdk-platform-infra`, planned in the author's spec): the User Pool, the `auth.<zone>` managed-login domain, the WAF web ACLs and IP sets in `us-east-1`, the wildcard certificates, the SSM parameters that publish them, and a `GithubAccess-<env>` stack with the OIDC deploy roles. The web's `waf` flag and every API-side component depend on these.
+
+**Target, API side** (no code yet, decisions `proposed`): `bff-subscriptions` — registered, an empty directory today — owns the **web entry**: the CloudFront + WAF distribution with its secret header, the HTTP API · web, `lambda-auth`, the session authorizer, the sessions table, the web's confidential Cognito client and its secret; a **public-entry repository not yet named** owns the `api.<zone>` distribution, the HTTP API · public and the JWT authorizer; the backend services repository owns the business Lambdas — which register their routes in both APIs — the Cedar policies and the data tables. New services and a new integration are [ADR-017](../methodology/ADR-017-feature-lifecycle.md) high-impact paths, so nothing here is implemented before the decisions below are accepted.
+
+**Resolved on 2026-09-24.** The two reconciliation questions an earlier version of this view left open are settled by the definitive views: (a) **CloudFront does not front Amplify** — the frontends keep their Amplify domain associations and Amplify's native WAF, and CloudFront + WAF fronts only the two API entries; (b) **`/api/auth/*` is owned by `lambda-auth`**, reached through the subscriptions app's `/api/*` proxy — the web is a BFF with a session cookie, and no token ever reaches the browser. The web code settles two more: the proxy is an **Amplify Hosting rewrite rule** (`/api/<*>` → the web API URL, status `200`), not a Next.js rewrite; and the web entry's repository is **`bff-subscriptions`**, whose published `api-url` parameter the web reads. The author's answers of the same day settle six more: the secret header is **validated by the authorizers** (AWS WAF cannot be attached to an HTTP API — verified against AWS documentation); secrets are **SSM `SecureString` parameters**; Cedar runs as a **library inside the Lambdas**; the **tenant is resolved by the authorizers**; each backend service **registers its own routes** in both APIs; and the **landing site also calls the public API**. What remains open — the names of the public-entry and backend repositories and whether backend services are one repository or several; which `/v1/*` routes are anonymous; the mechanism by which a service registers routes; the fields of the user context and how the tenant is derived; acceptance of the proposed session standard (lifetime, refresh, logout); CloudFront flat-rate plan limits; the proxy pass-through test ([`risks/amplify-proxy-cookie-passthrough-unverified.md`](../risks/amplify-proxy-cookie-passthrough-unverified.md)); local sign-in from `localhost`; the "RFC 10017" reference; where Cedar policies live and how they are versioned; and whether landing is meant to share the web ACL the code associates with both apps — is recorded, unresolved, under _Open items before acceptance_ in [ADR-003](../decisions/ADR-003-authenticate-with-cognito-managed-login.md), [ADR-007](../decisions/ADR-007-api-entries-cloudfront-waf-http-apis.md), [ADR-009](../decisions/ADR-009-authorization-with-cedar-policies.md) and [ADR-010](../decisions/ADR-010-waf-per-entry.md).
+
+## Related Decisions
+
+- [ADR-001](../decisions/ADR-001-separate-aws-accounts-per-environment.md): one AWS account per environment, one stack per account.
+- [ADR-002](../decisions/ADR-002-cross-repo-contracts-via-ssm-parameter-store.md): repositories share infrastructure values through SSM; each resource is owned by the repository that controls its lifecycle.
+- [ADR-003](../decisions/ADR-003-authenticate-with-cognito-managed-login.md): web subscribers authenticate through the BFF — Cognito managed login completed by `lambda-auth` with a confidential client, session in DynamoDB, `__Host-avl-session` cookie.
+- [ADR-004](../decisions/ADR-004-host-frontends-on-amplify-hosting.md): frontends on Amplify Hosting.
+- [ADR-005](../decisions/ADR-005-prod-releases-via-deploy-prod-branch.md): production releases from the `deploy-prod` branch.
+- [ADR-006](../decisions/ADR-006-github-actions-oidc-to-aws.md): GitHub Actions reaches AWS through OIDC.
+- [ADR-007](../decisions/ADR-007-api-entries-cloudfront-waf-http-apis.md): two API entries — CloudFront + WAF with a secret header in front of HTTP APIs with no default endpoint, generated from one route definition.
+- [ADR-009](../decisions/ADR-009-authorization-with-cedar-policies.md): authorisation decisions with Cedar policies in the business Lambdas.
+- [ADR-010](../decisions/ADR-010-waf-per-entry.md): which WAF rules each entry applies, and why the web API entry does not filter by IP.
+- [ADR-011](../decisions/ADR-011-hosted-zones-created-by-hand-imported-by-id.md): the hosted zones are created by hand and imported; CDK owns the records and the delegation.

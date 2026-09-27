@@ -1,0 +1,33 @@
+# Architecture Decision Records (ADRs) — arc42 §9
+
+This folder holds **product/system ADRs**: technical/architectural decisions about how _this system_ is built (gRPC vs REST, the data store, a service boundary, etc.). Decisions about how the _repository itself_ is built live in [`../methodology/`](../methodology/README.md), kept deliberately separate ([ADR-012](../methodology/ADR-012-decision-records-architecture-and-business.md)).
+
+- **Format:** Nygard + MADR frontmatter; **immutable once accepted** — supersede with a new ADR, never edit ([ADR-004](../methodology/ADR-004-adrs-immutable.md)).
+- **One decision per ADR.** Significant, hard-to-reverse, or cross-cutting decisions.
+- **Business is upstream:** an ADR references the BDR(s) that motivate it in [`../business-decisions/`](../business-decisions/README.md).
+- **The reviewer reads these:** write the `Constraints Introduced` section as clear, enforceable rules — the CI reviewer checks code against them ([ADR-011](../methodology/ADR-011-ai-mr-review-against-context.md)).
+- **Naming:** `ADR-NNN-short-slug.md`.
+
+Start by copying [`_template.md`](_template.md).
+
+## Index
+
+All ten are `proposed` (drafted 2026-09-24 — ADR-001…006 from the author's recorded rationale,
+ADR-007, 009 and 010 from the architecture views the author supplied; ADR-011 drafted 2026-09-27 from
+the `cdk-platform-infra` code and spec; accepted per ADR via PR). ADR-001…006 were updated on
+2026-09-27 for what the first real deploys changed — while `proposed`, a record is edited in place
+([ADR-004](../methodology/ADR-004-adrs-immutable.md) applies once accepted). **ADR-008 was withdrawn on
+2026-09-25 before acceptance** — it covered native clients, which are out of scope for now — and its
+number is not reused ([ADR-004](../methodology/ADR-004-adrs-immutable.md): identifiers are append-only).
+
+- [ADR-001: Isolate dev and prod in separate AWS accounts, one CDK stack per account](ADR-001-separate-aws-accounts-per-environment.md)
+- [ADR-002: Share infrastructure values between repositories through SSM Parameter Store, and let the repository that controls a resource's lifecycle own it](ADR-002-cross-repo-contracts-via-ssm-parameter-store.md)
+- [ADR-003: Authenticate web subscribers through a BFF: Cognito managed login completed by `lambda-auth` with a confidential client, session stored in DynamoDB, `__Host-avl-session` cookie](ADR-003-authenticate-with-cognito-managed-login.md)
+- [ADR-004: Host the Next.js frontends on AWS Amplify Hosting (SSR, WEB_COMPUTE), pinned to the Next.js major Amplify supports](ADR-004-host-frontends-on-amplify-hosting.md)
+- [ADR-005: Dev auto-builds main; production releases from a dedicated deploy-prod branch, driven by a `v*` tag that a ruleset restricts — no approval step](ADR-005-prod-releases-via-deploy-prod-branch.md)
+- [ADR-006: GitHub Actions authenticates to AWS through OIDC-federated roles; no long-lived credentials anywhere](ADR-006-github-actions-oidc-to-aws.md)
+- [ADR-007: Expose the platform API as API Gateway HTTP APIs behind two CloudFront + WAF entries — `web-api.<zone>` for the web BFF and `api.<zone>` for public clients — with no default endpoint and an origin-verification header](ADR-007-api-entries-cloudfront-waf-http-apis.md)
+- ADR-008 — withdrawn 2026-09-25 (native clients, out of scope for now); number reserved.
+- [ADR-009: Authorise every business request with Cedar policies evaluated against the user context built by the API authorizers](ADR-009-authorization-with-cedar-policies.md)
+- [ADR-010: Protect each entry with AWS WAF according to the client IP it can see: Amplify's native WAF for the web, a lean WAF on the web-API distribution, a full WAF on the public-API distribution](ADR-010-waf-per-entry.md)
+- [ADR-011: Route 53 hosted zones are created by hand and imported by ID; CDK owns every record inside them, including the static NS delegation of the dev zone](ADR-011-hosted-zones-created-by-hand-imported-by-id.md)

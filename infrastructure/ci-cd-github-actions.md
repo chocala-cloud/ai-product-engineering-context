@@ -1,0 +1,136 @@
+---
+type: infrastructure
+scope: system-wide
+section_path: arc42/§7-deployment
+last_updated: 2026-09-27
+status: needs-review
+tags:
+  [
+    infrastructure,
+    ci-cd,
+    github-actions,
+    oidc,
+    cdk,
+    amplify,
+    release,
+    deploy-prod,
+    rulesets,
+    environments,
+  ]
+related_docs:
+  [
+    infrastructure/README.md,
+    decisions/ADR-005-prod-releases-via-deploy-prod-branch.md,
+    decisions/ADR-006-github-actions-oidc-to-aws.md,
+    infrastructure/aws-accounts-and-environments.md,
+    infrastructure/frontend-hosting-amplify.md,
+    repos/web-subscriptions/CONTEXT.md,
+    repos/cdk-platform-infra/CONTEXT.md,
+    risks/aws-pipeline-never-executed.md,
+    risks/deploy-prod-branch-unprotected.md,
+    risks/prod-deploy-role-wildcard-permissions.md,
+    risks/prod-release-gate-is-the-tag-ruleset.md,
+  ]
+---
+
+# Infrastructure: CI/CD with GitHub Actions
+
+> `status` is `needs-review`: AI-drafted from the code on 2026-09-24, updated 2026-09-27 (`web-subscriptions` HEAD `e0b3dd3`, `cdk-platform-infra` HEAD `f09e6cf`); awaiting a named human's curation (ADR-015). Verify every claim below before relying on it.
+
+## Summary
+
+Everything that moves `web-subscriptions` from a pull request to a running environment is a GitHub Actions workflow in that repository: **CI** validates every change, **Deploy DEV** previews and applies the dev CDK stack, and **Deploy PROD** releases production from a version tag — **with no approval step**: required reviewers on environments need GitHub Enterprise for private repositories, so the release decision is the tag itself, and a ruleset limits who can create one. `cdk-platform-infra` has a **CI workflow only**; its stacks are deployed **locally with `make deploy-*`** by the platform owner. Workflows reach AWS only through OIDC-issued temporary credentials, per GitHub environment. This document is the deployment-pipeline view (arc42 §7): what runs when, with which permissions, and the GitHub-side settings the pipeline assumes. **All three `web-subscriptions` workflows have run against AWS** — verified on 2026-09-27 from CloudTrail in both accounts: the dev stack's change sets were executed from GitHub runners on every merge, and both production releases (`v0.1.0`, `v0.1.1`) deployed the prod stack and started the Amplify jobs under the prod deploy role's `GitHubActions` session ([`risks/aws-pipeline-never-executed.md`](../risks/aws-pipeline-never-executed.md), mitigated).
+
+## Current State
+
+### The composite setup action
+
+Every job starts with `${AVILA_REPOS_ROOT}/web-subscriptions/.github/actions/setup/action.yml`: pnpm from the root `package.json` `packageManager` field, Node from `.node-version` with the pnpm cache enabled, then `pnpm install --frozen-lockfile`. CI, Amplify and local machines therefore resolve Node and pnpm from the same two sources.
+
+### `CI` — `${AVILA_REPOS_ROOT}/web-subscriptions/.github/workflows/ci.yml`
+
+Runs on every pull request, on push to `main`, and as a reusable workflow (`workflow_call`) from the production release. Concurrency is keyed by workflow and ref, cancelling in-progress runs only for pull requests. Permissions are `contents: read`. Two `NEXT_PUBLIC_*` URLs are set to localhost values so the apps' environment validation passes at build time. Five jobs, four of them blocking:
+
+| Job (check name)        | What it runs                                                                                      | Blocking                 |
+| ----------------------- | ------------------------------------------------------------------------------------------------- | ------------------------ |
+| `Lint, format & types`  | Biome in CI mode with GitHub annotations; TypeScript type-check across the workspace              | yes                      |
+| `Unit tests & coverage` | Vitest with coverage; the 80 % threshold fails the job; coverage uploaded as an artefact (14 d)   | yes                      |
+| `Build`                 | Turborepo build of packages and apps; Storybook build; `cdk synth` (needs no AWS credentials)     | yes                      |
+| `E2E (Playwright)`      | Installs Chromium, builds, runs Playwright against `next start`; report uploaded on failure (7 d) | yes                      |
+| `Dependency audit`      | `pnpm audit` at moderate level                                                                    | no (`continue-on-error`) |
+
+### `Deploy DEV` — `${AVILA_REPOS_ROOT}/web-subscriptions/.github/workflows/deploy-dev.yml`
+
+Named `infra-dev.yml` in the base commit; renamed with its jobs in commit `a2ae047`. Triggered only when files under `${AVILA_REPOS_ROOT}/web-subscriptions/infra`, the lockfile or the workflow itself change (pull request or push to `main`), plus manual dispatch. Both jobs run in the GitHub environment `development`, request `id-token: write`, and assume `AWS_DEPLOY_ROLE_ARN` in `AWS_REGION` — both environment variables — through `aws-actions/configure-aws-credentials`.
+
+- On a **pull request** (`CDK diff (DEV)`): `cdk diff` of the stacks matching `ChocalaWeb*-dev`, with the diff written to the job summary so reviewers see the infrastructure change next to the code change.
+- On **push to `main`** (or dispatch) (`CDK deploy (DEV)`): `cdk deploy` of the same selection with `--require-approval never`.
+
+The selector is the `STACKS` variable, `ChocalaWeb*-<env>`: it matches the main `ChocalaWeb-<env>` stack and, once `waf.enabled` is on, the `us-east-1` `ChocalaWebWaf-<env>` stack too, so the WAF stack joins the pipeline without a workflow change. The same wildcard is what the local scripts use — `diff:dev`, `deploy:dev`, `diff:prod`, `deploy:prod` in `${AVILA_REPOS_ROOT}/web-subscriptions/infra/package.json`; the prod pair exists for a manual run and still needs an explicit `--profile avila-labs-prod`, since the repository's direnv pins dev.
+
+Concurrency groups pull-request runs per ref (cancelling superseded ones) and serialises deploys under one `deploy` key.
+
+### `Deploy PROD` — `${AVILA_REPOS_ROOT}/web-subscriptions/.github/workflows/deploy-prod.yml`
+
+Triggered by a tag matching `v*.*.*`, or manually with a choice of `all`, `landing` or `subscriptions`. A single `deploy-prod` concurrency group, never cancelled. Two jobs:
+
+1. **`Verify`** re-runs the whole `CI` workflow through `workflow_call`; nothing deploys if it fails.
+2. **`Deploy (PROD)`**, in the GitHub environment `production` — the only source of an OIDC token the prod deploy role trusts — with `contents: write` and `id-token: write`. **Nobody approves it**: the environment has no required reviewers (see _Configuration_). It then: force-pushes the workflow's commit to `refs/heads/deploy-prod` (the branch prod Amplify apps track, because a `RELEASE` job always builds a branch's latest commit); assumes the prod role; runs `cdk deploy` of the stacks matching `ChocalaWeb*-prod` with `--require-approval never`; for each selected frontend reads its Amplify app ID from SSM `/avila-labs/prod/web/<app>/amplify-app-id` and starts an Amplify `RELEASE` job on `deploy-prod`; and polls each job every 20 seconds until it reports `SUCCEED`, failing the workflow on `FAILED` or `CANCELLED`.
+
+Dev frontends need no workflow step: Amplify's auto-build on `main` deploys them on merge ([`infrastructure/frontend-hosting-amplify.md`](../infrastructure/frontend-hosting-amplify.md)). Releases so far: `v0.1.0` and `v0.1.1`.
+
+### `cdk-platform-infra`: CI only, deploys from a workstation
+
+`${AVILA_REPOS_ROOT}/cdk-platform-infra/.github/workflows/ci.yml` runs on every pull request and push to `main` (one job, `Format, types, tests, synth`, `contents: read`, no AWS): Node 22 for the CDK CLI, `uv sync --all-groups --locked`, `pre-commit run --all-files`, `mypy` strict on `infra`, `tests` and `app.py`, `pytest --cov` with the 90 % gate, `npx aws-cdk@2 synth`. There is **no deploy workflow, no GitHub environment and no deploy role** for this repository: `Platform-prod` and `Platform-dev` are deployed with `make deploy-prod` / `make deploy-dev` from a workstation with the SSO profiles, prod first ([`repos/cdk-platform-infra/CONTEXT.md`](../repos/cdk-platform-infra/CONTEXT.md)) — CloudTrail shows both change sets executed under a workstation session on 2026-09-27, prod four minutes before dev. The author's git-ignored spec plans `deploy-dev.yml` (push to `main`) and `deploy-prod.yml` (tag `v*.*.*`) plus a `GithubAccess-<env>` stack that would create the OIDC provider and one deploy role per repository — none of it is code yet.
+
+### Credentials: OIDC, no stored keys
+
+No AWS access key exists in GitHub. A job that declares `id-token: write` receives a GitHub-signed OIDC token whose subject names the repository and the GitHub environment. The `avila-labs-dev` organisation uses **immutable IDs in the `sub` claim**, so the trust policy must match with `StringEquals` on the exact subject `repo:avila-labs-dev@<org id>/web-subscriptions@<repo id>:environment:development` (dev) or `…:environment:production` (prod) — the IDs are recorded in `${AVILA_REPOS_ROOT}/web-subscriptions/infra/README.md`, not copied here. The roles, read from IAM on 2026-09-27, are `GitHubAvilaLabsDev_WebSubscriptions_Deploy` (dev) and `GitHubAvilaLabsProd_WebSubscriptions_Deploy` (prod), created by hand, each with one inline policy `cdk-deploy` and no managed policy. Both may assume the CDK bootstrap roles (`cdk-hnb659fds-*`) that actually deploy; the prod role may additionally `amplify:StartJob` / `amplify:GetJob` on the **`deploy-prod` branch of any app** in the account (`arn:aws:amplify:eu-west-1:<account>:apps/*/branches/deploy-prod` and its jobs) and `ssm:GetParameter` under `/avila-labs/prod/web/*` — narrower than the wildcard the original design recorded ([`risks/prod-deploy-role-wildcard-permissions.md`](../risks/prod-deploy-role-wildcard-permissions.md), mitigated). Account-side setup is in [`infrastructure/aws-accounts-and-environments.md`](../infrastructure/aws-accounts-and-environments.md).
+
+### What CloudTrail shows for the first day (2026-09-27)
+
+Read from both accounts' management-event history; identities are role sessions, not people, except where SSO is named:
+
+- **`ChocalaWeb-dev`** — every `ExecuteChangeSet` (eight between 16:04 and 18:48 UTC) ran under the CDK bootstrap deploy role with the session name `aws-cdk-runner`, the name CDK gives itself on a GitHub-hosted runner: the `Deploy DEV` workflow, not a workstation. Three `DeleteStack` calls by the same session between 16:36 and 16:45 UTC are CDK clearing failed first creations before retrying — the first-deploy fixes in the commit history.
+- **`ChocalaWeb-prod`** — two `ExecuteChangeSet` (18:31 and 18:54 UTC) under `aws-cdk-runner`, each followed within a minute by two `amplify:StartJob` calls (one per app) under `GitHubAvilaLabsProd_WebSubscriptions_Deploy` with session `GitHubActions`: the two runs of `Deploy PROD`, `v0.1.0` and `v0.1.1`. Both Amplify jobs per run reached `SUCCEED`.
+- **`Platform-prod` and `Platform-dev`** — `ExecuteChangeSet` under the bootstrap deploy role with session `aws-cdk-andersongonzalez`: a workstation, as recorded; prod at 17:50 UTC before dev at 17:54, the required order. One `DeleteStack` per account minutes earlier — a failed first attempt cleared by CDK.
+- **First dev builds** — the first two `amplify:StartJob` calls in dev (16:51 UTC) came from the SSO administrator session, confirming that a branch created by CloudFormation gets no build until one is started by hand; later dev builds were webhook-triggered on merge.
+- **Bootstrap** — the `CDKToolkit` stacks in both accounts were created from the SSO session on 2026-09-24, in `eu-west-1` and `us-east-1`.
+
+GitHub-side evidence (workflow run logs, the `release-tags` ruleset, the environments' variables) was not read: it needs a signed-in `gh` session.
+
+### Pinned action majors
+
+`web-subscriptions`: `actions/checkout@v5`, `actions/setup-node@v5`, `pnpm/action-setup@v4`, `actions/upload-artifact@v4`, `aws-actions/configure-aws-credentials@v4`. `cdk-platform-infra`: `actions/checkout@v5`, `actions/setup-node@v4`, `astral-sh/setup-uv@v6`.
+
+## Configuration
+
+GitHub-side settings the `web-subscriptions` workflows assume, as recorded in `${AVILA_REPOS_ROOT}/web-subscriptions/infra/README.md`; they are repository settings, not code, and were created by an administrator:
+
+| Setting                     | Value                                                                                                                                                                                                                                                                                    |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Environment `development`   | Variables `AWS_REGION`, `AWS_DEPLOY_ROLE_ARN` (the full dev role ARN); no protection rules                                                                                                                                                                                               |
+| Environment `production`    | Same variables (prod role); **no required reviewers** (needs GitHub Enterprise for a private repository); deployment branches and tags restricted to tags `v*.*.*` and branch `main` (for manual runs)                                                                                   |
+| Ruleset `release-tags`      | Target tags `v*`; restricts creations, updates and deletions; bypass: repository admins. **This is the production gate** ([`risks/prod-release-gate-is-the-tag-ruleset.md`](../risks/prod-release-gate-is-the-tag-ruleset.md))                                                           |
+| Branch protection on `main` | Recommended, not confirmed as set: required checks `Lint, format & types`, `Unit tests & coverage`, `Build`, `E2E (Playwright)`                                                                                                                                                          |
+| Ruleset on `deploy-prod`    | **None — accepted on 2026-09-27.** Any collaborator with write access can move the branch; a prod `RELEASE` job still needs prod AWS credentials, and every tagged release rewrites the branch ([`risks/deploy-prod-branch-unprotected.md`](../risks/deploy-prod-branch-unprotected.md)) |
+| `deploy-prod` branch        | Created by the first release run (`v0.1.0`), not by hand                                                                                                                                                                                                                                 |
+
+The Amplify GitHub App must be installed on the organisation for the region and limited to the repository, the organisation must allow deploy keys, and the GitHub token for Amplify (scopes `admin:repo_hook` and `repo`) stored in Secrets Manager per account — all account or organisation prerequisites, not workflow settings. So is the CDK bootstrap: `eu-west-1` for the main stack and, before `waf.enabled` is switched on, `us-east-1` for the WAF stack — a deploy of the wildcard selection fails otherwise ([`infrastructure/aws-accounts-and-environments.md`](../infrastructure/aws-accounts-and-environments.md)).
+
+## Constraints
+
+- **Every path to an environment goes through a workflow with `environment:` set**, so credentials and variables come from GitHub environments and the OIDC subject carries the environment name. A workflow that assumes an AWS role without an environment cannot be trusted by either deploy role.
+- **Prod deploys only from a `v*.*.*` tag or a manual dispatch from `main`**, and always through the `deploy-prod` branch. Nothing else may push to that branch. A `v*` tag is the release decision: never push one as a test.
+- **`Verify` before every prod deploy** — the release workflow reuses `CI`; do not add a release path that skips it.
+- **`contents: read` by default**; raise permissions per job only where needed (`contents: write` to move `deploy-prod`, `id-token: write` to assume a role).
+- **Infrastructure changes are previewed on the pull request** (`cdk diff` in the job summary) before they are applied on merge; a new web stack is named `ChocalaWeb<Suffix>-<env>` so the `ChocalaWeb*-<env>` selector picks it up, or gets an equivalent pair of jobs. Prod shows no diff before deploying: run `diff:prod` locally before tagging.
+- **A platform deploy is a local, deliberate act** by the platform owner, prod before dev, after `make check` and a read `make diff-*`; until the platform has its own deploy workflow, nothing in CI touches `Platform-<env>`.
+- **Every change to `.github/workflows/` is linted with actionlint** before merge.
+- **Pinned majors** for third-party actions; bump deliberately.
+
+## Related Decisions
+
+- [ADR-005](../decisions/ADR-005-prod-releases-via-deploy-prod-branch.md): production releases from a dedicated `deploy-prod` branch, tag-driven, the tag ruleset as the gate; dev auto-builds `main`.
+- [ADR-006](../decisions/ADR-006-github-actions-oidc-to-aws.md): GitHub Actions assumes AWS roles through OIDC; no long-lived credentials.
+- [ADR-001](../decisions/ADR-001-separate-aws-accounts-per-environment.md): one deploy role and one GitHub environment per AWS account.
