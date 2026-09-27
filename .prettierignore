@@ -1,0 +1,10 @@
+# Prettier formats Markdown only (see package.json scripts). Excluded areas:
+# NOTE: .gitignore syntax — comments MUST be on their own line (a trailing
+# "pattern # comment" is read as part of the pattern and silently matches nothing).
+node_modules/
+# momentary, local-only working space (not canonical)
+docs/
+# Claude Code tooling (skills/commands), not context documents
+.claude/
+# SDD task-orchestration scratch (git-ignored; not context documents)
+.superpowers/

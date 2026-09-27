@@ -1,0 +1,15 @@
+{
+  "name": "ai-product-engineering-context",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Tooling for the Product & Engineering Context Repository (Markdown formatting).",
+  "scripts": {
+    "format": "prettier --write \"**/*.md\"",
+    "format:check": "prettier --check \"**/*.md\"",
+    "lint": "markdownlint-cli2 \"**/*.md\" \"#docs\" \"#.claude\" \"#**/node_modules\" \"#.superpowers\""
+  },
+  "devDependencies": {
+    "markdownlint-cli2": "0.23.2",
+    "prettier": "^3.4.2"
+  }
+}

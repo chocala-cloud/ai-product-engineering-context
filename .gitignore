@@ -1,0 +1,35 @@
+# --- OS / editor cruft ---
+.DS_Store
+.idea/
+.vscode/
+.obsidian/
+
+# --- Dependencies & logs ---
+node_modules/
+*.log
+
+# --- Python artifacts (the _ci/ validators) ---
+__pycache__/
+*.py[cod]
+
+# --- Momentary working space (NOT canonical, NOT uploaded) ---
+# docs/ holds pre-implementation analysis and working notes. It is explicitly
+# excluded from the source-of-truth guarantees and is not pushed.
+# See docs/features/README.md and methodology/ADR-013-content-origin.md.
+docs/
+# .superpowers/ is agent working scratch (task briefs, reports, review packages)
+# written by the subagent-driven-development workflow — never canonical content.
+.superpowers/
+
+# --- Local dotenv overrides (private / per-developer; the example is committed) ---
+# Convention: committed non-private vars in dotenvs/*.env; private / per-env
+# overrides in dotenvs/local/*.env (kept out of git). See .envrc / ADR-024.
+dotenvs/local/*
+!dotenvs/local/example.env
+
+# --- .claude/ is intentionally TRACKED ---
+# Shared agent config / skills travel with the repository, so .claude/ is NOT
+# ignored here. Only personal, machine-local overrides are kept out of git:
+.claude/settings.local.json
+# Git worktrees created under .claude/worktrees/ are local working copies, not content.
+.claude/worktrees/

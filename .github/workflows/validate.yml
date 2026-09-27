@@ -1,0 +1,154 @@
+# validate.yml — validation for the Product & Engineering Context Repository.
+#
+# One layer runs here: documentation validation against this repo's own
+# conventions (see _ci/ and the methodology ADRs):
+#
+#   1. frontmatter          -> ADR-006  (required frontmatter, enums, dates)     [blocking]
+#   2. links                -> ADR-006  (repo-relative Markdown links resolve)   [blocking]
+#   2b. repo-refs           -> ADR-024  (cross-repo refs are env-anchored)       [blocking]
+#   2c. validators-behaviour           (the validators' single-file contract)    [blocking]
+#   2d. constraints-digest  -> ADR-027  (the always-loaded digest is current)    [blocking]
+#   3. markdown-lint        -> ADR-006  (mechanical Markdown style)              [blocking]
+#   3b. format-check        -> ADR-006  (Prettier-formatted Markdown)            [blocking]
+#   4. freshness            -> ADR-016  (>90d since last_updated -> owner triage) [scheduled, advisory]
+#
+# The agentic conformance review (ADR-011) and the link-or-N/A merge gate (ADR-017)
+# run in the *code* repositories' workflows, not here.
+#
+# Secret scanning and CodeQL are GitHub repository settings (Security → Code
+# security), not workflow jobs — enable them there.
+
+name: validate
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: "0 7 * * 1" # weekly freshness backstop (ADR-016), Monday 07:00 UTC
+
+permissions:
+  contents: read
+
+env:
+  PYTHON_VERSION: "3.13"
+  NODE_VERSION: "20"
+
+jobs:
+  # --- (1) Frontmatter validation (ADR-006) — BLOCKING ---
+  frontmatter:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - run: pip install --quiet pyyaml
+      - run: python _ci/validate_frontmatter.py
+
+  # --- (2) Link integrity (ADR-006) — BLOCKING ---
+  links:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - run: python _ci/check_links.py
+
+  # --- (2b) Cross-repo reference integrity (ADR-024) — BLOCKING ---
+  # AVILA_REPOS_ROOT is deliberately unset in CI: the convention check (env-anchored,
+  # registered-repo names from repos.md, no bare in-repo paths) runs; on-disk
+  # resolution is skipped because the code repositories are not checked out here.
+  # `make require-env` is the consumption-time gate that demands the env locally.
+  repo-refs:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - run: python _ci/validate_repo_refs.py
+
+  # --- (2d) The always-loaded constraints digest is current (ADR-027) — BLOCKING ---
+  # The digest in .claude/rules/ is generated from every methodology ADR's
+  # `Constraints Introduced` section. This job fails if an ADR changed its constraints
+  # without regenerating it, which is what keeps a generated file from becoming a
+  # forked copy. Fix with `make constraints`.
+  constraints-digest:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - run: python _ci/gen_constraints.py --check
+
+  # --- (2c) The validators' own behaviour — BLOCKING ---
+  # Guards the single-file contract the PostToolUse edit hook depends on: a path
+  # argument narrows the scan, and a path that is non-Markdown, missing, outside the
+  # repo, or inside an excluded directory is a successful no-op rather than a silent
+  # full scan. Needs no Node.
+  #
+  # `_ci/test-edit-hook.sh` is deliberately NOT run here: it exercises the Claude Code
+  # hook, which needs python3 *and* npx in one job and never executes in CI. It stays
+  # a local test — see CONTRIBUTING.md (`make test-ci`).
+  validators-behaviour:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - run: pip install --quiet pyyaml
+      - run: bash _ci/test-single-file.sh
+
+  # --- (3) Mechanical Markdown style (ADR-006) — BLOCKING ---
+  markdown-lint:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+
+  # --- (3b) Prettier format check (ADR-006) — BLOCKING ---
+  # Docs must be Prettier-formatted. `make format` (or the Claude format-on-write
+  # hook in .claude/) fixes them locally.
+  format-check:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - run: npm run format:check
+
+  # --- (4) Freshness backstop (ADR-016) — SCHEDULED, ADVISORY ---
+  # Runs only on the weekly schedule. Surface the output in Slack #engineering for
+  # owner triage (ADR-016). Never blocks.
+  freshness:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - run: pip install --quiet pyyaml
+      - run: python _ci/flag_stale_docs.py

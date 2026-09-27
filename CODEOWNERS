@@ -1,0 +1,31 @@
+# CODEOWNERS — ownership boundaries (see methodology/ADR-014-ownership.md)
+#
+# Platform is the custodian of the method, structure, and cross-cutting commons.
+# Domain content is owned by the squads that hold the knowledge.
+#
+# PLACEHOLDER: @avila-labs-dev/platform is GitHub team syntax (@<org>/<team>). The team
+# must exist in the avila-labs-dev organization, with write access to this repository,
+# before GitHub will honour these lines. Replace / add @avila-labs-dev/<squad> teams as
+# domain ownership is assigned.
+
+# --- Commons + method (Platform, custodian) ---
+/methodology/          @avila-labs-dev/platform
+/AGENTS.md             @avila-labs-dev/platform
+/README.md             @avila-labs-dev/platform
+/glossary/             @avila-labs-dev/platform
+/repos.md              @avila-labs-dev/platform
+/risks/                @avila-labs-dev/platform
+/patterns/             @avila-labs-dev/platform
+/infrastructure/       @avila-labs-dev/platform
+/engineering-corpus/   @avila-labs-dev/platform
+/.github/              @avila-labs-dev/platform
+/_ci/                  @avila-labs-dev/platform
+*_template.md          @avila-labs-dev/platform
+
+# --- Domain content (the squads that hold the knowledge) ---
+# /decisions/           @avila-labs-dev/<squad>
+# /business-decisions/  @avila-labs-dev/<squad>
+# /flows/               @avila-labs-dev/<squad>
+# /data-models/         @avila-labs-dev/<squad>
+# /tenants/             @avila-labs-dev/<squad>
+# /repos/               @avila-labs-dev/<squad>
