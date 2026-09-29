@@ -2,7 +2,7 @@
 type: adr
 scope: system-wide
 section_path: arc42/§9-decisions
-last_updated: 2026-09-27
+last_updated: 2026-09-28
 status: proposed
 authors: []
 tags:
@@ -55,7 +55,7 @@ every entry distribution stamps a **secret header** that the API's **authorizers
 else, so nothing can reach the API except through its CloudFront entry. Each backend service declares its
 routes **once** and registers them in **both** HTTP APIs, and both authorizers hand the business Lambdas the
 **same user context**, so the backend does not know which door a request came through. The web entry
-belongs to the `bff-subscriptions` repository; the public entry to a repository not yet named.
+belongs to the `bff-web` repository; the public entry to a repository not yet named.
 
 ## Motivation / Context
 
@@ -79,7 +79,7 @@ The views the author supplied on 2026-09-24 settle it. Three requirements drove 
   directly sees those clients' IPs. IP-based rules therefore belong in different places
   ([ADR-010](ADR-010-waf-per-entry.md)).
 
-**On the API side none of this exists as code** on 2026-09-27: `bff-subscriptions` is an empty directory,
+**On the API side none of this exists as code** on 2026-09-27: `bff-web` is an empty directory,
 there is no backend-services repository, no CloudFront distribution, no Lambda. On the web side the
 matching pieces landed in `web-subscriptions` with its base commit `fe564da` and hold at HEAD `e0b3dd3`:
 the `/api/<*>` proxy is an Amplify Hosting rewrite rule behind the `webApi.enabled` flag, the WAF
@@ -100,7 +100,7 @@ silent this record says so.
    CloudFront rather than on the API. The Lambdas, their Cedar policies and their DynamoDB tables live in
    the backend-services repository (name pending; one repository or one per service is open item 2).
 2. **Two HTTP APIs, one per entry, with routes declared once by their service.** The **web API**
-   (`bff-subscriptions`) routes `/auth/*` to `lambda-auth` (the OAuth 2.0 client of
+   (`bff-web`) routes `/auth/*` to `lambda-auth` (the OAuth 2.0 client of
    [ADR-003](ADR-003-authenticate-with-cognito-managed-login.md)) and protects `/v1/*` with the **session
    authorizer** (cookie → session in DynamoDB `sessions`); the **public API** (repository name pending)
    protects `/v1/*` with the **JWT authorizer**, which validates a Cognito access token presented as
@@ -128,7 +128,7 @@ silent this record says so.
    first placed the validation in the WAF; this authorizer-side model is **recorded pending the author's
    confirmation** (open item 7). Each entry has its **own** secret value, stored as an SSM SecureString
    parameter owned by the entry's repository — proposed name `/avila-labs/<env>/<entry-repo>/origin-verify`,
-   e.g. `/avila-labs/dev/bff-subscriptions/origin-verify` — and rotated by updating the parameter and the
+   e.g. `/avila-labs/dev/bff-web/origin-verify` — and rotated by updating the parameter and the
    distribution's origin header in one deployment, with a short overlap window in which the authorizer
    accepts the previous value. The authorizer's **identity sources include the header and the cookie or
    `Authorization` header**, so a cached authorizer decision is never reused for a request that lacks the
@@ -146,11 +146,13 @@ silent this record says so.
    reachable without a principal is open item 3. No cookie-based route exists on the public API.
 8. **One user context for every Lambda.** The session authorizer (web) and the JWT authorizer (public)
    both produce the **same context shape** — the principal the business Lambdas and Cedar
-   ([ADR-009](ADR-009-authorization-with-cedar-policies.md)) reason about; the tenant is resolved by the
-   authorizers and travels in it. A Lambda never inspects a cookie or a JWT.
+   ([ADR-009](ADR-009-authorization-with-cedar-policies.md)) reason about; the organization named by the
+   request's `X-Org-Id` header is resolved by the authorizers against memberships and travels in it as
+   `orgId` ([ADR-012](ADR-012-organizations-resolved-by-authorizers.md)). A Lambda never inspects a cookie,
+   a JWT or that header.
 9. **Ownership by lifecycle** ([ADR-002](ADR-002-cross-repo-contracts-via-ssm-parameter-store.md)):
    `cdk-platform-infra` owns the hosted zones, the wildcard certificates and the WAF web ACLs and IP sets;
-   `bff-subscriptions` owns the `web-api.*` distribution, the web HTTP API, `lambda-auth`, the session
+   `bff-web` owns the `web-api.*` distribution, the web HTTP API, `lambda-auth`, the session
    authorizer, the `sessions` table, the web's confidential Cognito client and the web entry's secret
    header; the public-entry repository (name pending) owns the `api.*` distribution, the public HTTP API,
    the JWT authorizer and its secret header; the backend-services repository owns the Lambdas, the Cedar
@@ -167,7 +169,7 @@ flowchart LR
     landing["landing · chocala.cloud"]
     app["app.&lt;zone&gt;<br/>Next.js SSR · native WAF<br/>proxy /api/&lt;*&gt; → web-api"]
   end
-  subgraph bff["bff-subscriptions · web entry"]
+  subgraph bff["bff-web · web entry"]
     cfweb["CloudFront + WAF<br/>web-api.&lt;zone&gt;"]
     webapi["HTTP API · web<br/>no default endpoint"]
     lauth["lambda-auth"]
@@ -315,7 +317,7 @@ flowchart LR
 
 ## Open items before acceptance
 
-Settled on 2026-09-24 and removed from this list: the web-entry repository is `bff-subscriptions`; backend
+Settled on 2026-09-24 and removed from this list: the web-entry repository is `bff-web`; backend
 services register their own routes (model B); the dev hostnames are `web-api.dev.chocala.cloud` and
 `api.dev.chocala.cloud`; the landing calls the public API. Still open:
 
@@ -341,7 +343,7 @@ services register their own routes (model B); the dev hostnames are `web-api.dev
 ## Next Steps
 
 - Register the public-entry and backend-services repositories in [`repos.md`](../repos.md) once named
-  (open items 1–2) and give each a `CONTEXT.md`; `bff-subscriptions` is registered as planned.
+  (open items 1–2) and give each a `CONTEXT.md`; `bff-web` is registered as planned.
 - Run the Amplify proxy test before any other work on the web entry (open item 5).
 - Define the user context contract shared with ADR-003 and ADR-009.
 

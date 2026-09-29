@@ -1,0 +1,189 @@
+---
+type: flow
+scope: system-wide
+section_path: arc42/§6-runtime
+last_updated: 2026-09-29
+status: needs-review
+tags:
+  [
+    flow,
+    onboarding,
+    registration,
+    login,
+    person,
+    organization,
+    invitation,
+    session,
+    target,
+  ]
+related_docs:
+  [
+    flows/README.md,
+    decisions/ADR-003-authenticate-with-cognito-managed-login.md,
+    decisions/ADR-012-organizations-resolved-by-authorizers.md,
+    decisions/ADR-013-onboarding-user-driven-free-tier.md,
+    decisions/ADR-014-subscriptions-and-billing-boundary.md,
+    data-models/person.md,
+    data-models/identity.md,
+    data-models/organization.md,
+    data-models/membership.md,
+    data-models/invitation.md,
+    integrations/amazon-cognito.md,
+    architecture/api-request-path.md,
+    repos.md,
+  ]
+---
+
+# Flow: Onboarding — register, create the person and the organization, invite and join
+
+> `status` is `needs-review`, and this flow is **target**: it describes the agreed design of
+> 2026-09-28/29 ([ADR-012](../decisions/ADR-012-organizations-resolved-by-authorizers.md),
+> [ADR-013](../decisions/ADR-013-onboarding-user-driven-free-tier.md)); no repository implements it yet.
+> The folder's rule that a flow follows implementation still applies — this document exists so that the
+> implementation has one description to match, and it will be re-verified against code at that point.
+
+## Summary
+
+A person from a company registers on the web, gives their name and the company's name, lands in the
+company's workspace on the free tier, and invites one or two colleagues, who follow a link, register and
+join. Every step is a request the person makes; what the app shows next is derived from what exists
+(identity, person, memberships), so the flow can be abandoned and resumed at any point.
+
+## Actors
+
+- **Person** — the human in the browser (first the founder, then an invited colleague).
+- **Amazon Cognito managed login** — renders sign-up and sign-in; issues the `sub`.
+- **`subscriptions` web app** (`web-subscriptions`) — Next.js middleware and screens; proxies `/api/*`.
+- **`lambda-auth` and the session authorizer** (`bff-web`).
+- **`svc-identity`**, **`svc-person`**, **`svc-organizations`** — the owners of identities, persons, and
+  organizations / memberships / invitations.
+
+## Repositories Involved
+
+| Repository           | Role in this flow                                                                                         |
+| -------------------- | --------------------------------------------------------------------------------------------------------- |
+| `web-subscriptions`  | Middleware redirects to login; screens for person, organization, invitations; derives the next step       |
+| `bff-web`            | `lambda-auth` (login, callback, refresh, logout, `GET /auth/session`), the session authorizer, `sessions` |
+| `svc-identity`       | `identities`; `Register` invoked by `lambda-auth`; consumes `person.created`                              |
+| `svc-person`         | `persons`; `POST /v1/me`; emits `person.created`                                                          |
+| `svc-organizations`  | `organizations`, `memberships`, `invitations`; creates the organization, invites, accepts                 |
+| `cdk-platform-infra` | The User Pool and managed-login domain; the event bus                                                     |
+
+## Preconditions
+
+The User Pool and `auth.<zone>` exist; `bff-web` is deployed with its confidential client, KMS key and
+`sessions` table; the three services are deployed and have published their table and function ARNs to
+SSM; the web's `webApi.enabled` flag is on so `/api/*` reaches `web-api.<zone>`.
+
+## Step-by-Step Flow
+
+**Register or sign in (identical for the platform)**
+
+1. The person opens `app.<zone>/…` without a session cookie. The Next.js middleware redirects to
+   `/api/auth/login?returnTo=<path>` — same origin.
+2. Amplify's rewrite rule forwards to `web-api.<zone>/auth/login`; CloudFront adds `x-origin-verify`; the
+   HTTP API invokes `lambda-auth`, which generates `state` and the PKCE verifier, seals
+   `{ state, codeVerifier, returnTo }` into the `__Host-avl-login` cookie (KMS, ten minutes) and answers
+   `302` to Cognito's `/oauth2/authorize` (auth context: none yet).
+3. Cognito managed login shows sign-in or **sign-up** — this is where a new person's Cognito user is
+   created and their email verified; the platform never sees a password. Cognito answers `302` to
+   `app.<zone>/api/auth/callback?code=…&state=…`; the browser follows it with the login cookie.
+4. `lambda-auth /auth/callback` opens the cookie, checks `state`, exchanges the code at Cognito's token
+   endpoint (client id + secret + verifier) and reads `sub`, `email`, `name` from the ID token.
+5. `lambda-auth` reads `identities[cognito#<pool>#<sub>]` (read-only grant, ARN from SSM).
+   - Found → `identityId`, `personId` (may be null).
+   - Not found → **first registration**: `lambda-auth` invokes `svc-identity`'s `Register(sub, claims)`
+     (function ARN from SSM), which writes the identity with `personId: null` and returns `identityId`.
+6. `lambda-auth` creates the session — `sessions[sha256(sessionId)] = { identityId, personId, refreshToken
+(encrypted), createdAt, updatedAt, lastSeenAt, expiresAt, ttl }` — sets `__Host-avl-session`, deletes
+   the login cookie and answers `302` to `returnTo` (auth context from here: session cookie).
+
+**Derive the next step**
+
+7. The app calls `GET /api/auth/session` (`bff-web`, reads its own table) → `{ identityId, personId | null }`.
+   With a `personId`, it calls `GET /api/v1/me/memberships` (`svc-organizations`, person-scoped: cookie,
+   no `X-Org-Id`) → the person's memberships. The rule of
+   [ADR-013](../decisions/ADR-013-onboarding-user-driven-free-tier.md) decides: no person → step 8; person
+   without membership and an invitation token in `returnTo` → step 13; person without membership → step
+   10; one membership → the organization; several → the selector.
+
+**Create the person and the organization (one screen, two requests)**
+
+8. `POST /api/v1/me { name }` — identity-only route (cookie; context `{ identityId }`, no person yet).
+   `svc-person` writes `persons[personId]` and emits **`person.created { personId, identityId }`** on the
+   platform bus.
+9. `svc-identity` consumes the event (rule → SQS → Lambda, retries, DLQ) and sets `identities.personId`
+   with a conditional update (only if empty). The app calls `POST /api/auth/refresh`: `lambda-auth`
+   re-reads the identity (GSI `byIdentityId`), stores `personId` in the session and **rotates the session
+   id** — the new cookie invalidates the authorizer's cached context.
+10. `POST /api/v1/organizations { name }` — person-scoped (cookie; context `{ identityId, personId }`).
+    `svc-organizations` writes `organizations[orgId]` and `memberships[personId, orgId] = { role: owner,
+scope: self, status: active }` in one `TransactWriteItems`, emits `organization.created` and
+    `membership.created`, and returns `orgId`. The free tier needs nothing else
+    ([ADR-014](../decisions/ADR-014-subscriptions-and-billing-boundary.md)).
+11. The app navigates to the organization's URL; every organization-scoped call from now on carries
+    `X-Org-Id`, and the session authorizer resolves the membership into
+    `{ identityId, personId, orgId, role, via }`.
+
+**Invite a colleague and join**
+
+12. From the organization, the owner calls `POST /api/v1/organizations/{orgId}/invitations
+{ channel: EMAIL, address, role }` (organization-scoped: cookie + `X-Org-Id`; the authorizer requires a
+    membership that may invite — Cedar). `svc-organizations` writes `invitations[tokenHash]` with
+    `invitedByPersonId`, a seven-day `expiresAt` and `ttl`, and sends the email with
+    `app.<zone>/invite/<token>` (e-mail delivery is asynchronous by nature).
+13. The colleague opens the link. Without a session, steps 1–6 run with `returnTo=/invite/<token>`; a
+    new colleague also passes step 8–9. The app then calls
+    `POST /api/v1/invitations/{token}/accept` — person-scoped. `svc-organizations` hashes the token, checks
+    the invitation is `pending` and unexpired and that the accepter's **verified email** (from the
+    identity's claims, passed in the context) equals `address`, and writes `memberships[personId, orgId]`
+    plus `status: accepted` in one transaction; emits `membership.created`.
+14. The app navigates to that organization (step 11).
+
+**Keep the session alive; leave**
+
+15. Once an hour the authorizer answers `401` with a machine-readable code; the app calls
+    `POST /api/auth/refresh`; `lambda-auth` exchanges the refresh token at Cognito, updates `updatedAt`
+    and rotates the session id. A refused refresh deletes the session and returns the person to step 1.
+16. `POST /api/auth/logout` deletes the session, expires the cookie and redirects to Cognito's `/logout`,
+    then to the landing site.
+
+## Data Exchanged
+
+| Step | Contract                                                                                                             | Data (business level)                           | Auth context                               |
+| ---- | -------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- | ------------------------------------------ |
+| 2–4  | Cognito `/oauth2/authorize`, `/oauth2/token` ([`integrations/amazon-cognito.md`](../integrations/amazon-cognito.md)) | authorization code, tokens (read once)          | client secret + PKCE                       |
+| 5    | `svc-identity` `Register` (Lambda invoke)                                                                            | `sub`, claims → `identityId`                    | `lambda-auth`'s role                       |
+| 7    | `GET /auth/session` (`bff-web`), `GET /v1/me/memberships`                                                            | identity, person presence; memberships          | session cookie                             |
+| 8    | `POST /v1/me`                                                                                                        | name → `personId`; event `person.created`       | cookie; context `{ identityId }`           |
+| 10   | `POST /v1/organizations`                                                                                             | name → `orgId`; owner membership; events        | cookie; context `{ identityId, personId }` |
+| 12   | `POST /v1/organizations/{orgId}/invitations`                                                                         | channel, address, role → invitation; email sent | cookie + `X-Org-Id`; owner role            |
+| 13   | `POST /v1/invitations/{token}/accept`                                                                                | token → membership                              | cookie; verified email in context          |
+
+Route definitions are the services' public interface and are referenced from [`repos.md`](../repos.md)
+once they exist; nothing is copied here.
+
+## Edge Cases and Error Handling
+
+- **Registration retried** (step 5): `Register` is idempotent by `sub`; a second call returns the same
+  `identityId`.
+- **Person created but the link not yet applied** (steps 8–9): `GET /auth/session` still reports
+  `personId: null` until the refresh; the app calls refresh after step 8 and shows "preparing your
+  account" if it must wait — milliseconds in practice; the event's retries and DLQ cover the rare failure.
+- **Second person for the same identity** (a duplicate `POST /v1/me`): the conditional update in step 9
+  links only the first; `svc-person` refuses the second when the context already carries a `personId`.
+- **Organization created, membership write failed**: impossible by construction — one transaction.
+- **Invitation expired, already used, or the accepter's verified email differs**: `svc-organizations`
+  answers a clear error; the person may ask for a new invitation. No person is created by an invitation.
+- **Invitee registered without the link**: they land on the organization screen; a `byEmail` index to
+  tell them an invitation awaits is a later option ([ADR-012](../decisions/ADR-012-organizations-resolved-by-authorizers.md), open item 5).
+- **Refresh refused by Cognito** (disabled user, global sign-out): session deleted, `401`, login.
+- **Session or login cookie missing at the callback**: the callback rejects the request; the person
+  starts again from step 1.
+
+## Related Decisions
+
+- [ADR-003](../decisions/ADR-003-authenticate-with-cognito-managed-login.md): the BFF login, the login cookie, the session standard and its rotation.
+- [ADR-012](../decisions/ADR-012-organizations-resolved-by-authorizers.md): identity, person, organization, membership, invitation; the authorizer's resolution and the context.
+- [ADR-013](../decisions/ADR-013-onboarding-user-driven-free-tier.md): user-driven, synchronous steps; the derived next step; the free tier.
+- [ADR-014](../decisions/ADR-014-subscriptions-and-billing-boundary.md): why nothing billing-related happens here.

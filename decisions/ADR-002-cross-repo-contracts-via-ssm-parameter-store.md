@@ -50,7 +50,7 @@ related_docs:
 ## Overview
 
 Infrastructure is split across repositories — `cdk-platform-infra` (shared platform), `web-subscriptions`
-(the frontends) and, in the target architecture, `bff-subscriptions` (the web entry of the API), a
+(the frontends) and, in the target architecture, `bff-web` (the web entry of the API), a
 public-entry repository and a backend-services repository, none of which has code yet — and
 those repositories deploy independently. This ADR fixes two things: **which repository owns a resource**
 (the one that controls its lifecycle) and **how repositories hand values to each other** (SSM Parameter
@@ -84,26 +84,26 @@ mitigated). The Cognito, certificate and WAF parameters the platform must publis
 
 A resource is defined in the repository that controls when it is created, changed and destroyed:
 
-| Resource                                                                                                                                                                                         | Owner                                                             | Why                                                                                                                                  |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| Route 53 **hosted zones** (`chocala.cloud` in prod, `dev.chocala.cloud` in dev) — created by hand, **imported** by ID; the platform owns the delegation record and the DNS parameters            | `cdk-platform-infra`                                              | Platform-wide; the delegation between them is a platform concern ([ADR-011](ADR-011-hosted-zones-created-by-hand-imported-by-id.md)) |
-| Cognito **User Pool**, its `auth.<zone>` custom domain and its default domain                                                                                                                    | `cdk-platform-infra`                                              | Shared by the web and the API; outlives any one of them                                                                              |
-| **WAF web ACLs and IP sets** (in `us-east-1`, the CloudFront scope)                                                                                                                              | `cdk-platform-infra`                                              | One rule catalogue for every entry; each consumer only associates the ACL that applies to its entry                                  |
-| **Wildcard certificates** for the zones                                                                                                                                                          | `cdk-platform-infra`                                              | Belong to the zone, not to any one host                                                                                              |
-| The **shared SSM parameters** (`/avila-labs/<env>/cognito/*` and any other platform value)                                                                                                       | `cdk-platform-infra`                                              | The platform's published interface                                                                                                   |
-| The **web API entry** — CloudFront + WAF for `web-api.<zone>` with its secret origin header — the web **HTTP API**, `lambda-auth`, the **session authorizer**, the DynamoDB **`sessions`** table | `bff-subscriptions` (planned; empty directory, not on GitHub yet) | The web entry exists only for the web's sign-in and session mechanism                                                                |
-| The web's Cognito **app client** (confidential) and its **secret**                                                                                                                               | `bff-subscriptions` (planned; empty directory, not on GitHub yet) | Used only by `lambda-auth`; the secret must live where that Lambda's role can read it                                                |
-| The **public API entry** — CloudFront + WAF for `api.<zone>` with its own secret header — the public **HTTP API** and the **JWT authorizer**                                                     | public-entry repository (name pending)                            | Serves the landing's anonymous reads and any future Bearer-JWT client; separate blast radius                                         |
-| **Business Lambdas**, **Cedar policies**, DynamoDB **data** tables, and the **registration of their routes** in both HTTP APIs                                                                   | backend services (name pending)                                   | Domain logic, its data and its routes change together; each service registers its own routes                                         |
-| **Amplify apps**, branches and **domain associations** for the two frontends; the **WAF association** of the subscriptions app; the `/api/*` **proxy rule**; the **session middleware**          | `web-subscriptions`                                               | Infrastructure and application change together; one pull request shows both                                                          |
+| Resource                                                                                                                                                                                         | Owner                                                   | Why                                                                                                                                  |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Route 53 **hosted zones** (`chocala.cloud` in prod, `dev.chocala.cloud` in dev) — created by hand, **imported** by ID; the platform owns the delegation record and the DNS parameters            | `cdk-platform-infra`                                    | Platform-wide; the delegation between them is a platform concern ([ADR-011](ADR-011-hosted-zones-created-by-hand-imported-by-id.md)) |
+| Cognito **User Pool**, its `auth.<zone>` custom domain and its default domain                                                                                                                    | `cdk-platform-infra`                                    | Shared by the web and the API; outlives any one of them                                                                              |
+| **WAF web ACLs and IP sets** (in `us-east-1`, the CloudFront scope)                                                                                                                              | `cdk-platform-infra`                                    | One rule catalogue for every entry; each consumer only associates the ACL that applies to its entry                                  |
+| **Wildcard certificates** for the zones                                                                                                                                                          | `cdk-platform-infra`                                    | Belong to the zone, not to any one host                                                                                              |
+| The **shared SSM parameters** (`/avila-labs/<env>/cognito/*` and any other platform value)                                                                                                       | `cdk-platform-infra`                                    | The platform's published interface                                                                                                   |
+| The **web API entry** — CloudFront + WAF for `web-api.<zone>` with its secret origin header — the web **HTTP API**, `lambda-auth`, the **session authorizer**, the DynamoDB **`sessions`** table | `bff-web` (planned; empty directory, not on GitHub yet) | The web entry exists only for the web's sign-in and session mechanism                                                                |
+| The web's Cognito **app client** (confidential) and its **secret**                                                                                                                               | `bff-web` (planned; empty directory, not on GitHub yet) | Used only by `lambda-auth`; the secret must live where that Lambda's role can read it                                                |
+| The **public API entry** — CloudFront + WAF for `api.<zone>` with its own secret header — the public **HTTP API** and the **JWT authorizer**                                                     | public-entry repository (name pending)                  | Serves the landing's anonymous reads and any future Bearer-JWT client; separate blast radius                                         |
+| **Business Lambdas**, **Cedar policies**, DynamoDB **data** tables, and the **registration of their routes** in both HTTP APIs                                                                   | backend services (name pending)                         | Domain logic, its data and its routes change together; each service registers its own routes                                         |
+| **Amplify apps**, branches and **domain associations** for the two frontends; the **WAF association** of the subscriptions app; the `/api/*` **proxy rule**; the **session middleware**          | `web-subscriptions`                                     | Infrastructure and application change together; one pull request shows both                                                          |
 
 `web-subscriptions` therefore owns **no Cognito resource at all**:
 `${AVILA_REPOS_ROOT}/web-subscriptions/infra/test/web-stack.test.ts` asserts that its template contains no
 `AWS::Cognito::UserPool`, no `AWS::Cognito::UserPoolClient` and no `COGNITO_` string. That has been the
 state since the base commit `fe564da` and holds at HEAD `e0b3dd3` (2026-09-27); the earlier public-client
 design that [ADR-003](ADR-003-authenticate-with-cognito-managed-login.md) replaces is no longer in the
-repository. `bff-subscriptions`, the public-entry repository and the backend services have no code yet;
-`bff-subscriptions` is registered in [`repos.md`](../repos.md) as a planned repository.
+repository. `bff-web`, the public-entry repository and the backend services have no code yet;
+`bff-web` is registered in [`repos.md`](../repos.md) as a planned repository.
 
 ### 2. SSM Parameter Store is the contract between repositories
 
@@ -124,7 +124,7 @@ repository. `bff-subscriptions`, the public-entry repository and the backend ser
 | ---------------------------------------- | ------------------------------------------------------------------------- | -------------------- |
 | cdk-platform-infra publishes             | `/avila-labs/<env>/dns/zone-id`, `/avila-labs/<env>/dns/zone-name`        | `cdk-platform-infra` |
 | web-subscriptions reads (`basicAuth` on) | `/avila-labs/dev/web/dev-user-web-username`, `…-password` (dev only)      | created by hand      |
-| web-subscriptions reads (`webApi` on)    | `/avila-labs/<env>/bff-subscriptions/api-url` — the BFF's base URL        | `bff-subscriptions`  |
+| web-subscriptions reads (`webApi` on)    | `/avila-labs/<env>/bff-subscriptions/api-url` — the BFF's base URL        | `bff-web`            |
 | web-subscriptions reads (`waf` on)       | `/avila-labs/<env>/waf/amplify-web-acl-arn` — read in `us-east-1`         | `cdk-platform-infra` |
 | web-subscriptions publishes              | `/avila-labs/<env>/web/<app>/amplify-app-id` (`landing`, `subscriptions`) | `web-subscriptions`  |
 | web-subscriptions publishes              | `/avila-labs/<env>/web/<app>/url`                                         | `web-subscriptions`  |
@@ -133,7 +133,7 @@ The `webApi` and `waf` reads sit behind flags that are off in both environments 
 deploys with no producer in place for them; a stack fails to deploy if a flag is on and its parameter does
 not exist. The DNS parameters have no consumer yet (Amplify finds the zone by name in the same account).
 The Cognito parameters `/avila-labs/<env>/cognito/*` are no longer read by the web: their consumer is
-`lambda-auth` in `bff-subscriptions`, and the web's earlier `web/cognito/client-id` publication is gone
+`lambda-auth` in `bff-web`, and the web's earlier `web/cognito/client-id` publication is gone
 with the client. The platform's spec names its coming parameters `acm/wildcard-certificate-arn`,
 `waf/amplify-web-acl-arn`, `cognito/user-pool-id`, `cognito/user-pool-arn`, `cognito/issuer-url` and
 `cognito/domain` — note `cognito/domain`, not the `cognito/hosted-ui-domain` this record and
@@ -143,7 +143,7 @@ The production release workflow is itself a consumer: it reads `/avila-labs/prod
 to start each Amplify release job ([ADR-005](ADR-005-prod-releases-via-deploy-prod-branch.md)).
 
 One direction of the contract is declared but not yet implemented on its consuming side: the web
-repository's `${AVILA_REPOS_ROOT}/web-subscriptions/infra/README.md` states that `bff-subscriptions` reads
+repository's `${AVILA_REPOS_ROOT}/web-subscriptions/infra/README.md` states that `bff-web` reads
 `/avila-labs/<env>/web/subscriptions/url` to register the web's callback and logout URLs on the confidential
 client — so the BFF becomes a **reader** of a parameter the web publishes
 ([ADR-003](ADR-003-authenticate-with-cognito-managed-login.md) records it as settled on the web side).
@@ -255,10 +255,10 @@ evolve without being blocked by its consumers.
 ## Impact
 
 With `webApi` and `waf` off, the web stack deploys with no producer in place for them — and did. Enabling
-`webApi` requires `bff-subscriptions` to have published its URL; enabling `waf` requires
+`webApi` requires `bff-web` to have published its URL; enabling `waf` requires
 `cdk-platform-infra` to have published the web ACL ARN in `us-east-1` (and the account to be bootstrapped
 there). `cdk-platform-infra` must publish the Cognito parameters (`user-pool-id`, `domain`, …) before
-`bff-subscriptions` can deploy `lambda-auth`, and `bff-subscriptions` must hold its client secret and its
+`bff-web` can deploy `lambda-auth`, and `bff-web` must hold its client secret and its
 origin-verification value as SecureString parameters before its first deploy. The rollout order across
 the repositories — what is done and what remains — is recorded in
 [`infrastructure/frontend-hosting-amplify.md`](../infrastructure/frontend-hosting-amplify.md). How backend
@@ -275,7 +275,11 @@ Lambdas reach the two HTTP APIs is settled in
 - **The name of the managed-login domain parameter.** The platform's spec says `/avila-labs/<env>/cognito/domain`
   (the hostname of whichever managed-login domain is active); this record and
   [`integrations/amazon-cognito.md`](../integrations/amazon-cognito.md) said `cognito/hosted-ui-domain`.
-  Fix one name before the platform publishes it and `bff-subscriptions` reads it.
+  Fix one name before the platform publishes it and `bff-web` reads it.
+- **The web API URL parameter carries the old repository name.** The web entry was renamed `bff-web` on
+  2026-09-29; `${AVILA_REPOS_ROOT}/web-subscriptions/infra/lib/config/environments.ts` still reads
+  `/avila-labs/<env>/bff-subscriptions/api-url`. `bff-web` publishes `/avila-labs/<env>/bff-web/api-url`;
+  rename the web's parameter (and its template test) before `webApi.enabled` is switched on.
 
 ## Testing
 
@@ -292,7 +296,7 @@ configured values.
 
 - [`patterns/cross-repo-infrastructure-contracts.md`](../patterns/cross-repo-infrastructure-contracts.md) — the rule every repository follows.
 - [`integrations/amazon-cognito.md`](../integrations/amazon-cognito.md) — the shared resource this contract exists for today.
-- [`repos.md`](../repos.md) — the repository registry; `cdk-platform-infra` and `bff-subscriptions` are registered there.
+- [`repos.md`](../repos.md) — the repository registry; `cdk-platform-infra` and `bff-web` are registered there.
 - The author's local design note of 2026-09-24 in the `web-subscriptions` repository (git-ignored, not linkable) — the contracts table this record's §2 follows; the author's earlier note on Parameter Store and Secrets Manager — the cost facts cited in §3.
 - AWS CloudFormation, _Walkthrough: refer to resource outputs in another stack_ — the export locking behaviour; _Using dynamic references to specify template values_ — `ssm-secure` support per resource property.
 - AWS CDK guide, _Get a value from the Systems Manager Parameter Store_.

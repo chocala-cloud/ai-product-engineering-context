@@ -1,0 +1,181 @@
+---
+type: pattern
+scope: system-wide
+section_path: arc42/§8-crosscutting
+last_updated: 2026-09-29
+status: needs-review
+tags:
+  [
+    pattern,
+    dynamodb,
+    data-modelling,
+    tables,
+    naming,
+    camelcase,
+    ttl,
+    encryption,
+    isolation,
+    lambda,
+    events,
+  ]
+related_docs:
+  [
+    patterns/README.md,
+    patterns/cross-repo-infrastructure-contracts.md,
+    decisions/ADR-012-organizations-resolved-by-authorizers.md,
+    decisions/ADR-013-onboarding-user-driven-free-tier.md,
+    decisions/ADR-014-subscriptions-and-billing-boundary.md,
+    decisions/ADR-003-authenticate-with-cognito-managed-login.md,
+    decisions/ADR-002-cross-repo-contracts-via-ssm-parameter-store.md,
+    data-models/person.md,
+    data-models/identity.md,
+    data-models/organization.md,
+    data-models/membership.md,
+    data-models/invitation.md,
+    data-models/subscription.md,
+    data-models/billing-account.md,
+  ]
+---
+
+# Pattern: DynamoDB data modelling — one table per entity, one service per stack, one Lambda per use case, camelCase and provider-neutral attributes, `orgId`-first keys
+
+> `status` is `needs-review`: AI-drafted on 2026-09-28/29 from the author's decisions; no table exists in
+> code yet. Awaiting a named human's curation (ADR-015). Verify every claim below before relying on it.
+
+## Summary
+
+Every domain service of the platform is its own CDK stack in its own repository, keeps its data in
+DynamoDB **one table per entity**, and exposes its behaviour as **one Lambda per use case** (a route or an
+event consumer) with IAM grants for exactly the tables that use case touches. A table is written only by
+its owner; other repositories may read it through an SSM-published ARN and a read-only grant, because a
+stack boundary is not a data boundary — IAM is. The rules below fix what a table looks like — key style,
+attribute naming, timestamps, TTL, what is hashed and what is encrypted, no provider names, how
+organization isolation is expressed in the key — so that authorizers, business Lambdas and reviewers rely
+on one shape everywhere. The author chose tables per entity over a single-table design on 2026-09-28: the
+platform's access patterns lose nothing (`BatchGetItem` and `TransactWriteItems` both span tables) and
+per-entity tables are easier to read, evolve and secure
+([ADR-012](../decisions/ADR-012-organizations-resolved-by-authorizers.md), Alternative D).
+
+## How It Works Here
+
+DynamoDB has no "database" grouping: tables are flat within an account and region. What groups them is
+**ownership** — the stack that creates them — and the SSM contract that lets another repository read
+one ([`patterns/cross-repo-infrastructure-contracts.md`](cross-repo-infrastructure-contracts.md)). A Lambda
+in any stack of the same account reads a table created by another stack as soon as its role holds a grant
+on that table's ARN — which is how the authorizers of both API entries read `identities`, `memberships`
+and `organizations` without owning them. What a stack boundary does fix is **who writes** and **who
+deploys**.
+
+The tables decided so far (none in code on 2026-09-29):
+
+| Table           | Owner (repository)  | Partition key / sort key                     | Style                                                                | Read by others                                             |
+| --------------- | ------------------- | -------------------------------------------- | -------------------------------------------------------------------- | ---------------------------------------------------------- |
+| `sessions`      | `bff-web`           | `sessionIdHash`                              | key-value, TTL on `ttl`                                              | — (`lambda-auth` and the session authorizer are the owner) |
+| `identities`    | `svc-identity`      | `providerSubject` (`cognito#<poolId>#<sub>`) | key-value — one `sub` maps to one identity; GSI `byIdentityId`       | `lambda-auth` at login; the JWT authorizer                 |
+| `persons`       | `svc-person`        | `personId`                                   | key-value                                                            | —                                                          |
+| `organizations` | `svc-organizations` | `orgId`                                      | key-value; GSI `byParent`                                            | both authorizers                                           |
+| `memberships`   | `svc-organizations` | `personId` / `orgId`                         | composite key — a person's memberships in one partition; GSI `byOrg` | both authorizers                                           |
+| `invitations`   | `svc-organizations` | `tokenHash`                                  | key-value, TTL on `ttl`; GSI `byOrg`                                 | —                                                          |
+| `subscriptions` | `svc-subscriptions` | `subscriptionId`                             | key-value; GSI `byOrg` (the hot read: the plan of an organization)   | business Lambdas that enforce limits                       |
+| `billing`       | `svc-billing`       | `billingId`                                  | key-value; GSI `byOrg`, GSI `byExternalId`                           | —                                                          |
+
+"Key-value" and "wide-column" are not different products here: a table with only a partition key is
+used as a key-value store (`GetItem`); a table with a partition key and a sort key holds several related
+items in one partition and answers a `Query` for all of them (`memberships`: "every organization of this
+person"). The composite key is used where an access pattern needs it and nowhere else.
+
+An entity's **business meaning** — fields, states, rules — lives in `data-models/` (for example
+[`data-models/membership.md`](../data-models/membership.md)); the **physical shape** — key schema, GSIs, TTL
+attribute — lives in the owning repository's CDK code and its template tests, and is summarised in the
+decision that introduced the table.
+
+**Lambdas per use case.** `svc-organizations`, for instance, is not "a Lambda per table": it is
+`create-organization` (`POST /v1/organizations`, writes `organizations` + `memberships` in one
+transaction), `list-my-memberships`, `invite-member` (`invitations` + e-mail), `accept-invitation`
+(`invitations` + `memberships`), `list-members`, `list-invitations` — each with grants for its tables only.
+Event consumers (`svc-identity`'s `person.created` handler) are use cases too.
+
+## Rules and Conventions
+
+- **One table per entity; the entity's owner creates it.** A repository never writes to a table created by
+  another repository. Another repository may **read** a table only when the owner publishes its ARN to SSM
+  (`/avila-labs/<env>/<area>/<table>-table-arn`) and grants read-only access, and the read is recorded in
+  both repositories' contracts. Cross-entity reads inside one owner use `BatchGetItem`; cross-entity
+  writes use `TransactWriteItems` (both span tables). A write that belongs to another owner is a call to
+  that owner — a Lambda invocation through an SSM-published function ARN
+  (`/avila-labs/<env>/<area>/<operation>-function-arn`) for a synchronous need, an event on the platform
+  bus otherwise.
+- **One Lambda per use case**, with IAM grants for the tables that use case touches and nothing more;
+  no router Lambda per stack, no Lambda per table.
+- **No single-table design** — no generic `PK`/`SK` with type prefixes, no overloaded GSIs — unless an ADR
+  says why for one service.
+- **Attributes are camelCase** (`orgId`, `createdAt`, `expiresAt`), in tables and in API payloads alike;
+  code written in Python maps `org_id` ↔ `orgId` at its boundary. Key attributes are named after what they
+  hold (`orgId`, `personId`, `tokenHash`), never `PK`/`SK`. GSIs are named by what they answer
+  (`byOrg`, `byParent`, `byIdentityId`, `byExternalId`).
+- **Identifiers are ULIDs**, generated by the owner, never sequential; every entity has its own id
+  (`personId`, `identityId`, `orgId`, `subscriptionId`, `billingId`).
+- **No provider is named in an attribute, table, event or parameter.** The identity provider's subject is
+  confined to the `identities` partition key; the billing engine's identifiers are `externalId`
+  ([ADR-014](../decisions/ADR-014-subscriptions-and-billing-boundary.md)). Every other table, the session
+  and the user context carry `personId`, `identityId`, `orgId`.
+- **Timestamps** are ISO 8601 strings in the RFC 3339 profile, **always UTC with the `Z` designator and
+  millisecond precision**: `YYYY-MM-DDTHH:mm:ss.sssZ`, e.g. `2026-09-28T14:03:07.123Z` — what
+  `Date.toISOString()` produces in TypeScript; Python code normalises `+00:00` to `Z`. Never a local
+  offset, never a date without time. The one exception is **`ttl`**, a Number in epoch seconds, because
+  DynamoDB TTL requires it.
+- **TTL is garbage collection, not expiry.** DynamoDB deletes an expired item at some point after `ttl`
+  (it may take hours); code always checks the logical expiry (`expiresAt`, idle windows) itself and never
+  relies on the item having disappeared.
+- **Hash what you only compare; encrypt what you must use.** A session id is stored as its SHA-256
+  (`sessionIdHash`); an invitation token as `tokenHash`. A refresh token must be sent to Cognito later, so
+  it is stored **encrypted** with the owning service's KMS key (field-level, on top of the table's
+  encryption at rest) and never hashed.
+- **Organization-scoped data is keyed by the organization.** Any table holding data that belongs to one
+  organization uses `orgId` as its partition key, or a partition key that begins with `orgId`, so that
+  `dynamodb:LeadingKeys` conditions can enforce isolation later without a migration; the value comes only
+  from the authorizer context ([ADR-012](../decisions/ADR-012-organizations-resolved-by-authorizers.md)).
+  Person-scoped tables are keyed by `personId`.
+- **Uniqueness is a primary key.** DynamoDB enforces uniqueness only on the primary key; an invariant
+  that must hold (one `sub` → one identity) is a partition key with a conditional write, never a GSI
+  check in code.
+- **Creation events.** Every service emits `<entity>.created` (and `.changed` where it matters) on the
+  platform bus for each entity it owns, whether or not a consumer exists
+  ([ADR-013](../decisions/ADR-013-onboarding-user-driven-free-tier.md)); consumers are idempotent
+  (conditional writes) and sit behind an SQS queue with retries and a DLQ.
+- **Table settings:** on-demand capacity unless measured otherwise; point-in-time recovery on in `prod`;
+  `RemovalPolicy.RETAIN` and deletion protection on every table that holds customer or session data, in
+  every environment; encryption at rest with an AWS-owned or the owner's KMS key; streams only when a
+  consumer exists.
+- **Every table ships with a template test** in the owning repository pinning the key schema, the GSIs,
+  the TTL attribute and the removal policy — the same discipline as the stacks in
+  `${AVILA_REPOS_ROOT}/web-subscriptions/infra/test/web-stack.test.ts` and
+  `${AVILA_REPOS_ROOT}/cdk-platform-infra/tests/infra/stacks/test_platform_stack.py`.
+
+## Exceptions
+
+- **`memberships` uses a composite key** (`personId` / `orgId`) although the rule prefers simple keys: the
+  authorizer's point read and the "organizations of this person" query need it. It remains one entity per
+  table.
+- **`sessions` is a pure key-value table with no GSI**; a `personId` index is added only if "sign out
+  everywhere" is ever required ([ADR-003](../decisions/ADR-003-authenticate-with-cognito-managed-login.md)
+  makes logout end one session).
+- **The login state** of the OAuth flow is deliberately **not** a table: it lives in a stateless, encrypted
+  cookie ([ADR-003](../decisions/ADR-003-authenticate-with-cognito-managed-login.md)).
+- **`identities.personId` is written by `svc-identity` on an event from `svc-person`** — the owner still
+  writes its own table; the event is how it learns.
+- **The free tier has no row** in `subscriptions`: "free" is the absence of an active paid subscription
+  ([ADR-014](../decisions/ADR-014-subscriptions-and-billing-boundary.md)).
+
+## Related Decisions
+
+- [ADR-012](../decisions/ADR-012-organizations-resolved-by-authorizers.md): the identity, person and
+  organizations tables, the `orgId`-first key rule, repositories per stack and Lambdas per use case.
+- [ADR-013](../decisions/ADR-013-onboarding-user-driven-free-tier.md): creation events as the seam;
+  nothing provisioned ahead of the user.
+- [ADR-014](../decisions/ADR-014-subscriptions-and-billing-boundary.md): the `subscriptions` and `billing`
+  tables and provider-neutral naming.
+- [ADR-003](../decisions/ADR-003-authenticate-with-cognito-managed-login.md): the `sessions` table and what
+  it holds.
+- [ADR-002](../decisions/ADR-002-cross-repo-contracts-via-ssm-parameter-store.md): ownership by lifecycle
+  and the SSM contract through which a table or function ARN is shared.

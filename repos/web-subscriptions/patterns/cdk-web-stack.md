@@ -54,7 +54,7 @@ environments), basic auth (**on** in dev only), the `/api/*` reverse proxy to th
 association (both **off** until the repository that produces what they need publishes it); a second,
 `us-east-1` `WebWafStack` (`ChocalaWebWaf-<env>`) appears only when the WAF flag is on. The stack
 publishes what other repositories need to SSM and reads what it needs from SSM. It owns **no Cognito
-resource**: the web's sign-in is a backend-for-frontend in `bff-subscriptions`
+resource**: the web's sign-in is a backend-for-frontend in `bff-web`
 ([ADR-003](../../../decisions/ADR-003-authenticate-with-cognito-managed-login.md)). This document is the
 **mechanism**; the resulting topology — accounts, environments, domains, release flow — is described in
 [`infrastructure/`](../../../infrastructure/frontend-hosting-amplify.md).
@@ -80,7 +80,7 @@ account and region, the GitHub repository URL, the Secrets Manager name of the G
 branch to build (`main` with auto-build for dev; `deploy-prod` without auto-build for prod) and its
 stage, and four flagged blocks — `domain` (`enabled: true` in both, zone `dev.chocala.cloud` /
 `chocala.cloud`, subscriptions prefix `app`, `www` redirect in prod only), `webApi` (`enabled: false`,
-the SSM parameter `/avila-labs/<env>/bff-subscriptions/api-url` that `bff-subscriptions` will publish),
+the SSM parameter `/avila-labs/<env>/bff-subscriptions/api-url` that `bff-web` will publish),
 `waf` (`enabled: false`, the SSM parameter `/avila-labs/<env>/waf/amplify-web-acl-arn` that platform
 infrastructure will publish) and `basicAuth` (`enabled: true` in dev, `false` in prod; the two plain
 `String` parameters `/avila-labs/<env>/web/<env>-user-web-username` and `…-password`) — plus the cookie
@@ -116,8 +116,8 @@ at deploy, so **synth needs no AWS access**) and adds to the **subscriptions app
 rule `source: /api/<*>` → `target: <web API URL>/<*>` with `status: 200` — an Amplify Hosting
 reverse-proxy rewrite, not a Next.js rewrite. The browser therefore calls `/api/…` on its own origin
 (no CORS; the session cookie never leaves `app.<zone>`), and Amplify forwards to the web entry of
-`bff-subscriptions`. The same URL is exposed to the server-side code as the `WEB_API_URL` branch
-variable, the name the app's `createEnv()` schema expects (optional until `bff-subscriptions` exists —
+`bff-web`. The same URL is exposed to the server-side code as the `WEB_API_URL` branch
+variable, the name the app's `createEnv()` schema expects (optional until `bff-web` exists —
 [`env-validation-create-env.md`](env-validation-create-env.md)).
 
 **`WebWafStack`** (`${AVILA_REPOS_ROOT}/web-subscriptions/infra/lib/stacks/web-waf-stack.ts`) — the
@@ -139,7 +139,7 @@ username and password read from SSM at deploy time (`StringParameter.valueForStr
 described above; SSM `StringParameter`s publishing each app's Amplify app ID and URL
 (`/avila-labs/<env>/web/<app>/amplify-app-id`, `/avila-labs/<env>/web/<app>/url` — four parameters) plus
 `CfnOutput`s; and tags `Project=chocala-web`, `Environment=<env>`, `ManagedBy=cdk` on everything. No
-`COGNITO_*` variable and no Cognito resource: `bff-subscriptions` reads the published subscriptions URL
+`COGNITO_*` variable and no Cognito resource: `bff-web` reads the published subscriptions URL
 to configure its own Cognito client's callback and logout URLs.
 
 **Why there is no circular dependency** although landing needs the subscriptions URL and vice versa:
@@ -154,7 +154,7 @@ flowchart TB
   stack --> landing["AmplifyNextApp landing<br/>CfnApp + CfnBranch + CfnDomain &lt;zone&gt;<br/>(+ basic auth in dev)"]
   stack --> subs["AmplifyNextApp subscriptions<br/>CfnApp + CfnBranch + CfnDomain app.&lt;zone&gt;<br/>(+ basic auth in dev)<br/>(+ rule /api/&lt;*&gt; → web API, 200)"]
   ssmAuth["SSM /avila-labs/dev/web/dev-user-web-username · -password<br/>(created by hand, String)"] -. basicAuth.enabled, read at deploy .-> stack
-  ssmApi["SSM /avila-labs/&lt;env&gt;/bff-subscriptions/api-url<br/>(owned by bff-subscriptions)"] -. webApi.enabled, read at deploy .-> subs
+  ssmApi["SSM /avila-labs/&lt;env&gt;/bff-subscriptions/api-url<br/>(owned by bff-web)"] -. webApi.enabled, read at deploy .-> subs
   ssmWaf["SSM /avila-labs/&lt;env&gt;/waf/amplify-web-acl-arn<br/>(owned by platform infra)"] -. read at deploy .-> edge
   secret["Secrets Manager<br/>avila-labs/github/amplify-access-token"] -. dynamic reference .-> landing
   secret -. dynamic reference .-> subs
@@ -179,7 +179,7 @@ the subscriptions branch carries `NEXT_PUBLIC_LANDING_URL` and `COOKIE_PREFIX` a
 CloudFormation parameters defaulting to the two SSM paths, and **PROD branches carry none**; **zero
 Cognito resources** (no pool, no client) and no `COGNITO_` string anywhere; exactly four SSM parameters
 are published; with the web API flag off there is no custom rule and no `WEB_API_URL`, with it on the
-`bff-subscriptions` URL parameter is read, subscriptions has exactly one rule `/api/<*>` with status
+`bff-web` URL parameter is read, subscriptions has exactly one rule `/api/<*>` with status
 `200` and a target ending in `/<*>`, `WEB_API_URL` is on its branch, and landing has no rule; with
 domains enabled (the real setting), landing maps to the apex and subscriptions to `app.<zone>`, no
 `CfnDomain` carries `CertificateSettings`, URLs and SSM parameters switch to the custom domain, and prod
@@ -193,7 +193,7 @@ platform SSM parameter, and creates no web ACL of its own.
 architecture on the infrastructure side: the former `WebAuthClient` construct (a public Cognito client
 created by the web stack) and the `/avila-labs/<env>/web/cognito/client-id` output are **gone**,
 replaced by the proxy rule, `WEB_API_URL` and the WAF stack above — the web's Cognito client is now a
-confidential client owned by `bff-subscriptions`. The six commits to HEAD `e0b3dd3` (2026-09-27) came
+confidential client owned by `bff-web`. The six commits to HEAD `e0b3dd3` (2026-09-27) came
 from the first real deploys: the stack rename to `ChocalaWeb*`, the hoisted pnpm layout for Amplify
 builds, basic auth on the DEV branches, `domain.enabled` switched on in both environments with the
 certificate left to Amplify, and the `WebEdgeStack` → `WebWafStack` rename. What is **not** in code
@@ -251,7 +251,7 @@ that redirects to `/api/auth/login` when the `__Host-avl-session` cookie is abse
 - [`decisions/ADR-002-cross-repo-contracts-via-ssm-parameter-store.md`](../../../decisions/ADR-002-cross-repo-contracts-via-ssm-parameter-store.md) —
   why the web API URL and the web ACL ARN are read from SSM and the outputs are published there.
 - [`decisions/ADR-003-authenticate-with-cognito-managed-login.md`](../../../decisions/ADR-003-authenticate-with-cognito-managed-login.md) —
-  the BFF login; why this stack owns no Cognito client and proxies `/api/*` to `bff-subscriptions`.
+  the BFF login; why this stack owns no Cognito client and proxies `/api/*` to `bff-web`.
 - [`decisions/ADR-004-host-frontends-on-amplify-hosting.md`](../../../decisions/ADR-004-host-frontends-on-amplify-hosting.md) —
   Amplify `WEB_COMPUTE` as the hosting target.
 - [`decisions/ADR-010-waf-per-entry.md`](../../../decisions/ADR-010-waf-per-entry.md) — the rules the

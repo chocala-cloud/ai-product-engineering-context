@@ -52,7 +52,7 @@ The platform's DNS is two public Route 53 hosted zones, one per AWS account: **`
   | `app.<zone>`             | `web-subscriptions`    | current — Amplify domain association, subscriptions |
   | `dev.chocala.cloud` (NS) | `cdk-platform-infra`   | current — delegation in the prod zone               |
   | `auth.<zone>`            | `cdk-platform-infra`   | target — Cognito managed-login custom domain        |
-  | `web-api.<zone>`         | `bff-subscriptions`    | target — CloudFront distribution, web API entry     |
+  | `web-api.<zone>`         | `bff-web`              | target — CloudFront distribution, web API entry     |
   | `api.<zone>`             | public entry (unnamed) | target — CloudFront distribution, public entry      |
 
   where `<zone>` is `chocala.cloud` in prod and `dev.chocala.cloud` in dev.

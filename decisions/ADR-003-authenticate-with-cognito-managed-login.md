@@ -2,7 +2,7 @@
 type: adr
 scope: system-wide
 section_path: arc42/§9-decisions
-last_updated: 2026-09-27
+last_updated: 2026-09-29
 status: proposed
 authors: []
 tags:
@@ -24,6 +24,11 @@ related_docs:
     decisions/ADR-004-host-frontends-on-amplify-hosting.md,
     decisions/ADR-007-api-entries-cloudfront-waf-http-apis.md,
     decisions/ADR-009-authorization-with-cedar-policies.md,
+    decisions/ADR-012-organizations-resolved-by-authorizers.md,
+    decisions/ADR-013-onboarding-user-driven-free-tier.md,
+    patterns/dynamodb-table-per-entity.md,
+    flows/onboarding.md,
+    glossary/organizations.md,
     integrations/amazon-cognito.md,
     architecture/system-landscape.md,
     repos/web-subscriptions/CONTEXT.md,
@@ -43,18 +48,23 @@ related_docs:
 > per-entry WAF rules, the three flows and the ownership table) and from the `web-subscriptions` code. A
 > named human must own this record — verify every claim and fill **Authors** — before it is accepted
 > (ADR-015). This is a rewrite of an earlier draft that placed a public client and token cookies in the
-> Next.js app; that draft is Alternative A below.
+> Next.js app; that draft is Alternative A below. Amended on 2026-09-28 with the author's decisions on what
+> the session holds, the stateless login cookie and the organization vocabulary of
+> [ADR-012](ADR-012-organizations-resolved-by-authorizers.md).
 
 ## Overview
 
 Web subscribers sign in through **Amazon Cognito managed login**, but the browser **never holds an OAuth
 token**. The `subscriptions` app acts as a **Backend-for-Frontend (BFF)**: its `/api/*` path is a proxy to
 the web entry of the platform API (`web-api.<zone>`), where `lambda-auth` completes the OAuth 2.0
-Authorization Code + PKCE exchange with a **confidential** Cognito client, stores the tokens in a DynamoDB
-`sessions` table and hands the browser only an opaque session cookie, `__Host-avl-session`. Every later API
-call from the web carries that cookie on the same origin; a session authorizer turns it back into a user
-context for the Lambdas. The Cognito client, `lambda-auth`, the authorizer and the sessions table belong to
-`bff-subscriptions`, not to the web.
+Authorization Code + PKCE exchange with a **confidential** Cognito client, keeps the session — the identity
+that signed in, the person once the human has created one, and, encrypted, the refresh token; no other
+token — in a DynamoDB `sessions` table and hands the
+browser only an opaque session cookie, `__Host-avl-session`. The state of the login round-trip itself
+travels in a short-lived, encrypted cookie, not in a store. Every later API call from the web carries the
+session cookie on the same origin and names the organization it acts on (`X-Org-Id`); a session authorizer
+turns both into a user context for the Lambdas. The Cognito client, `lambda-auth`, the authorizer and the
+sessions table belong to `bff-web`, not to the web.
 
 ## Motivation / Context
 
@@ -91,7 +101,7 @@ url>/<*>` with status `200`, added through `addRewrite()` in
   `webApi.enabled` flag (off in both environments), which also reads the BFF's URL from SSM and exposes it
   to the SSR as `WEB_API_URL`; `${AVILA_REPOS_ROOT}/web-subscriptions/apps/subscriptions/src/lib/config/env.ts`
   declares `WEB_API_URL` optional until the BFF exists. The session middleware is **not** written yet.
-- **The BFF repository is `bff-subscriptions`** — the web repository names it (its `README.md`, `CLAUDE.md`
+- **The BFF repository is `bff-web`** — the web repository names it (its `README.md`, `CLAUDE.md`
   and `${AVILA_REPOS_ROOT}/web-subscriptions/infra/README.md`) and the author confirmed it on 2026-09-24. It
   exists only as an empty directory: nothing exists on the API side — no `lambda-auth`, no authorizer, no
   sessions table, no confidential client. It is registered in [`repos.md`](../repos.md) as a planned
@@ -100,10 +110,10 @@ url>/<*>` with status `200`, added through `addRewrite()` in
   2026-09-27), still with
   `webApi.enabled` off: no login path exists yet, because nothing on the API side exists.
 - The author's local design note of 2026-09-24 (git-ignored in the web repository) records the rationale
-  and the flows this record follows; the session lifecycle below is this record's proposal, not the note's.
-  A later note of 2026-09-26 in the same repository proposes the **multi-organisation model** the
-  authorizers would resolve the tenant against (explicit tenant per request, memberships in DynamoDB);
-  it is marked "pending confirmation" and is carried as open item 1 below, not decided here.
+  and the flows this record follows; the session lifecycle below is this record's proposal, amended by the
+  author on 2026-09-28. The **organization model** the authorizers resolve against — one organization
+  named per request, memberships in DynamoDB — is [ADR-012](ADR-012-organizations-resolved-by-authorizers.md),
+  proposed the same day from the author's note of 2026-09-26.
 
 ## Decision
 
@@ -115,66 +125,123 @@ url>/<*>` with status `200`, added through `addRewrite()` in
    `${AVILA_REPOS_ROOT}/web-subscriptions/infra/lib/stacks/web-stack.ts` — proxies the request to the web
    entry of the platform API (`web-api.<zone>`). Next.js has **no routes under `/api`**; no route handler
    implements authentication.
-3. **`lambda-auth` completes the flow.** Behind the web entry, `/auth/*` is served by `lambda-auth`
-   (`bff-subscriptions`). On `/auth/login` it generates the PKCE `code_verifier`/`code_challenge` and the
-   `state`, and redirects the browser to Cognito managed login. Cognito returns to
-   `app.<zone>/api/auth/callback?code=…`, which the proxy delivers to `lambda-auth`; it exchanges the code
-   at the token endpoint with `client_id`, the **client secret** and the `code_verifier`.
-4. **A confidential client, owned by `bff-subscriptions`.** The web's Cognito app client has a secret; the
+3. **`lambda-auth` completes the flow, with a stateless login cookie.** Behind the web entry, `/auth/*` is
+   served by `lambda-auth` (`bff-web`). On `/auth/login` it generates the PKCE
+   `code_verifier`/`code_challenge` and the `state`, seals `{ state, codeVerifier, returnTo }` into a
+   short-lived cookie **`__Host-avl-login`** (encrypted and authenticated with the BFF's KMS key; ten
+   minutes) and redirects the browser to Cognito managed login. Cognito returns to
+   `app.<zone>/api/auth/callback?code=…&state=…`, which the proxy delivers to `lambda-auth`; it opens the
+   cookie, checks that `state` matches — which binds the response to the browser that started the flow,
+   the login-CSRF defence the OAuth security BCP asks for — exchanges the code at the token endpoint with
+   `client_id`, the **client secret** and the `code_verifier`, and deletes the login cookie. No server-side
+   store holds login state: nothing to revoke, nothing to expire.
+4. **A confidential client, owned by `bff-web`.** The web's Cognito app client has a secret; the
    secret is an SSM Parameter Store **SecureString** parameter — proposed name
-   `/avila-labs/<env>/bff-subscriptions/cognito-client-secret` — read at runtime by `lambda-auth`'s role
+   `/avila-labs/<env>/bff-web/cognito-client-secret` — read at runtime by `lambda-auth`'s role
    (secrets live in Parameter Store, not Secrets Manager —
    [ADR-002](ADR-002-cross-repo-contracts-via-ssm-parameter-store.md)). The client, like `lambda-auth`,
    belongs to the BFF repository — not to `web-subscriptions`, which owns no Cognito resource. The BFF
    registers `app.<zone>/api/auth/callback` and the landing URL on the client by reading the parameters the
    web publishes, `/avila-labs/<env>/web/subscriptions/url` and `/avila-labs/<env>/web/landing/url`
    (declared in the web repository's `${AVILA_REPOS_ROOT}/web-subscriptions/infra/README.md`).
-5. **Tokens stay server-side.** `lambda-auth` stores the ID, access and refresh tokens in the DynamoDB
-   `sessions` table and answers `Set-Cookie: __Host-avl-session=<id>` — httpOnly, `Secure`, `Path=/`, no
-   `Domain`, so the cookie exists only on `app.<zone>`. Cookie names keep being built with
-   `buildCookieName()` from `${AVILA_REPOS_ROOT}/web-subscriptions/packages/utils/src/cookies/cookie-name.ts`
-   (`avl-` prefix, `__Host-` over HTTPS).
-6. **API calls from the web are same-origin.** The browser calls `/api/v1/…` on `app.<zone>` with the
-   cookie — no CORS. The proxy forwards to `web-api.<zone>/v1/…`; the **session authorizer** of the web
-   HTTP API first checks the entry's `x-origin-verify` header
+5. **The session holds the identity, the person once it exists, and the refresh token — nothing else.**
+   From the token response `lambda-auth` reads the `sub` claim and looks it up in `svc-identity`'s
+   `identities` table (read-only grant, ARN from SSM). A known `sub` yields `identityId` and `personId`
+   (null while the human has not created their person yet); an unknown `sub` is a **registration**:
+   `lambda-auth` invokes `svc-identity`'s `Register(sub, claims)` (function ARN from SSM), which records
+   the identity and returns `identityId` only — no person is created by a login
+   ([ADR-012](ADR-012-organizations-resolved-by-authorizers.md), [ADR-013](ADR-013-onboarding-user-driven-free-tier.md)).
+   The session keeps `identityId`, `personId` and the **refresh token**, stored encrypted with the BFF's
+   KMS key; the ID and access tokens are discarded after the claims are read — no business Lambda ever
+   receives or validates a Cognito token, so there is nothing to forward. No profile data (`email`,
+   `name`) and no organization are stored in it (the organization is named per request). It answers
+   `Set-Cookie: __Host-avl-session=<id>` — httpOnly, `Secure`, `Path=/`, no `Domain`, so the cookie exists
+   only on `app.<zone>`. Cookie names keep being built with `buildCookieName()` from
+   `${AVILA_REPOS_ROOT}/web-subscriptions/packages/utils/src/cookies/cookie-name.ts` (`avl-` prefix,
+   `__Host-` over HTTPS): `buildCookieName('session')`, `buildCookieName('login')`.
+6. **API calls from the web are same-origin; organization-scoped ones name their organization.** The
+   browser calls `/api/v1/…` on `app.<zone>` with the cookie — no CORS — and, on organization-scoped
+   routes, the `X-Org-Id` header. The proxy forwards to `web-api.<zone>/v1/…`; the **session authorizer**
+   of the web HTTP API first checks the entry's `x-origin-verify` header
    ([ADR-007](ADR-007-api-entries-cloudfront-waf-http-apis.md)), then resolves the cookie to its session in
-   DynamoDB (result cached), **resolves the tenant** and builds the user context — the same shape the public
-   entry's JWT authorizer builds — and passes it to the Lambdas, where Cedar decides permissions
-   ([ADR-009](ADR-009-authorization-with-cedar-policies.md)). The tenant travels only in that context.
-7. **Expiry and renewal.** When the stored access token has expired the authorizer answers `401` with a
-   machine-readable code; the web calls `POST /api/auth/refresh`, and `lambda-auth` renews the session with
-   the refresh token under the same session id — the standard below.
+   DynamoDB (checking absolute and idle expiry) and builds the user context according to the route's
+   class ([ADR-012](ADR-012-organizations-resolved-by-authorizers.md)): identity-only routes get
+   `{ identityId }`; person-scoped routes require a `personId`; organization-scoped routes additionally
+   check the caller's membership in the organization named by `X-Org-Id` and add `orgId`, `role`, `via`.
+   The context `{ identityId, personId?, orgId?, role?, via? }` is the same shape the public entry's JWT
+   authorizer builds, is cached with the cookie **and** the header as identity sources, and is passed to
+   the Lambdas, where Cedar decides permissions ([ADR-009](ADR-009-authorization-with-cedar-policies.md)).
+   `GET /auth/session`, served by `lambda-auth` from its own table, tells the web what the session holds
+   (`identityId`, `personId` or null, `expiresAt`) so it can derive the onboarding step
+   ([ADR-013](ADR-013-onboarding-user-driven-free-tier.md)).
+7. **Revalidation, renewal and rotation.** The session's only link to Cognito is the refresh token. Once
+   an hour (`updatedAt` older than one hour) the authorizer answers `401` with a machine-readable code;
+   the web calls `POST /api/auth/refresh`, and `lambda-auth` exchanges the refresh token at Cognito —
+   which proves the user is still enabled and not globally signed out — re-reads the identity (GSI
+   `byIdentityId`) to pick up a `personId` linked since login, and **rotates the session id** (a new
+   cookie value, the old item deleted): rotation defeats fixation and, because the cookie is part of the
+   authorizer's cache key, makes the refreshed context visible at once. The web also calls refresh right
+   after creating the person. A refused refresh ends the session. The standard below.
 8. **The `auth.<zone>` domain** belongs to the User Pool and is provisioned by `cdk-platform-infra`;
    consumers read it from SSM and never hard-code it.
 
 ## Session lifecycle — proposed standard (AI-drafted default; accept or amend before acceptance)
 
-The author asked for a default to be proposed; nothing below exists in code or in the author's note, and
-the numbers are choices to be confirmed. Once accepted, this section is the contract `lambda-auth`, the
-session authorizer and the web middleware implement.
+The author asked for a default to be proposed and amended it on 2026-09-28 (what the item holds, its
+metadata, the login cookie); nothing below exists in code, and the numbers are choices to be confirmed.
+Once accepted, this section is the contract `lambda-auth`, the session authorizer and the web middleware
+implement. Table conventions (camelCase, timestamps, TTL, hashing versus encryption) follow
+[`patterns/dynamodb-table-per-entity.md`](../patterns/dynamodb-table-per-entity.md).
 
 - **Session id.** Opaque, at least 128 bits of cryptographic randomness, base64url-encoded; it carries no
-  information. The DynamoDB `sessions` item is keyed by the **SHA-256 of the id**, so a read of the table
-  does not yield usable cookies.
-- **Session item.** The Cognito ID, access and refresh tokens; `sub`; the resolved tenant; `created_at`;
-  `last_seen_at`; `expires_at` (the DynamoDB TTL attribute). Encrypted at rest.
-- **Absolute lifetime: 30 days from login** — equal to the client's refresh-token validity, so a session
-  never outlives the refresh token it holds.
-- **Idle timeout: 7 days.** The session authorizer updates `last_seen_at` at most once every 5 minutes; a
-  session not seen for 7 days is expired on the next lookup and its item deleted.
+  information. The DynamoDB `sessions` item is keyed by the **SHA-256 of the id** (`sessionIdHash`), so a
+  read of the table does not yield usable cookies.
+- **Session item** — a key-value table, one item per session:
+
+  | Attribute       | Written by                                            | Meaning                                                                                                 |
+  | --------------- | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+  | `sessionIdHash` | `lambda-auth` at login                                | Partition key; SHA-256 of the cookie value                                                              |
+  | `identityId`    | login                                                 | The identity that signed in (from `identities[sub]`); the `sub` itself is not stored                    |
+  | `personId`      | login; refresh                                        | The person linked to that identity — null until the human creates their person, filled on refresh       |
+  | `refreshToken`  | login; refresh when Cognito rotates it                | Encrypted with the BFF's KMS key (field-level, on top of encryption at rest); never hashed — it is used |
+  | `createdAt`     | login                                                 | Start of the absolute lifetime                                                                          |
+  | `updatedAt`     | each successful refresh                               | Last revalidation with Cognito                                                                          |
+  | `lastSeenAt`    | the session authorizer, only when older than one hour | Basis of the idle timeout; the conditional write avoids one write per request                           |
+  | `expiresAt`     | login                                                 | Absolute expiry = `createdAt` + 30 days; the authorizer checks it on every lookup                       |
+  | `ttl`           | login                                                 | DynamoDB TTL (epoch seconds), a little after `expiresAt`: garbage collection only, never the check      |
+
+  Timestamps are `YYYY-MM-DDTHH:mm:ss.sssZ`. No ID or access token, no profile attributes, no
+  organization.
+
+- **Absolute lifetime: 30 days from login** (`expiresAt`) — equal to the client's refresh-token validity,
+  so a session never outlives the refresh token it holds.
+- **Idle timeout: 7 days.** A session is valid only while `now < expiresAt` **and** `now < lastSeenAt + 7 d`,
+  both checked by the authorizer at every lookup; an expired item is deleted on that lookup, and DynamoDB
+  TTL removes whatever is left later.
 - **Cookie.** `__Host-avl-session=<id>; HttpOnly; Secure; SameSite=Lax; Path=/;
 Max-Age=<seconds remaining of the absolute lifetime>`. `SameSite=Lax` lets the Cognito redirect land on
   `/api/auth/callback` with the cookie while blocking cross-site `POST`s.
-- **Access-token expiry (1 hour).** The authorizer answers `401` with a machine-readable code; the web
-  calls `POST /api/auth/refresh`; `lambda-auth` exchanges the refresh token at Cognito, updates the item
-  and keeps the **same session id**. If Cognito refuses the refresh, the item is deleted, the call answers
-  `401`, and the middleware sends the user to `/api/auth/login`.
+- **Revalidation (1 hour) with rotation.** When `updatedAt` is older than one hour the authorizer answers
+  `401` with a machine-readable code; the web calls `POST /api/auth/refresh`; `lambda-auth` exchanges the
+  refresh token at Cognito, re-reads the identity to refresh `personId`, sets `updatedAt` (and the new
+  refresh token if Cognito's rotation is on — off by default), writes a **new item under a new session
+  id** and deletes the old one, answering a new cookie. If Cognito refuses the refresh — user disabled,
+  global sign-out, token expired — the item is deleted, the call answers `401`, and the middleware sends
+  the user to `/api/auth/login`. This replaces the earlier "access-token expiry" trigger: no access token
+  is stored.
+- **Session read.** `GET /auth/session` returns `{ identityId, personId | null, expiresAt }` from the
+  item — the web's first call after landing, used to derive the onboarding step; it is served by
+  `lambda-auth` and touches no other service.
 - **Logout.** `POST /api/auth/logout` deletes the item, expires the cookie (`Max-Age=0`) and redirects the
   browser to Cognito's `/logout` with `logout_uri` set to the landing URL, ending the managed-login session
   too.
 - **Revocation.** Deleting the item revokes the session immediately; no token expiry has to be waited for.
-- **Login state.** The PKCE `code_verifier` and the `state` are kept server-side in a short-lived item
-  (10-minute TTL) keyed by `state`; the callback rejects an unknown or expired `state`. A `returnTo` is
+- **Login state — a cookie, not a table.** `__Host-avl-login=<sealed>; HttpOnly; Secure; SameSite=Lax;
+Path=/; Max-Age=600`, holding `{ state, codeVerifier, returnTo, issuedAt }` encrypted and authenticated
+  (AES-GCM) with a KMS key owned by `bff-web` (`kms:Encrypt` at login, `kms:Decrypt` at
+  callback; the payload is far below KMS's 4 KB limit). The callback rejects a missing, unopenable,
+  expired or mismatching `state` and deletes the cookie on success. Binding the state to the browser that
+  started the flow is what defeats login CSRF; a table keyed by `state` alone would not. A `returnTo` is
   honoured only as a same-origin relative path.
 - **Concurrency.** A user may hold several sessions (several browsers); logout ends one session, not all.
 
@@ -215,20 +282,22 @@ Max-Age=<seconds remaining of the absolute lifetime>`. `SameSite=Lax` lets the C
 
 ## Risk Assessment — ITsec
 
-- **Information impacted:** the session identifier in the subscriber's browser; ID, access and refresh
-  tokens **at rest in DynamoDB `sessions`** with the PII they carry (email, name); the confidential client
-  secret.
-- **Trust principles at risk:** Confidentiality and Security (session fixation or theft, token exposure at
-  rest, secret leakage), Privacy (PII in stored tokens), Availability (the authorizer and DynamoDB are on
-  the path of every web API call).
+- **Information impacted:** the session identifier in the subscriber's browser; the **refresh token at
+  rest in DynamoDB `sessions`** (encrypted; no ID or access token, no PII stored); the login state in the
+  browser during the redirect; the confidential client secret; the BFF's KMS key.
+- **Trust principles at risk:** Confidentiality and Security (session fixation or theft, refresh-token
+  exposure at rest, secret leakage), Availability (the authorizer and DynamoDB are on the path of every
+  web API call).
 - **Risk rating:** MEDIUM. The browser holds an opaque identifier only; `__Host-` scoping blocks subdomain
-  cookie injection over HTTPS; PKCE plus `state` defend the redirect; the secret authenticates the client
-  at the token endpoint. Residual: the sessions table becomes the high-value target (its access policy is
-  not yet specified), and the session standard above is a proposal awaiting acceptance.
-- **Mitigation:** PKCE and `state` mandatory; the client secret only in an SSM SecureString parameter read
-  by `lambda-auth`'s role; session items keyed by the hash of the id; short access-token validity with
-  revocation; encryption at rest and a TTL attribute on `sessions`; authorizer results cached with a
-  bounded lifetime; the open items below resolved before acceptance.
+  cookie injection over HTTPS; PKCE plus a browser-bound `state` defend the redirect; the secret
+  authenticates the client at the token endpoint. Residual: the sessions table remains the high-value
+  target (one encrypted refresh token per session; its access policy is not yet specified), and the
+  session standard above is a proposal awaiting acceptance.
+- **Mitigation:** PKCE and `state` mandatory, the state sealed in a browser-bound cookie; the client secret
+  only in an SSM SecureString parameter read by `lambda-auth`'s role; session items keyed by the hash of
+  the id; the refresh token encrypted with the BFF's KMS key; hourly revalidation against Cognito;
+  encryption at rest and a TTL attribute on `sessions`; authorizer results cached with a bounded lifetime
+  and keyed by cookie and organization; the open items below resolved before acceptance.
 
 ## Consequences
 
@@ -247,7 +316,7 @@ Max-Age=<seconds remaining of the absolute lifetime>`. `SameSite=Lax` lets the C
 - Every web API call costs an authorizer invocation and a DynamoDB read (mitigated by caching).
 - The `web-subscriptions` infrastructure written for the earlier draft had to be unwound — its public
   client, its `COGNITO_*` branch variables and its `web/cognito/client-id` SSM parameter are gone since
-  the base commit `fe564da`; the confidential client now has to be created in `bff-subscriptions`, which
+  the base commit `fe564da`; the confidential client now has to be created in `bff-web`, which
   has no code.
 - Session lifetime, refresh and logout semantics exist only as the proposed standard above; the decision
   is half-specified until the author accepts or amends it.
@@ -256,11 +325,19 @@ Max-Age=<seconds remaining of the absolute lifetime>`. `SameSite=Lax` lets the C
 
 - No OAuth token (ID, access or refresh) ever reaches the web browser; the only credential the browser
   holds is the opaque `__Host-avl-session` cookie, set on the `app.<zone>` host only.
-- The web's Cognito app client is **confidential** and lives in `bff-subscriptions`; its secret is an SSM
+- The web's Cognito app client is **confidential** and lives in `bff-web`; its secret is an SSM
   SecureString parameter read by `lambda-auth`'s role, never a Secrets Manager secret, a template literal
   or an Amplify environment variable. `web-subscriptions` creates no Cognito client.
-- The tenant is resolved by the session authorizer and reaches the Lambdas only inside the user context,
-  whose shape is identical to the one the JWT authorizer builds.
+- On organization-scoped routes the organization is named by the request (`X-Org-Id`), resolved by the
+  session authorizer against memberships ([ADR-012](ADR-012-organizations-resolved-by-authorizers.md))
+  and reaches the Lambdas only inside the user context, whose shape is identical to the one the JWT
+  authorizer builds; person-scoped and identity-only routes carry no header.
+- The session item holds the identity (`identityId`), the person once linked (`personId`) and the
+  encrypted refresh token only — no Cognito `sub`, no ID or access token, no organization, no profile
+  attributes; it is keyed by the hash of the session id, and the id is rotated on every refresh.
+- A login never creates a person; an unknown `sub` registers an identity through `svc-identity`'s
+  `Register`, and the person is created later by the person ([ADR-013](ADR-013-onboarding-user-driven-free-tier.md)).
+- Login state lives in the sealed `__Host-avl-login` cookie, never in a store.
 - Every Cognito app client disables password-based auth flows; PKCE is mandatory on every Authorization
   Code client, confidential or public.
 - On the web origin, `/api/*` is a proxy to `web-api.<zone>/*` — never a Next.js route handler for
@@ -274,18 +351,13 @@ Max-Age=<seconds remaining of the absolute lifetime>`. `SameSite=Lax` lets the C
 
 Settled on 2026-09-24 and removed from this list: the proxy is an Amplify Hosting rewrite rule (in the
 code); the secret store is SSM Parameter Store; the BFF reads the web's published URLs (declared in the web
-repository's infra README); the tenant is resolved by the authorizers. Still open; the author decides.
+repository's infra README); the organization is resolved by the authorizers. Settled on 2026-09-28 and
+moved to [ADR-012](ADR-012-organizations-resolved-by-authorizers.md): the user context
+`{ identityId, personId?, orgId?, role?, via? }` and how the organization is resolved. Still open; the author decides.
 
-1. **The user context and the tenant model.** The fields both authorizers build (subject, email, tenant,
-   roles or groups) — the contract Cedar and every Lambda consume (shared with
-   [ADR-009](ADR-009-authorization-with-cedar-policies.md)). The author's note of 2026-09-26 proposes
-   the shape — several organisations per user from day one, the organisation named explicitly on every
-   request (`X-Tenant-Id`, part of the authorizer cache key), memberships as the source of truth in a
-   DynamoDB table both authorizers read, a context `{ userId, tenantId, role, via }`, a two-level holding
-   hierarchy and a separate back-office for platform administrators — and marks it **pending
-   confirmation**. Confirm or amend it, then record it as its own ADR before any authorizer is written.
+1. **The role vocabulary and the remaining organization items** — tracked in ADR-012, not here.
 2. **The session standard.** Accept or amend the proposed lifecycle above — in particular the 30-day
-   absolute lifetime, the 7-day idle timeout and `SameSite=Lax`.
+   absolute lifetime, the 7-day idle timeout, the hourly revalidation and `SameSite=Lax`.
 3. **Local development.** From the author's note: how a developer signs in from `localhost` without the
    Amplify proxy — a `localhost` callback registered on the confidential client in **dev only**, and whether
    the browser accepts the `__Host-` cookie on `http://localhost`.
@@ -303,9 +375,10 @@ the whole session model depends on it.
 1. Write the session middleware in `web-subscriptions` (the unwinding is committed since `fe564da`):
    redirect to `/api/auth/login?returnTo=<path>` when `__Host-avl-session` is absent, `matcher` excluding
    `/api`.
-2. Create `bff-subscriptions` with `lambda-auth`, the session authorizer and the `sessions` table
-   ([ADR-007](ADR-007-api-entries-cloudfront-waf-http-apis.md)), the confidential client and its SecureString
-   secret; implement the session standard once accepted.
+2. Create `bff-web` with `lambda-auth`, the session authorizer, the `sessions` table
+   ([ADR-007](ADR-007-api-entries-cloudfront-waf-http-apis.md)), the BFF's KMS key (login cookie and
+   refresh-token encryption), the confidential client and its SecureString secret; implement the session
+   standard once accepted.
 3. Close the open items above, then name the authors and accept.
 
 ## References
@@ -314,5 +387,7 @@ the whole session model depends on it.
 - [`architecture/system-landscape.md`](../architecture/system-landscape.md) — where managed login, `lambda-auth` and the sessions table sit in the landscape.
 - [ADR-007](ADR-007-api-entries-cloudfront-waf-http-apis.md) — the two API entries the proxy targets.
 - [ADR-009](ADR-009-authorization-with-cedar-policies.md) — what the Lambdas do with the user context.
+- [ADR-012](ADR-012-organizations-resolved-by-authorizers.md) — the organization model the session authorizer resolves against, and the context's fields.
+- [`patterns/dynamodb-table-per-entity.md`](../patterns/dynamodb-table-per-entity.md) — the table conventions the `sessions` item follows.
 - The author's local design note of 2026-09-24 in the `web-subscriptions` repository (git-ignored, not linkable) — the decision table, the flows, the contracts with other repositories and the open questions this record carries forward.
 - RFC 6749 (OAuth 2.0), RFC 7636 (PKCE); IETF _OAuth 2.0 for Browser-Based Apps_ (BFF pattern; the author cites it as "RFC 10017 (BCP 212)" — to verify); Amazon Cognito developer guide — _managed login_, _user pool app clients_, _adding a custom domain_.

@@ -2,7 +2,7 @@
 type: reference
 scope: repo:web-subscriptions
 section_path: arc42/§1-§5
-last_updated: 2026-09-27
+last_updated: 2026-09-28
 status: needs-review
 tags:
   [web-subscriptions, frontend, nextjs, turborepo, pnpm, amplify, cdk, context]
@@ -35,7 +35,7 @@ Implementation-level guidance for the **frontend monorepo of the avila-labs subs
 Turborepo + pnpm workspaces holding two Next.js 15.5 apps (`${AVILA_REPOS_ROOT}/web-subscriptions/apps/landing`,
 public; `${AVILA_REPOS_ROOT}/web-subscriptions/apps/subscriptions`, authenticated area), five shared
 `@repo/*` packages, and the AWS CDK workspace under `${AVILA_REPOS_ROOT}/web-subscriptions/infra` that hosts
-both apps on Amplify Hosting and, behind flags, proxies `/api/*` to `bff-subscriptions` and associates the
+both apps on Amplify Hosting and, behind flags, proxies `/api/*` to `bff-web` and associates the
 platform's WAF. Only the non-inferable is recorded here
 (ADR-009); the repository's own `${AVILA_REPOS_ROOT}/web-subscriptions/README.md` and
 `${AVILA_REPOS_ROOT}/web-subscriptions/CLAUDE.md` are the first sources for anything else. Where the
@@ -51,7 +51,7 @@ Amplify basic auth. The six commits after the base are all infrastructure and de
 the first real deploys — pnpm hoisting for the Amplify build, basic auth, workflow renames, the
 tag-only release gate, the domain certificate settings and the `WebWafStack` rename; the apps' source
 did not change. The web is the **browser side of a backend-for-frontend**: it owns no Cognito
-resource and completes no login itself — that is `lambda-auth` in `bff-subscriptions`, reached through the
+resource and completes no login itself — that is `lambda-auth` in `bff-web`, reached through the
 Amplify `/api/*` proxy rule. On the infrastructure side the target is already in code behind flags (the
 proxy rule, the `WEB_API_URL` variable, the `us-east-1` WAF-association stack — both flags still off);
 on the app side the **session middleware** (`middleware.ts` redirecting to `/api/auth/login` when the
@@ -135,7 +135,9 @@ that needs a build script must be approved with `pnpm approve-builds` (it lands 
   server-safe theme entry is `@repo/ui/theme` (no React) — importable from Server Components and config.
 - **Semantic tokens only** — `bg.canvas`, `fg.muted`, `border.default`, …; no hardcoded colours in
   components. Palette and typography come from `@repo/design-tokens`; dark mode via `next-themes`. Single
-  brand today, tenant-ready ([`patterns/design-tokens-pipeline.md`](patterns/design-tokens-pipeline.md)).
+  brand today, multi-brand-ready — the pipeline still calls a brand a "tenant"; that word is retired for
+  the customer company, which is an _organization_
+  ([`glossary/organizations.md`](../../glossary/organizations.md)) — ([`patterns/design-tokens-pipeline.md`](patterns/design-tokens-pipeline.md)).
 - **Environment variables** are declared once per app with `createEnv()` (`@repo/utils`) and a Zod
   schema, and mirrored in that app's `.env.example`. Server-only config imports `'server-only'`;
   `NEXT_PUBLIC_*` values are referenced one by one so Next inlines them. Invalid variables fail the
@@ -149,15 +151,21 @@ that needs a build script must be approved with `pnpm approve-builds` (it lands 
   service today.
 - **Cookies** are named with `buildCookieName()` from `@repo/utils`: `avl-<name>`, and `__Host-avl-<name>`
   over HTTPS (`__Host-` forces `Secure`, `Path=/`, no `Domain`); always `httpOnly`. The prefix is also
-  injected by infrastructure as `COOKIE_PREFIX` (`avl-`). _Target:_ the only cookie the browser holds is
-  `__Host-avl-session=<id>`, set by `lambda-auth` through the proxy — it carries a session id, never a token.
+  injected by infrastructure as `COOKIE_PREFIX` (`avl-`). _Target:_ the browser holds `__Host-avl-session=<id>`
+  (a session id, never a token) and, only while the login redirect is in flight, the sealed
+  `__Host-avl-login` cookie with the PKCE state — both set by `lambda-auth` through the proxy
+  ([ADR-003](../../decisions/ADR-003-authenticate-with-cognito-managed-login.md)). Every `/api/v1/*` call
+  will also carry the `X-Org-Id` header naming the organization it acts on, and the app's routes will be
+  organization-scoped (`/t/<org>/…` in the author's note; the segment name is an open item of
+  [ADR-012](../../decisions/ADR-012-organizations-resolved-by-authorizers.md)).
 - **Authentication — the BFF design; infrastructure in code, app side pending.** Amazon Cognito managed
   login renders sign-in — never headless, the app never sees a password. The app itself does **not**
   complete the OAuth 2.0 flow: its session middleware (`middleware.ts` at the app's source root — Next 15
   name; `proxy.ts` is Next 16's — **not written yet**) redirects an unauthenticated request to
   `/api/auth/login` on the same origin; the Amplify `/api/*` rule (in code, behind `webApi.enabled`)
-  delivers `/api/auth/*` to `lambda-auth` in `bff-subscriptions`, which runs the code + PKCE exchange with
-  a **confidential** client, stores the tokens in the DynamoDB sessions table and sets the session cookie.
+  delivers `/api/auth/*` to `lambda-auth` in `bff-web`, which runs the code + PKCE exchange with
+  a **confidential** client, keeps the session (identity + encrypted refresh token) in the DynamoDB
+  sessions table and sets the session cookie.
   Every `/api/v1/*` call from the browser is same-origin (no CORS) and is authorised by the session
   authorizer behind the proxy ([ADR-003](../../decisions/ADR-003-authenticate-with-cognito-managed-login.md),
   [`integrations/amazon-cognito.md`](../../integrations/amazon-cognito.md)).
@@ -189,7 +197,7 @@ WebEdgeStack to WebWafStack` (`e0b3dd3`). **Open question:** both differ from th
   are git-ignored; the repository's Claude Code settings additionally deny reading them.
 - **Never run `pnpm build` while `pnpm dev` is running** — both write to each app's `.next/`.
 - **Never create a Cognito resource in this repository** — no User Pool, no app client, no `COGNITO_*`
-  variable. The web's client is a confidential client owned by `bff-subscriptions`; a template test asserts
+  variable. The web's client is a confidential client owned by `bff-web`; a template test asserts
   zero `AWS::Cognito::UserPool` and `AWS::Cognito::UserPoolClient` resources and no `COGNITO_` string. Never
   reintroduce a client or a client secret in this stack.
 - **Never create a WAF web ACL here** — the edge stack only _associates_ the ACL that `cdk-platform-infra`
@@ -197,7 +205,7 @@ WebEdgeStack to WebWafStack` (`e0b3dd3`). **Open question:** both differ from th
 - **Never call the web API cross-origin from the browser** — browser calls go to `/api/*` on the app's own
   origin and the Amplify rule forwards them; only SSR code uses `WEB_API_URL` directly.
 - **Never add a Next.js route under `/api`** — that prefix is the Amplify proxy's, delivered to
-  `bff-subscriptions`; a route handler there would shadow the BFF (the repository's `CLAUDE.md` states
+  `bff-web`; a route handler there would shadow the BFF (the repository's `CLAUDE.md` states
   "Next has no routes under `/api`").
 - **Never share values across repositories through CloudFormation exports** — cross-repo contracts go
   through SSM Parameter Store, named `/avila-labs/<env>/<area>/<name>`; secrets are `SecureString`
@@ -287,7 +295,7 @@ WebEdgeStack to WebWafStack` (`e0b3dd3`). **Open question:** both differ from th
 2. `@repo/types` is declared, aliased and listed in `transpilePackages`, but no app depends on it. Keep,
    wire, or drop.
 3. The rationale behind several choices (L1 constructs, `tsx`, the BFF with a confidential client in
-   `bff-subscriptions`, `deploy-prod` branch) is written in the author's **local, unversioned** learning
+   `bff-web`, `deploy-prod` branch) is written in the author's **local, unversioned** learning
    notes inside the repository's git-ignored `docs/` folder. The proposed ADRs in
    [`decisions/README.md`](../../decisions/README.md) now carry it; accept them before those notes are lost.
 4. The Amplify reverse proxy has not been proven to carry `Cookie`, `Set-Cookie` and `X-Forwarded-For`
@@ -298,3 +306,7 @@ WebEdgeStack to WebWafStack` (`e0b3dd3`). **Open question:** both differ from th
    [`infrastructure/ci-cd-github-actions.md`](../../infrastructure/ci-cd-github-actions.md)); the GitHub
    side — the `release-tags` ruleset, the environments' variables, the run logs — was not, and needs a
    signed-in `gh` session to confirm.
+6. The web entry repository was renamed `bff-web` on 2026-09-29, but the proxy's SSM parameter in
+   `${AVILA_REPOS_ROOT}/web-subscriptions/infra/lib/config/environments.ts` (and its tests) is still
+   `/avila-labs/<env>/bff-subscriptions/api-url`; `bff-web` will publish `/avila-labs/<env>/bff-web/api-url`.
+   Rename it before `webApi.enabled` is switched on.

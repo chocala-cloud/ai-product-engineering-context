@@ -2,7 +2,7 @@
 type: reference
 scope: system-wide
 section_path: arc42/§12-glossary
-last_updated: 2026-09-24
+last_updated: 2026-09-29
 status: needs-review
 tags:
   [
@@ -42,9 +42,10 @@ repositories (frontends, gateways, BFFs) do **not** get a glossary file — they
 repository axis ([ADR-021](../methodology/ADR-021-bounded-contexts-vs-repositories.md)). Owners follow
 domain accountability ([ADR-014](../methodology/ADR-014-ownership.md)).
 
-| Bounded context | Glossary file                          | Owned by (repository)                                                                                | Owner  |
-| --------------- | -------------------------------------- | ---------------------------------------------------------------------------------------------------- | ------ |
-| subscriptions   | [`subscriptions.md`](subscriptions.md) | _no backend service yet_ — the vocabulary appears today in `web-subscriptions`' shared types package | _@TBD_ |
+| Bounded context | Glossary file                          | Owned by (repository)                                                                                                                                                                                                                       | Owner  |
+| --------------- | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| subscriptions   | [`subscriptions.md`](subscriptions.md) | _no backend service yet_ — `svc-subscriptions` and `svc-billing`, created with the first paid plan (repositories pending); the vocabulary appears today in `web-subscriptions`' shared types package                                        | _@TBD_ |
+| organizations   | [`organizations.md`](organizations.md) | _no service yet_ — `svc-identity` (`identities`), `svc-person` (`persons`) and `svc-organizations` (`organizations`, `memberships`, `invitations`), one stack and repository each, pending; both API entries' authorizers consume the terms | _@TBD_ |
 
 Add a row per context as its glossary file lands.
 
@@ -58,11 +59,14 @@ in each context's glossary file under **Relationships to other contexts**, deriv
 inter-module APIs and domain events. `confirmed` rows are verified with the domain; `candidate` rows are
 flagged from the code and await a domain owner's confirmation.
 
-| Term     | Meaning in context A         | Meaning in context B         | Status      |
-| -------- | ---------------------------- | ---------------------------- | ----------- |
-| _`Term`_ | _(`ctx-a`) what it means..._ | _(`ctx-b`) what it means..._ | _candidate_ |
+| Term     | Meaning in context A                                                                                                                                                                         | Meaning in context B                                                                                                                                                                             | Status      |
+| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------- |
+| _Tenant_ | (`organizations`) **retired** — the customer company is an _organization_ ([`organizations.md`](organizations.md), [ADR-012](../decisions/ADR-012-organizations-resolved-by-authorizers.md)) | (presentation, `web-subscriptions`) a **brand** — a theme override in the design-token pipeline (`tokens/tenants/`, `UIProvider tenantId`); to be renamed `brand` when that code is next touched | _confirmed_ |
 
-_No homonyms recorded yet._
+The row above is the reason the word is retired: it meant two different things. New code and documents
+say _organization_ or _brand_, never _tenant_. (The methodology's `tenants/` folder and `tenant:<code>`
+scope — per-customer customization documents — keep their generic name until that folder receives its
+first document.)
 
 ## How to add a term
 

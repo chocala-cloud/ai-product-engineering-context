@@ -47,9 +47,9 @@ else.
 `NEXT_PUBLIC_SUBSCRIPTIONS_URL` (required URL) and `NEXT_PUBLIC_CDN_BASE_URL` (optional).
 `${AVILA_REPOS_ROOT}/web-subscriptions/apps/subscriptions/src/lib/config/env.ts` declares `NODE_ENV`,
 `NEXT_PUBLIC_LANDING_URL`, `COOKIE_PREFIX` (default `avl-`) and `WEB_API_URL` — the base URL of the web
-API entry of `bff-subscriptions`, used only by server-side code (the browser calls `/api/*` on its own
+API entry of `bff-web`, used only by server-side code (the browser calls `/api/*` on its own
 origin). `WEB_API_URL` is **optional for now** — a `TODO` in that file says to make it required once
-`bff-subscriptions` exists. There is no `COGNITO_*` variable: the app never talks to Cognito itself
+`bff-web` exists. There is no `COGNITO_*` variable: the app never talks to Cognito itself
 (base commit `fe564da`; unchanged at HEAD `e0b3dd3`, 2026-09-27).
 
 **`createEnv()`** (`${AVILA_REPOS_ROOT}/web-subscriptions/packages/utils/src/env/create-env.ts`) takes
@@ -102,7 +102,7 @@ in one build, not one per retry ([`error-hierarchy-and-mapper.md`](error-hierarc
 
 ## Exceptions
 
-- `WEB_API_URL` is optional until `bff-subscriptions` publishes its URL and the proxy flag is switched
+- `WEB_API_URL` is optional until `bff-web` publishes its URL and the proxy flag is switched
   on; server-side code must not assume it is present yet.
 - `NODE_ENV` defaults to `development` in the subscriptions schema; it is the only variable with a
   non-empty default besides `COOKIE_PREFIX`.
@@ -115,6 +115,6 @@ in one build, not one per retry ([`error-hierarchy-and-mapper.md`](error-hierarc
 - [`decisions/ADR-004-host-frontends-on-amplify-hosting.md`](../../../decisions/ADR-004-host-frontends-on-amplify-hosting.md) —
   Amplify's build-time/runtime variable split is why `.env.production` is written during the build.
 - [`patterns/cross-repo-infrastructure-contracts.md`](../../../patterns/cross-repo-infrastructure-contracts.md) —
-  the `WEB_API_URL` value originates in an SSM parameter owned by `bff-subscriptions`.
+  the `WEB_API_URL` value originates in an SSM parameter owned by `bff-web`.
 - [`decisions/ADR-003-authenticate-with-cognito-managed-login.md`](../../../decisions/ADR-003-authenticate-with-cognito-managed-login.md) —
   why the app has no Cognito configuration: the login is completed by `lambda-auth` behind the proxy.

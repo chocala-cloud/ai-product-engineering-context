@@ -10,3 +10,4 @@ Cross-cutting architectural patterns that apply across services — protocols, s
 ## Documents
 
 - [Cross-repository infrastructure contracts](cross-repo-infrastructure-contracts.md) — values shared between repositories go through SSM Parameter Store (never CloudFormation exports), under the `/avila-labs/<env>/<area>/<name>` naming; each resource is owned by the repository that controls its lifecycle; no secrets in Amplify environment variables.
+- [DynamoDB data modelling](dynamodb-table-per-entity.md) — one table per entity, one service per stack, one Lambda per use case; tables written only by their owner and read elsewhere through SSM-published ARNs; camelCase, provider-neutral attributes (`externalId`), `YYYY-MM-DDTHH:mm:ss.sssZ` timestamps, `ttl` as garbage collection only; hash what is compared, encrypt what is used; `orgId`-first partition keys; creation events on the platform bus.

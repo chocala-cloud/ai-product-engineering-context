@@ -9,3 +9,7 @@ A flow is a _description_ (current-state), not a decision: it is created/updated
 - **Reference contracts** (gRPC method, endpoint) — never copy the spec ([ADR-013](../methodology/ADR-013-content-origin.md)).
 - Link the decisions that shaped it under _Related Decisions_.
 - Naming: `<capability>.md` (e.g., `booking.md`).
+
+## Documents
+
+- [Onboarding](onboarding.md) — register (identity), create the person and the organization, invite and join; **target** (agreed 2026-09-28/29, not implemented) — re-verified against code when the services exist.

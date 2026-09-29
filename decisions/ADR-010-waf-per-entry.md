@@ -76,7 +76,7 @@ IP sets, a per-IP rate limit, the IP-reputation, known-bad-inputs and common man
 2. **Ownership by lifecycle** ([ADR-002](ADR-002-cross-repo-contracts-via-ssm-parameter-store.md)): the
    web ACLs and the IP sets (including the dev allowlists) are created in **`us-east-1`** — the scope
    CloudFront and Amplify require — by `cdk-platform-infra`. `web-subscriptions` **associates** the
-   Amplify ACL with its app; `bff-subscriptions` associates the `web-api.*` distribution's ACL and the
+   Amplify ACL with its app; `bff-web` associates the `web-api.*` distribution's ACL and the
    public-entry repository (name pending) the `api.*` distribution's.
    Neither consumer defines rules of its own (confirmation is open item 1).
 3. **Dev is IP-restricted.** The allowlists exist so that non-production entries are reachable only from

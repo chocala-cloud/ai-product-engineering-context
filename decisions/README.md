@@ -12,9 +12,10 @@ Start by copying [`_template.md`](_template.md).
 
 ## Index
 
-All ten are `proposed` (drafted 2026-09-24 — ADR-001…006 from the author's recorded rationale,
+All thirteen are `proposed` (drafted 2026-09-24 — ADR-001…006 from the author's recorded rationale,
 ADR-007, 009 and 010 from the architecture views the author supplied; ADR-011 drafted 2026-09-27 from
-the `cdk-platform-infra` code and spec; accepted per ADR via PR). ADR-001…006 were updated on
+the `cdk-platform-infra` code and spec; ADR-012 drafted 2026-09-28 and ADR-013/014 on 2026-09-29 from the
+author's organization note and the design discussion of those days; accepted per ADR via PR). ADR-001…006 were updated on
 2026-09-27 for what the first real deploys changed — while `proposed`, a record is edited in place
 ([ADR-004](../methodology/ADR-004-adrs-immutable.md) applies once accepted). **ADR-008 was withdrawn on
 2026-09-25 before acceptance** — it covered native clients, which are out of scope for now — and its
@@ -31,3 +32,6 @@ number is not reused ([ADR-004](../methodology/ADR-004-adrs-immutable.md): ident
 - [ADR-009: Authorise every business request with Cedar policies evaluated against the user context built by the API authorizers](ADR-009-authorization-with-cedar-policies.md)
 - [ADR-010: Protect each entry with AWS WAF according to the client IP it can see: Amplify's native WAF for the web, a lean WAF on the web-API distribution, a full WAF on the public-API distribution](ADR-010-waf-per-entry.md)
 - [ADR-011: Route 53 hosted zones are created by hand and imported by ID; CDK owns every record inside them, including the static NS delegation of the dev zone](ADR-011-hosted-zones-created-by-hand-imported-by-id.md)
+- [ADR-012: Customers are organizations — several per person, named on every request (`X-Org-Id`) and resolved by the API authorizers from memberships; identity, person and organization are separate services](ADR-012-organizations-resolved-by-authorizers.md)
+- [ADR-013: Onboarding is user-driven and synchronous — a person exists only when the human provides their data, the free tier is the absence of a paid subscription, and nothing is provisioned ahead of the user](ADR-013-onboarding-user-driven-free-tier.md)
+- [ADR-014: Subscriptions (the plan an organization is on) and billing (the adapter to the external payment engine) are separate services; no provider is named in the domain](ADR-014-subscriptions-and-billing-boundary.md)
