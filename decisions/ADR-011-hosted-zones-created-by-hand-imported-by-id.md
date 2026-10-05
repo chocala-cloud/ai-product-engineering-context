@@ -2,7 +2,7 @@
 type: adr
 scope: system-wide
 section_path: arc42/§9-decisions
-last_updated: 2026-09-27
+last_updated: 2026-09-29
 status: proposed
 authors: []
 tags:
@@ -39,7 +39,8 @@ in the dev account — were **created once by hand** in the Route 53 console and
 NS record in the prod zone that delegates `dev.chocala.cloud` to the dev zone's four name servers, written
 as **static values in configuration**. The domain stays registered at **Porkbun**, whose name servers point
 at the prod zone. This is the first decision recorded from the platform repository and the one every
-custom domain (`app.`, `auth.`, `web-api.`, `api.`) depends on.
+custom domain (`app.`, `auth.`, and the mobile entry's `api.`) depends on. The web API has no custom
+domain since ADR-007's revision of 2026-09-29.
 
 ## Motivation / Context
 

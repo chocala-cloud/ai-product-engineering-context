@@ -2,7 +2,7 @@
 type: reference
 scope: repo:web-subscriptions
 section_path: arc42/§5-building-blocks
-last_updated: 2026-09-27
+last_updated: 2026-09-29
 status: needs-review
 tags:
   [
@@ -45,7 +45,7 @@ apps and under packages, plus the infra workspace; every internal dependency is 
 
 | Path                   | Workspace             | Responsibility                                                                                                                                                                                                                                                                                                                                                                                                   |
 | ---------------------- | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| apps/landing           | `@repo/landing`       | Public, indexable site (service offering, plans, sign-up CTA). Port 3000. Its CTA links to the subscriptions app (`NEXT_PUBLIC_SUBSCRIPTIONS_URL`), where the login flow will start. Target: will also read anonymous data from the public API entry (ADR-007).                                                                                                                                                  |
+| apps/landing           | `@repo/landing`       | Public, indexable site (service offering, plans, sign-up CTA). Port 3000. Its CTA links to the subscriptions app (`NEXT_PUBLIC_SUBSCRIPTIONS_URL`), where the login flow will start. Target: will also read anonymous data from the web API through its own `/api/*` proxy rule (ADR-007).                                                                                                                       |
 | apps/subscriptions     | `@repo/subscriptions` | Authenticated area, `noindex`. Port 3001. Today a placeholder page; `middleware.ts` is **not implemented yet**. Target: the session middleware and the `/api/*` proxy rule live here; `/api/auth/*` is served by `lambda-auth` behind the proxy, not by this app.                                                                                                                                                |
 | packages/ui            | `@repo/ui`            | Chakra UI v3 component library and theme: components, `UIProvider`, colour mode (`next-themes`), toasts, re-exported Chakra primitives. Two entry points (see below).                                                                                                                                                                                                                                            |
 | packages/design-tokens | `@repo/design-tokens` | Tokens Studio JSON → Style Dictionary → generated TypeScript/CSS in `build/` (git-ignored). The **only package with a build step**.                                                                                                                                                                                                                                                                              |

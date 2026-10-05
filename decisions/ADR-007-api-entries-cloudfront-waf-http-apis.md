@@ -2,7 +2,7 @@
 type: adr
 scope: system-wide
 section_path: arc42/§9-decisions
-last_updated: 2026-09-28
+last_updated: 2026-09-29
 status: proposed
 authors: []
 tags:
@@ -12,6 +12,7 @@ tags:
     http-api,
     cloudfront,
     waf,
+    amplify,
     lambda,
     serverless,
     bff,
@@ -25,183 +26,270 @@ related_docs:
     decisions/ADR-004-host-frontends-on-amplify-hosting.md,
     decisions/ADR-009-authorization-with-cedar-policies.md,
     decisions/ADR-010-waf-per-entry.md,
+    decisions/ADR-012-organizations-resolved-by-authorizers.md,
     architecture/system-landscape.md,
+    architecture/api-request-path.md,
     patterns/cross-repo-infrastructure-contracts.md,
     infrastructure/aws-accounts-and-environments.md,
     repos/web-subscriptions/CONTEXT.md,
+    risks/amplify-proxy-cookie-passthrough-unverified.md,
     risks/aws-pipeline-never-executed.md,
   ]
 ---
 
-# ADR-007: Expose the platform API as API Gateway HTTP APIs behind two CloudFront + WAF entries — `web-api.<zone>` for the web BFF and `api.<zone>` for public clients — with no default endpoint and an origin-verification header
+# ADR-007: Expose the platform API as API Gateway HTTP APIs — the web API reached only through the Amplify apps' `/api/*` proxy, with the origin header inserted by Amplify's WAF, and a CloudFront + WAF public entry `api.<zone>` reserved for the mobile app
 
 **Status:** Proposed
-**Date:** 2026-09-24
+**Date:** 2026-09-24 (revised 2026-09-29)
 **Authors:** _to be named before acceptance_
 **Supersedes:** —
 
-> AI-drafted on 2026-09-24 from the architecture views the author supplied that day (full view, WAF
-> table, flows, ownership table). A named human must own this record — verify every claim and fill
-> **Authors** — before it is accepted (ADR-015).
+> AI-drafted on 2026-09-24 from the architecture views the author supplied that day, and **revised on
+> 2026-09-29** after a design review with the author that removed the `web-api.<zone>` CloudFront
+> distribution (see _Revision of 2026-09-29_ below). A named human must own this record — verify every
+> claim and fill **Authors** — before it is accepted (ADR-015). The file name keeps its original slug so
+> the links to it stay stable.
 
 ## Overview
 
 The platform API is **serverless** — API Gateway HTTP APIs in front of Lambda functions with DynamoDB
-as the data store — and it has exactly **two front doors**, each a CloudFront distribution with its own
-WAF: `web-api.<zone>`, reached only through the subscriptions web app's `/api/*` proxy, and `api.<zone>`,
-the public entry — used by the landing site's anonymous reads today and by any future client presenting a
-Bearer JWT. API Gateway's default `execute-api` endpoint is disabled and
-every entry distribution stamps a **secret header** that the API's **authorizers** verify before anything
-else, so nothing can reach the API except through its CloudFront entry. Each backend service declares its
-routes **once** and registers them in **both** HTTP APIs, and both authorizers hand the business Lambdas the
-**same user context**, so the backend does not know which door a request came through. The web entry
-belongs to the `bff-web` repository; the public entry to a repository not yet named.
+as the data store. There are **two front doors**, and they are built differently because different
+clients use them:
+
+- **The web entry.** Both Amplify apps — landing at `<zone>` and subscriptions at `app.<zone>` — proxy
+  `/api/*` server-side to the **HTTP API · web** on its default `execute-api` URL. There is **no
+  CloudFront distribution of our own and no custom domain** on this path. Amplify's native WAF sees the
+  real user, applies every rule, and **inserts the secret origin header** `x-amzn-waf-origin-verify` on
+  the requests it allows. The API's authorizers validate that header before anything else.
+- **The public entry** `api.<zone>`. It is a CloudFront + WAF distribution in front of the **HTTP API ·
+  public**, and it is **reserved for the mobile app**. It is not built until the mobile app exists.
+  There, CloudFront adds the origin header `x-origin-verify`, and a single Lambda authorizer checks it
+  before it validates the Bearer JWT.
+
+The web HTTP API carries **two authorizers**, attached per route:
+
+- A **header-only origin authorizer** guards `/auth/*` and the anonymous reads.
+- The **session authorizer** guards everything that needs a session.
+
+Both authorizers of every entry hand the business Lambdas the same user context, so the backend does not
+know which door a request came through. The web entry belongs to the `bff-web` repository; the public
+entry to a repository not yet named.
 
 ## Motivation / Context
 
 `web-subscriptions` already runs the two Next.js frontends on Amplify Hosting
 ([ADR-004](ADR-004-host-frontends-on-amplify-hosting.md)) and authenticates subscribers at Cognito managed
-login ([ADR-003](ADR-003-authenticate-with-cognito-managed-login.md)). What did not exist was a decision
-on **how the web and future public clients call the platform's business capabilities** — and the two
-earlier sketches disagreed: one put a single CloudFront in front of Amplify and the API on the same host;
-the code associated custom domains directly to Amplify with no CloudFront of its own.
-
-The views the author supplied on 2026-09-24 settle it. Three requirements drove the shape:
+login ([ADR-003](ADR-003-authenticate-with-cognito-managed-login.md)). This record decides **how the web
+and future clients call the platform's business capabilities**. Three requirements drive the shape:
 
 - **The browser must never talk to the API cross-origin.** The web is a BFF: the browser holds an
-  opaque session cookie on `app.<zone>` and calls `/api/*` on that same origin; a cross-origin API means
-  CORS, cookie `SameSite` trade-offs and a second WAF that would see the same user.
-- **The API must not be reachable around its protections.** An HTTP API's default `execute-api` URL is
-  public; without CloudFront there is no WAF for it, and with CloudFront but a live default endpoint the
-  WAF can be bypassed.
-- **The client IP a WAF can see differs per entry.** Amplify's native WAF sees the real user; a
-  distribution behind Amplify's proxy sees Amplify's egress IP; a distribution that public clients reach
-  directly sees those clients' IPs. IP-based rules therefore belong in different places
+  opaque session cookie on `app.<zone>` and calls `/api/*` on that same origin. A cross-origin API would
+  mean CORS, cookie `SameSite` trade-offs and a second WAF seeing the same user.
+- **The API must not be reachable around its protections.** Whatever sits in front of an HTTP API, the
+  API itself is public: its default `execute-api` URL is, and so is any custom domain given to it. The
+  only thing that ties a request to its entry is a secret that the entry adds and the API verifies.
+- **The client IP a WAF can see differs per entry.** Amplify's native WAF sees the real user. Anything
+  behind Amplify's proxy sees only Amplify's egress addresses. A distribution that clients reach directly
+  sees those clients' IPs. So IP-based rules belong in different places
   ([ADR-010](ADR-010-waf-per-entry.md)).
 
-**On the API side none of this exists as code** on 2026-09-27: `bff-web` is an empty directory,
-there is no backend-services repository, no CloudFront distribution, no Lambda. On the web side the
-matching pieces landed in `web-subscriptions` with its base commit `fe564da` and hold at HEAD `e0b3dd3`:
-the `/api/<*>` proxy is an Amplify Hosting rewrite rule behind the `webApi.enabled` flag, the WAF
-association is a separate `us-east-1` stack (`ChocalaWebWaf-<env>`) behind `waf.enabled`, and the web
-stack owns no Cognito resource; the session middleware is still to be written. The web stacks are
-deployed in both environments with both flags off, so the frontends serve on their domains with no
-API behind them yet — verified from the accounts on 2026-09-27: no CloudFront distribution, no
-`CLOUDFRONT`-scope web ACL and no User Pool exist
-([`risks/aws-pipeline-never-executed.md`](../risks/aws-pipeline-never-executed.md), mitigated). The
-author's local design note of 2026-09-24 records the rationale summarised below; where it is
-silent this record says so.
+### Revision of 2026-09-29
+
+The first version of this record, of 2026-09-24, put a CloudFront + WAF distribution at
+`web-api.<zone>` between the Amplify proxy and the web HTTP API. That distribution added `x-origin-verify`,
+and the landing site read anonymous data from the public entry. A review with the author on 2026-09-29
+found that this web distribution **adds latency without adding the protection attributed to it**:
+
+1. **The origin header proved the wrong thing.** CloudFront adds its origin header to _every_ request it
+   forwards, including requests from anyone who calls `web-api.<zone>` directly. So the header proved
+   that a request passed through CloudFront, **not that it came through Amplify**. A direct caller could:
+   - skip every IP-aware rule of the Amplify WAF;
+   - receive the header for free;
+   - reach every route an authorizer does not further protect.
+
+   The hostname is discoverable, because custom domains appear in Certificate Transparency logs.
+
+2. **Its WAF could not make up for that.** Legitimate traffic reaches the distribution from Amplify's
+   egress addresses, so it can carry no per-IP rule without risking blocking Amplify, and so every user,
+   at once (ADR-010). AWS does not publish Amplify's egress addresses apart from CloudFront's shared
+   ranges, so there is nothing to allowlist either. Shield Standard covers network-layer floods only, and
+   it already protects API Gateway without CloudFront.
+3. **Everything else it offered already exists upstream.** The IP-independent rules run on the Amplify
+   WAF for the same request. Responses from the reverse proxy go through the Amplify-managed CloudFront
+   cache, which honours the origin's `Cache-Control` ([Amplify cache configuration](https://docs.aws.amazon.com/amplify/latest/userguide/cache-configuration-type.html)).
+4. **Only the Amplify WAF can tell Amplify traffic from direct traffic.** It is the one component that
+   sees exclusively what entered through Amplify, and AWS WAF can insert request headers on the requests
+   it allows (the name is always prefixed `x-amzn-waf-`,
+   [AWS WAF custom request headers](https://docs.aws.amazon.com/waf/latest/developerguide/customizing-the-incoming-request.html)).
+   A header inserted there proves the right thing. And once it does, a CloudFront in between has nothing
+   left to add.
+
+The same review settled three more facts:
+
+- The **landing is an Amplify app too**, so it reaches the web API through its own proxy.
+- The **public entry exists only for the mobile app**.
+- **Each entry's HTTP API has one authorizer per kind of route.**
+
+**On the API side none of this exists as code** on 2026-09-29: `bff-web` is an empty directory, there is
+no backend-services repository and no Lambda. On the web side, `web-subscriptions` has the subscriptions
+app's `/api/<*>` proxy as an Amplify Hosting rewrite rule behind the `webApi.enabled` flag. The WAF
+association is a separate `us-east-1` stack (`ChocalaWebWaf-<env>`) behind `waf.enabled`. Both flags are
+off in both environments, and no `CLOUDFRONT`-scope web ACL exists yet, as verified from the accounts on
+2026-09-27 ([`risks/aws-pipeline-never-executed.md`](../risks/aws-pipeline-never-executed.md),
+mitigated).
 
 ## Decision
 
 1. **Serverless API on HTTP APIs.** Business capabilities are Lambda functions behind API Gateway
    **HTTP APIs** (not REST APIs), with DynamoDB as the data store. HTTP APIs were chosen for their
-   per-request price (the author's note records roughly a third of REST's) and because the WAF sits at
-   CloudFront rather than on the API. The Lambdas, their Cedar policies and their DynamoDB tables live in
-   the backend-services repository (name pending; one repository or one per service is open item 2).
-2. **Two HTTP APIs, one per entry, with routes declared once by their service.** The **web API**
-   (`bff-web`) routes `/auth/*` to `lambda-auth` (the OAuth 2.0 client of
-   [ADR-003](ADR-003-authenticate-with-cognito-managed-login.md)) and protects `/v1/*` with the **session
-   authorizer** (cookie → session in DynamoDB `sessions`); the **public API** (repository name pending)
-   protects `/v1/*` with the **JWT authorizer**, which validates a Cognito access token presented as
-   `Authorization: Bearer` — no client of that kind is documented yet; the landing's anonymous reads are
-   open item 3.
-   **Each backend service registers its own routes in both APIs** — the author's "model B", one declaration
-   per route that lands as a twin route on the web and public APIs (the construct name `addTwinRoute()` is
-   pending confirmation). The entry repositories own the APIs and their authorizers, never the routes.
-3. **Two CloudFront + WAF entries, one per API.** `web-api.<zone>` fronts the web API and `api.<zone>`
-   fronts the public API — `web-api.chocala.cloud` and `api.chocala.cloud` in production,
-   `web-api.dev.chocala.cloud` and `api.dev.chocala.cloud` in dev (the web repository already names the
-   first in `${AVILA_REPOS_ROOT}/web-subscriptions/apps/subscriptions/.env.example`). Each distribution
-   carries the WAF web ACL that matches what it can see ([ADR-010](ADR-010-waf-per-entry.md)).
-4. **No default endpoint.** The HTTP APIs disable API Gateway's default `execute-api` endpoint. The only
-   path in is the CloudFront entry.
-5. **Origin verification: CloudFront adds the header, the authorizers validate it.** Each distribution
-   injects a secret header, `x-origin-verify`, on every origin request. It is validated **by the API's
-   authorizers, as their first step** — `401` when the header is missing, `403` when its value does not
-   match — before any session lookup or JWT check. `/auth/*` routes, which have no session yet, get a
-   minimal header-only Lambda authorizer or the same check inside `lambda-auth`. The header cannot be
-   validated by any WAF: CloudFront adds it to the origin request _after_ its own web ACL has evaluated the
-   viewer request, a request that bypasses CloudFront never touches that web ACL at all, and AWS WAF cannot
-   be associated with an HTTP API — only with a REST API (verified against the AWS documentation on
-   2026-09-24, see References; AWS's own pattern for HTTP APIs is the Lambda-authorizer check). The author
-   first placed the validation in the WAF; this authorizer-side model is **recorded pending the author's
-   confirmation** (open item 7). Each entry has its **own** secret value, stored as an SSM SecureString
-   parameter owned by the entry's repository — proposed name `/avila-labs/<env>/<entry-repo>/origin-verify`,
-   e.g. `/avila-labs/dev/bff-web/origin-verify` — and rotated by updating the parameter and the
-   distribution's origin header in one deployment, with a short overlap window in which the authorizer
-   accepts the previous value. The authorizer's **identity sources include the header and the cookie or
-   `Authorization` header**, so a cached authorizer decision is never reused for a request that lacks the
-   header. This is what makes "no way in except through CloudFront" hold for the web entry, whose upstream
-   is Amplify's proxy rather than an end user.
-6. **The web reaches `web-api.*` only through its own proxy.** The subscriptions app owns an Amplify Hosting
-   rewrite rule `/api/<*>` → `<web-api url>/<*>` (status `200`, in
-   `${AVILA_REPOS_ROOT}/web-subscriptions/infra/lib/stacks/web-stack.ts`, behind `webApi.enabled`, the URL
-   read from SSM); the browser calls `/api/v1/…` and `/api/auth/…` on `app.<zone>`, same origin, with the
-   session cookie and no CORS. Amplify's WAF applies the IP-aware rules on that hop with the real client IP;
-   CloudFront `web-api.*` then adds the secret header.
-7. **The landing also calls the public API.** Anonymous, read-only routes (plans, pricing) are served by
-   the public entry `api.<zone>` to the landing site — and, when they exist, to clients presenting a Bearer
-   JWT; which `/v1` routes are
-   reachable without a principal is open item 3. No cookie-based route exists on the public API.
-8. **One user context for every Lambda.** The session authorizer (web) and the JWT authorizer (public)
-   both produce the **same context shape** — the principal the business Lambdas and Cedar
-   ([ADR-009](ADR-009-authorization-with-cedar-policies.md)) reason about; the organization named by the
-   request's `X-Org-Id` header is resolved by the authorizers against memberships and travels in it as
-   `orgId` ([ADR-012](ADR-012-organizations-resolved-by-authorizers.md)). A Lambda never inspects a cookie,
-   a JWT or that header.
+   per-request price: the author's note records roughly a third of REST's. Origin verification needs no
+   WAF on the API (decision point 5). The Lambdas, their Cedar policies and their DynamoDB tables live in
+   the backend-services repositories.
+2. **Two HTTP APIs, one per entry, with routes declared once by their service.**
+   - The **web API** (`bff-web`) exists now. It routes `/auth/*` to `lambda-auth`, the OAuth 2.0 client
+     of [ADR-003](ADR-003-authenticate-with-cognito-managed-login.md). It serves `/v1/*` under the
+     authorizers of decision point 5.
+   - The **public API** (repository name pending) is built with the mobile app. It serves `/v1/*` under
+     one Lambda authorizer that validates a Cognito access token presented as `Authorization: Bearer`.
+   - **Each backend service registers its own routes**. This is the author's "model B": one declaration
+     per route, landing in the web API now and as a twin route in the public API once that exists. The
+     construct name `addTwinRoute()` is pending confirmation. The entry repositories own the APIs and
+     their authorizers, never the routes.
+3. **The web entry is the Amplify proxy, with no CloudFront of our own.**
+   - Both Amplify apps own an Amplify Hosting rewrite rule `/api/<*>` → `<web API URL>/<*>`, with status
+     `200`. The subscriptions app's rule is in
+     `${AVILA_REPOS_ROOT}/web-subscriptions/infra/lib/stacks/web-stack.ts`, behind `webApi.enabled`; the
+     landing's rule is target.
+   - `<web API URL>` is the HTTP API's **default `execute-api` endpoint**, published by `bff-web` in SSM
+     ([ADR-002](ADR-002-cross-repo-contracts-via-ssm-parameter-store.md)) and read by the web stack at
+     deploy time. It is never a custom domain.
+   - The browser only ever calls `/api/…` on its own origin, and never learns this URL.
+   - The endpoint's hostname carries a random API id, served under AWS's own wildcard certificate, so no
+     DNS record or certificate of ours discloses it. That hides the endpoint, but it is **not a
+     control**: the control is decision point 5.
+4. **The public entry is CloudFront + WAF, for the mobile app only.**
+   - `api.<zone>` fronts the public HTTP API: `api.chocala.cloud` in production, `api.dev.chocala.cloud`
+     in dev.
+   - Its web ACL runs the full, IP-aware rule set, because mobile clients reach it directly (ADR-010).
+   - The public API disables its default endpoint, and CloudFront's origin is the API's custom domain.
+   - That custom domain is public too, so CloudFront adds the origin header `x-origin-verify` as an
+     origin custom header, and the authorizer checks it.
+   - None of this is built before the mobile app.
+5. **Origin verification: inserted by the entry, validated by the authorizers.**
+   - **Web entry.** The Amplify web ACL inserts `x-amzn-waf-origin-verify` on the requests it allows (the
+     custom header of its default Allow action). The ACL blocks any viewer request that already carries a
+     header starting with `x-amzn-waf-`, following AWS's own advice, so the header cannot be forged
+     upstream.
+   - **Public entry.** CloudFront adds `x-origin-verify`.
+   - **Who validates it.** The **authorizers**, as their first step: `401` when the header is missing,
+     `403` when its value does not match. No WAF can do it, because AWS WAF cannot be associated with an
+     HTTP API, only with a REST API (verified against the AWS documentation on 2026-09-24, see References).
+   - **The web HTTP API has two authorizers, attached per route:**
+     - The **origin authorizer** is a header-only Lambda authorizer. Its identity source is the origin
+       header, and its decisions are cached. It returns no principal. It guards `/auth/*` and the
+       anonymous reads that the landing and the onboarding need, such as plans and pricing.
+     - The **session authorizer** checks the header, then turns the `__Host-avl-session` cookie into the
+       user context. Its identity sources are the header and the cookie. It guards every route that needs
+       a session.
+   - **Why a missing header costs nothing.** Because every route declares the header as an identity
+     source, a request without it is refused by API Gateway **before any Lambda runs**. That behaviour is
+     documented for HTTP API Lambda authorizers.
+   - **The public API has one authorizer.** It checks `x-origin-verify`, then validates the JWT and builds
+     the context.
+   - **The secret values.**
+     - Each entry has its **own** secret value.
+     - The web entry's value is written into the Amplify web ACL, which `cdk-platform-infra` owns
+       (ADR-010), and it is read by the web authorizers. Its storage and name are open item 7.
+     - Rotation updates the ACL and the authorizers in one deployment, with a short overlap in which the
+       authorizers accept the previous value.
+6. **The browser reaches the web API only through its own origin's proxy.**
+   - The subscriptions app sends `/api/v1/…` and `/api/auth/…` with the session cookie, and no CORS.
+   - The landing sends only anonymous `/api/v1/…` reads.
+   - Amplify's WAF applies the IP-aware rules on that hop with the real client IP, and inserts the origin
+     header.
+7. **Caching through the Amplify proxy is the API's responsibility.**
+   - Proxy responses use the app's Amplify cache policy, with a default TTL of `0`. So nothing is cached
+     unless the API says so with `Cache-Control`.
+   - Routes under the session authorizer always answer `Cache-Control: private, no-store`.
+   - Anonymous reads may answer `public, max-age=<n>`.
+   - The subscriptions app keeps the `AMPLIFY_MANAGED` cache type, which puts cookies in the cache key.
+     The landing may use `AMPLIFY_MANAGED_NO_COOKIES`.
+8. **One user context for every Lambda.**
+   - The session authorizer (web) and the public API's authorizer both produce the **same context
+     shape**. It is the principal the business Lambdas and Cedar
+     ([ADR-009](ADR-009-authorization-with-cedar-policies.md)) reason about.
+   - The organization named by the request's `X-Org-Id` header is resolved against memberships and
+     travels in the context as `orgId` ([ADR-012](ADR-012-organizations-resolved-by-authorizers.md)).
+   - The origin authorizer yields **no** principal, and the Lambdas behind it treat the caller as
+     anonymous.
+   - A Lambda never inspects a cookie, a JWT, the origin header or `X-Org-Id`.
 9. **Ownership by lifecycle** ([ADR-002](ADR-002-cross-repo-contracts-via-ssm-parameter-store.md)):
-   `cdk-platform-infra` owns the hosted zones, the wildcard certificates and the WAF web ACLs and IP sets;
-   `bff-web` owns the `web-api.*` distribution, the web HTTP API, `lambda-auth`, the session
-   authorizer, the `sessions` table, the web's confidential Cognito client and the web entry's secret
-   header; the public-entry repository (name pending) owns the `api.*` distribution, the public HTTP API,
-   the JWT authorizer and its secret header; the backend-services repository owns the Lambdas, the Cedar
-   policies, the data tables and the registration of its routes; `web-subscriptions` owns the Amplify apps,
-   their domains, the WAF association, the `/api/*` proxy rule and the session middleware.
+   - `cdk-platform-infra` owns the hosted zones, the wildcard certificates, and the WAF web ACLs and IP
+     sets. That includes the Amplify ACL's origin-header insertion and the web entry's secret value.
+   - `bff-web` owns the web HTTP API and its published URL, `lambda-auth`, the origin and session
+     authorizers, the `sessions` table and the web's confidential Cognito client.
+   - The public-entry repository (name pending) owns the `api.*` distribution with its secret header, the
+     public HTTP API and its authorizer.
+   - The backend-services repositories own the Lambdas, the Cedar policies, the data tables and the
+     registration of their routes.
+   - `web-subscriptions` owns the Amplify apps, their domains, the WAF association, both `/api/*` proxy
+     rules and the session middleware.
 
-The same picture, as a diagram (solid lines throughout — all of it is target state; only the
-`web-subscriptions` box has code today):
+The same picture, as a diagram. All of it is target state: only the `web-subscriptions` box has code
+today, and the public entry is not built before the mobile app.
 
 ```mermaid
 flowchart LR
   browser(["Browser"])
-  subgraph web["web-subscriptions · Amplify"]
-    landing["landing · chocala.cloud"]
-    app["app.&lt;zone&gt;<br/>Next.js SSR · native WAF<br/>proxy /api/&lt;*&gt; → web-api"]
+  mobile(["Mobile app<br/>(future)"])
+  subgraph web["web-subscriptions · Amplify (native WAF: IP rules + inserts x-amzn-waf-origin-verify)"]
+    landing["landing · &lt;zone&gt;<br/>proxy /api/&lt;*&gt; → web API (anonymous reads)"]
+    app["subscriptions · app.&lt;zone&gt;<br/>Next.js SSR<br/>proxy /api/&lt;*&gt; → web API"]
   end
-  subgraph bff["bff-web · web entry"]
-    cfweb["CloudFront + WAF<br/>web-api.&lt;zone&gt;"]
-    webapi["HTTP API · web<br/>no default endpoint"]
+  subgraph bff["bff-web · web entry (no CloudFront, no custom domain)"]
+    webapi["HTTP API · web<br/>default execute-api URL"]
+    oauth["origin authorizer<br/>header only · cached"]
+    sauth["session authorizer<br/>header → cookie → session"]
     lauth["lambda-auth"]
-    sauth["session authorizer<br/>x-origin-verify → cookie → session"]
     sessions[("DynamoDB sessions")]
   end
-  subgraph pub["public entry (repository name pending)"]
-    cfpub["CloudFront + WAF<br/>api.&lt;zone&gt;"]
+  subgraph pub["public entry · mobile only (repository name pending)"]
+    cfpub["CloudFront + WAF<br/>api.&lt;zone&gt;<br/>+ x-origin-verify"]
     pubapi["HTTP API · public<br/>no default endpoint"]
-    jauth["JWT authorizer<br/>x-origin-verify → JWT"]
+    jauth["authorizer<br/>header → JWT → context"]
   end
-  subgraph backend["backend-services repository (name pending)"]
-    lambdas["Business Lambdas /v1/*<br/>routes registered in both APIs"]
-    cedar["Cedar policies (library)"]
+  subgraph backend["backend-services repositories"]
+    lambdas["Business Lambdas /v1/*<br/>routes registered by each service"]
     data[("DynamoDB data")]
   end
+  browser -->|"/api/* anonymous"| landing
   browser -->|"cookie · /api/*"| app
-  browser --> landing
-  landing -->|"anonymous /v1/*"| cfpub
-  app -->|"/api/* → /*"| cfweb
-  cfweb -->|"+ x-origin-verify"| webapi
+  landing -->|"+ header"| webapi
+  app -->|"+ header"| webapi
+  webapi -->|"/auth/*, anonymous /v1/*"| oauth
+  webapi -->|"/v1/* with session"| sauth
   webapi -->|"/auth/*"| lauth
-  webapi -->|"/v1/*"| sauth
   lauth --> sessions
   sauth --> sessions
-  cfpub -->|"+ x-origin-verify"| pubapi
-  pubapi -->|"/v1/*"| jauth
   webapi -->|"context"| lambdas
+  mobile -->|"Bearer JWT"| cfpub
+  cfpub --> pubapi
+  pubapi --> jauth
   pubapi -->|"context"| lambdas
-  lambdas --> cedar
   lambdas --> data
 ```
+
+Read left to right:
+
+- **Browser to the web API.** The browser calls only its Amplify origin. The Amplify WAF applies its
+  rules and inserts the origin header on the requests it allows. The Amplify proxy then forwards `/api/*`
+  to the web HTTP API's default URL.
+- **Inside the web API.** The origin authorizer guards `/auth/*` and the anonymous reads. The session
+  authorizer guards everything that needs a session, reading the `sessions` table. `lambda-auth` writes
+  that table.
+- **The mobile entry.** A future mobile app reaches the public HTTP API through CloudFront + WAF at
+  `api.<zone>`, whose authorizer checks the CloudFront-added header and then the JWT.
+- **The backend.** Both APIs hand the same context to the business Lambdas.
 
 ## Alternatives Considered
 
@@ -211,31 +299,42 @@ flowchart LR
   and `/api/*` to API Gateway.
 - **Pros:** One hostname, one certificate, one WAF; no proxy rule in the web app.
 - **Cons:** Amplify Hosting already terminates its own domain, certificate and CDN, and offers a native
-  WAF association; putting another CloudFront in front duplicates that layer and breaks the domain
-  associations the web stack already defines. Mixing the web's IP-aware rules with the API's on one ACL
-  means either the API loses the real client IP or the web rules are re-evaluated on every API hop.
-- **Rejected because:** Amplify's own entry stays the web's front door; the API gets entries of its own.
+  WAF association. A CloudFront in front of it duplicates that layer and breaks the domain associations
+  the web stack already defines.
+- **Rejected because:** Amplify's own entry stays the web's front door.
 
 ### Alternative B: A single API entry for the web and public clients, with CORS
 
-- **Description:** One distribution, one HTTP API; the browser calls it cross-origin with credentials,
-  public clients with a Bearer token.
+- **Description:** One HTTP API; the browser calls it cross-origin with credentials, public clients with
+  a Bearer token.
 - **Pros:** Half the entries to build and operate.
 - **Cons:** The session cookie would have to travel cross-origin (`SameSite=None`, a CORS allow-list with
-  credentials, preflights on every mutating call); the web's and the public entry's WAF needs differ
-  (ADR-010); one authorizer would have to accept both cookies and JWTs.
+  credentials, preflights on every mutating call). The web's and the mobile entry's WAF needs differ
+  (ADR-010). One authorizer would have to accept both cookies and JWTs.
 - **Rejected because:** The BFF model of ADR-003 depends on same-origin calls; two entries keep each
   client's threat model separate.
 
-### Alternative C: Expose API Gateway directly through its default endpoint
+### Alternative C: Keep a CloudFront + WAF distribution `web-api.<zone>` between the Amplify proxy and the web API
 
-- **Description:** Give clients the `execute-api` URL (or a custom domain on API Gateway) and skip
-  CloudFront.
-- **Pros:** Simplest topology; no secret header to manage.
-- **Cons:** AWS WAF does not attach to HTTP APIs directly, so there are no IP, rate or managed rules;
-  even with a distribution in front, a live default endpoint lets a caller bypass it.
-- **Rejected because:** Defence in depth — the WAF and the origin-verification header only mean something
-  if the entry is the sole path in.
+- **Description:** The 2026-09-24 version of this record. The proxy targets a CloudFront distribution
+  with a lean, IP-independent WAF. That distribution adds `x-origin-verify` towards a web HTTP API whose
+  default endpoint is disabled.
+- **Pros:**
+  - The origin secret sits in CloudFront, and no WAF-inserted header is needed.
+  - The edge absorbs a network-layer flood aimed at that hostname.
+- **Cons:**
+  - The header proves the path through CloudFront, not through Amplify. A direct caller of
+    `web-api.<zone>` skips the Amplify WAF's IP rules and gets the header added for them.
+  - The distribution's WAF can carry no per-IP rule, because legitimate traffic arrives from Amplify's
+    egress addresses.
+  - Its IP-independent rules already ran on the Amplify WAF, and caching already happens in the
+    Amplify-managed CloudFront.
+  - It adds one hop of latency on every web API call, plus a distribution, a web ACL, a custom domain
+    and a secret to operate.
+- **Rejected because:** It pays latency and operations for a guarantee it does not deliver (see
+  _Revision of 2026-09-29_). It returns only as a deliberate choice if the passthrough of open item 5
+  fails and neither fallback of Alternative F is acceptable. Even then it would need the Amplify-inserted
+  header to be meaningful.
 
 ### Alternative D: Containers (ECS/Fargate) instead of Lambda
 
@@ -247,115 +346,182 @@ flowchart LR
 
 ### Alternative E: REST APIs with a regional WAF validating the secret header
 
-- **Description:** AWS's documented pattern for restricting API Gateway to CloudFront: a regional web ACL
-  associated with a REST API stage blocks requests whose `x-origin-verify` header does not match.
+- **Description:** AWS's documented pattern for restricting API Gateway to a known caller. A regional web
+  ACL associated with a REST API stage blocks requests whose origin header does not match.
 - **Pros:** The check runs before any Lambda is invoked; it is the pattern the author first had in mind
   ("the WAF validates the header").
-- **Cons:** Only REST APIs accept a WAF association — HTTP APIs do not (AWS WAF's protected-resource list
-  names "Amazon API Gateway REST API"; the REST-versus-HTTP comparison marks WAF as REST-only). Moving to
-  REST multiplies the per-request price the author's note quotes by roughly 3.5, and the edge rules
-  already run on the CloudFront web ACL, so the regional ACL would exist for one rule.
-- **Rejected because:** The Lambda-authorizer check gives the same guarantee on HTTP APIs at no extra
-  service; AWS's own guidance for HTTP APIs behind CloudFront uses exactly that. Revisit only if a
+- **Cons:** Only REST APIs accept a WAF association; HTTP APIs do not. AWS WAF's protected-resource list
+  names "Amazon API Gateway REST API", and the REST-versus-HTTP comparison marks WAF as REST-only. Moving
+  to REST multiplies the per-request price the author's note quotes by roughly 3.5.
+- **Rejected because:** An authorizer that declares the header as an identity source gives the same
+  guarantee on HTTP APIs, and a missing header is refused before any Lambda runs. Revisit only if a
   WAF-only requirement forces REST.
+
+### Alternative F: The Next.js server calls the API itself — header from SSM, or IAM (SigV4) with the SSR compute role
+
+- **Description:** Replace the Amplify rewrite with Next.js route handlers under `/api`. They forward to
+  the HTTP API, adding either the secret header read from SSM, or a SigV4 signature made with the Amplify
+  SSR compute role
+  ([Amplify SSR compute role](https://docs.aws.amazon.com/amplify/latest/userguide/amplify-SSR-compute-role.html)),
+  against IAM authorization on the API.
+- **Pros:** Does not depend on the Amplify proxy's undocumented header behaviour. With IAM, there is no
+  static secret at all, and unsigned requests are refused by API Gateway.
+- **Cons:**
+  - It reverses ADR-003's rule that Next.js has no routes under `/api`, and it puts the SSR runtime on the
+    path of every API call.
+  - With IAM, the route's single authorizer slot is taken by IAM. So the session resolution and the
+    `X-Org-Id` check would move out of the session authorizer, which is a redesign of ADR-003 and ADR-012.
+- **Rejected because:** The Amplify proxy keeps the BFF thin, provided the WAF-inserted header survives
+  it. This is the **fallback** if open item 5 fails: the header-from-SSM variant first, IAM only with a
+  new decision.
 
 ## Risk Assessment — ITsec
 
 - **Information impacted:** every business capability behind `/v1/*`; subscriber sessions in DynamoDB
-  `sessions`; the secret header value (a shared credential between each distribution and its API).
-- **Trust principles at risk:** Security (an entry bypassed or the header leaked), Availability
-  (abuse that reaches Lambda without rate limiting), Confidentiality (session lookups).
-- **Risk rating:** MEDIUM until the author confirms the authorizer-side validation (open item 7) and the
-  first deploy proves the default endpoint is off and the authorizer rejects header-less requests.
-- **Mitigation:** default endpoint disabled; header verified by every authorizer before any other work,
-  with a bounded overlap window on rotation; one secret per entry so a leak is contained to one door; WAF
-  on both entries per ADR-010; the browser never learns the `web-api.*` hostname's credentials; template
-  tests asserting the endpoint is disabled and the header is an identity source of every authorizer.
+  `sessions`; each entry's secret header value, a shared credential between the entry and its API.
+- **Trust principles at risk:**
+  - Security: an entry bypassed, or the header leaked, for example through anyone with `wafv2:GetWebACL`
+    in the account.
+  - Availability: a flood aimed directly at the web API's `execute-api` URL spends the regional API
+    Gateway throttle, which the whole account shares.
+  - Confidentiality: session lookups, and a session response cached for the wrong user.
+- **Risk rating:** MEDIUM until the proxy passthrough of open item 5 is proven and the first deploy
+  shows the authorizers refusing header-less requests.
+- **Mitigation:**
+  - The origin header is an identity source of every web route, so a request without it costs no Lambda.
+  - The header is inserted only by the WAF that sees the real user, which also blocks spoofed
+    `x-amzn-waf-` headers.
+  - One secret per entry; rotation with a bounded overlap.
+  - Stage throttling, plus tighter per-route limits and reserved concurrency on `lambda-auth` for
+    `/auth/*`.
+  - The `execute-api` URL is never published outside SSM and the Amplify rule.
+  - `Cache-Control: private, no-store` on every session route (decision point 7).
+  - Template tests asserting that both authorizers declare the header as an identity source and that no
+    route of the web API is left without an authorizer.
 
 ## Consequences
 
 ### Positive
 
-- The browser talks to one origin; no CORS, no cross-site cookie rules, no second WAF seeing the same
+- The browser talks to one origin: no CORS, no cross-site cookie rules, no second WAF seeing the same
   user.
-- Each entry is protected by rules that match what it can actually observe.
-- The backend is client-agnostic: one context contract, one route definition, one deployment per API.
-- Everything is Lambda + DynamoDB: no servers to patch, cost follows traffic.
+- The origin header proves what it is meant to prove: the request passed the WAF that saw the real user.
+- One hop fewer on every web call: Amplify proxy → API Gateway.
+- No distribution, custom domain or certificate to operate for the web entry, and no hostname in
+  Certificate Transparency logs pointing at the API.
+- The backend is client-agnostic: one context contract, one route definition per service.
+- Everything is Lambda + DynamoDB: no servers to patch, and cost follows traffic.
 
 ### Negative
 
-- Two distributions, two HTTP APIs and two authorizers to build, test and observe from day one, in two
-  repositories.
-- Each entry's secret header is a shared credential that has to be stored, verified and rotated; the
-  verification costs an authorizer invocation on every request (it would have run for the session or JWT
-  check anyway).
-- Every web API call crosses three hops (Amplify proxy → CloudFront → API Gateway), each adding latency
-  and a place to misconfigure.
-- The web app depends on a hostname it does not own; renaming `web-api.*` is a cross-repository change.
+- The web entry depends on an **undocumented** behaviour: that a header inserted by the Amplify WAF, and
+  the cookies, survive the Amplify reverse proxy to an external URL (open item 5).
+- The web secret lives in a web ACL owned by `cdk-platform-infra` and is read by `bff-web`. That is a
+  cross-repository secret that has to be stored, read and rotated in step.
+- A flood aimed directly at the `execute-api` URL is not absorbed by any edge. It is refused before any
+  Lambda runs, but it still spends the API Gateway throttle.
+- The web API has two authorizers to build and test, and every new route must pick one; a route with
+  none would be open to anyone who learns the URL.
+- The web app depends on an endpoint URL it does not own. If `bff-web` replaces the HTTP API, the id
+  changes and the web stack must redeploy to pick up the new SSM value.
 
 ### Constraints Introduced
 
-- Every API route is declared **once**, by the backend service that owns it, and registered in **both**
-  HTTP APIs as a twin route; the entry repositories never hand-edit routes apart.
-- No HTTP API is reachable except through its CloudFront entry: the default `execute-api` endpoint is
-  disabled and requests without the valid `x-origin-verify` header are refused.
-- **Every authorizer rejects a request without a valid `x-origin-verify` header before any other work**
-  (`401` missing, `403` mismatch); the header and the client credential (cookie or `Authorization`) are
-  both identity sources of the authorizer. No WAF rule is relied on for this check.
-- Each entry's secret is an SSM SecureString parameter owned by the entry's repository; rotation keeps an
-  overlap window and never leaves a distribution and its authorizer disagreeing.
+- Every API route is declared **once**, by the backend service that owns it. It is registered in the web
+  API, and in the public API as a twin route once that API exists. The entry repositories never
+  hand-edit routes apart.
+- The web HTTP API is reached **only** through the Amplify apps' `/api/*` proxy, on its default
+  `execute-api` URL published in SSM. It gets no custom domain and no CloudFront distribution, and the URL
+  is never given to a browser or used as a CORS origin.
+- **Every route of the web HTTP API has an authorizer that validates the origin header before any other
+  work** (`401` missing, `403` mismatch), and declares the header as an identity source:
+  - the origin authorizer for `/auth/*` and the anonymous reads;
+  - the session authorizer for everything that needs a session.
+
+  No route of the web API is left without an authorizer, and no WAF rule is relied on for the check.
+
+- The origin header of the web entry is inserted by the Amplify web ACL, which also blocks inbound
+  `x-amzn-waf-` headers. The origin header of the public entry is added by its CloudFront distribution.
+  Each entry has its own secret value, rotated with an overlap window.
+- Every route under the session authorizer answers `Cache-Control: private, no-store`. Only anonymous
+  reads may be cacheable, and an app that caches without cookies in the key serves no session route.
 - The APIs stay **HTTP APIs**; a move to REST is a new decision, justified only by a requirement that HTTP
   APIs cannot meet (such as a WAF association).
-- The browser never calls `web-api.<zone>` directly; the subscriptions app's `/api/*` proxy is the only
-  path, and `web-api.*` is never a CORS origin for any site.
-- Public clients — the landing's anonymous reads, and any future client presenting a Bearer JWT — use
-  `api.<zone>`; a Bearer JWT is the only credential there, and no cookie-based route exists on the public API.
-- A business Lambda receives the user context from its authorizer and never parses a cookie, a session or
-  a JWT itself.
-- New backend capabilities are Lambdas in the backend-services repository that register their own routes;
-  neither entry repository grows a route on a service's behalf.
+- The public entry `api.<zone>` — CloudFront + WAF, public HTTP API with no default endpoint, one
+  authorizer checking `x-origin-verify` and then the Bearer JWT — serves **only** the mobile app and is
+  not built before it. No cookie-based route exists on the public API.
+- A business Lambda receives the user context from its authorizer and never parses a cookie, a session, a
+  JWT or the origin header itself.
+- New backend capabilities are Lambdas in the backend-services repositories that register their own
+  routes; neither entry repository grows a route on a service's behalf.
 
 ## Open items before acceptance
 
-Settled on 2026-09-24 and removed from this list: the web-entry repository is `bff-web`; backend
-services register their own routes (model B); the dev hostnames are `web-api.dev.chocala.cloud` and
-`api.dev.chocala.cloud`; the landing calls the public API. Still open:
+Settled and removed from this list:
 
-1. The GitHub name of the public-entry repository (`api.<zone>`, public HTTP API, JWT authorizer).
-2. Backend services: one repository or one per service (the author's earlier notes mentioned
-   `<servicio>-api`)? And the confirmed name of the twin-route construct (`addTwinRoute()`).
-3. Which `/v1` routes are reachable **without a principal** — the anonymous reads the landing needs — and
-   how the public API distinguishes them from Bearer-protected routes.
-4. From the author's note: does CloudFront's flat-rate (Free) plan admit API Gateway origins, what happens
-   past its request quota, and are its WAF rule limits enough for the per-entry rule sets of ADR-010?
-5. The Amplify reverse-proxy test the author's note prescribes — that `Cookie`, `Set-Cookie` and
-   `X-Forwarded-For` traverse the `/api/<*>` rewrite on an SSR app — has not run; the whole web entry
-   depends on it ([`risks/amplify-proxy-cookie-passthrough-unverified.md`](../risks/amplify-proxy-cookie-passthrough-unverified.md)).
-   The author's fallback if it fails is a web gateway on `api.app.<zone>` with a `__Secure-` cookie and
-   single-origin CORS.
-6. Local development without the Amplify proxy: how a developer signs in from `localhost` (a `localhost`
-   callback registered on the confidential client in dev only, and whether the browser accepts the
-   `__Host-` cookie on `http://localhost`).
-7. **Confirm the authorizer-side validation of `x-origin-verify`** (decision point 5). The author's table
-   placed the validation in the WAF; the AWS documentation cited below rules that out for HTTP APIs, so
-   this record moved it to the authorizers. Accepting this ADR accepts that move.
+- **On 2026-09-24.** The web-entry repository is `bff-web`, and backend services register their own
+  routes (model B).
+- **On 2026-09-29.**
+  - There is no `web-api.<zone>` distribution.
+  - The landing reads through its own Amplify proxy.
+  - The public entry is for the mobile app only.
+  - The web API has an origin authorizer and a session authorizer.
+  - The origin header is validated by authorizers, not by a WAF. This was open item 7 of the first
+    version.
+  - Whether CloudFront's flat-rate plans admit API Gateway origins: yes. The Free plan covers one
+    distribution with 1 M requests and 5 WAF rules; the Pro plan, 10 M requests and 25 rules
+    ([CloudFront flat-rate plans](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/flat-rate-pricing-plan.html)).
+    That choice is now only relevant to the mobile entry.
+
+Still open:
+
+1. The GitHub name of the public-entry repository, due when the mobile app starts.
+2. The confirmed name of the twin-route construct (`addTwinRoute()`). Repository granularity is settled
+   in [`repos.md`](../repos.md): one repository per stack.
+3. The list of anonymous `/v1` routes under the origin authorizer. Plans and pricing are the known ones;
+   what the onboarding needs before a session is still to be listed.
+4. The mobile sign-in: presumably Cognito directly, with PKCE and a public native client, and no
+   `lambda-auth`. It is decided with the mobile app, in ADR-003's successor or a new ADR.
+5. **The Amplify reverse-proxy test, run before any other work on the web entry.** It must show that the
+   following traverse the `/api/<*>` rewrite of an SSR app, and what source address the API sees:
+   - the WAF-inserted `x-amzn-waf-origin-verify`;
+   - `Cookie` and `Set-Cookie`;
+   - `X-Forwarded-For`.
+
+   See [`risks/amplify-proxy-cookie-passthrough-unverified.md`](../risks/amplify-proxy-cookie-passthrough-unverified.md).
+   If the header does not survive, the fallback is Alternative F; if the cookies do not, it is the
+   author's web gateway variant on `api.app.<zone>`, with a `__Secure-` cookie and single-origin CORS.
+
+6. Local development without the Amplify proxy: how a developer signs in from `localhost`. That means a
+   `localhost` callback registered on the confidential client, in dev only, and whether the browser
+   accepts the `__Host-` cookie on `http://localhost`. It also means how local calls carry the origin
+   header.
+7. Where the web entry's secret value is stored and how it reaches both the web ACL and the authorizers.
+   The candidates are an SSM `SecureString` parameter under `/avila-labs/<env>/waf/` or a Secrets Manager
+   secret. It is still to be verified which of the two CloudFormation can resolve into an
+   `AWS::WAFv2::WebACL` custom header. ADR-002 allows `ssm-secure` dynamic references only where the
+   property supports them, and forbids new Secrets Manager secrets. So if only Secrets Manager works, this
+   becomes a recorded exception to ADR-002.
 
 ## Next Steps
 
-- Register the public-entry and backend-services repositories in [`repos.md`](../repos.md) once named
-  (open items 1–2) and give each a `CONTEXT.md`; `bff-web` is registered as planned.
 - Run the Amplify proxy test before any other work on the web entry (open item 5).
+- Register the public-entry repository in [`repos.md`](../repos.md) when the mobile app starts (open
+  item 1).
 - Define the user context contract shared with ADR-003 and ADR-009.
 
 ## References
 
 - [ADR-003](ADR-003-authenticate-with-cognito-managed-login.md) — the web BFF session this API's web entry serves.
 - [ADR-009](ADR-009-authorization-with-cedar-policies.md) — what happens with the context once it reaches a Lambda.
-- [ADR-010](ADR-010-waf-per-entry.md) — the WAF rules per entry.
+- [ADR-010](ADR-010-waf-per-entry.md) — the WAF rules per entry, including the Amplify ACL's header insertion.
 - [`patterns/cross-repo-infrastructure-contracts.md`](../patterns/cross-repo-infrastructure-contracts.md) — how the repositories share names and values.
 - The author's local design note of 2026-09-24 in the `web-subscriptions` repository (git-ignored, not linkable) — the HTTP-versus-REST cost argument, the twin-route model, the proxy test and the fallback variant.
 - AWS, [Choose between REST APIs and HTTP APIs](https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-vs-rest.html) — "AWS WAF: REST API Yes, HTTP API No" (checked 2026-09-24).
 - AWS, [Resources that you can protect with AWS WAF](https://docs.aws.amazon.com/waf/latest/developerguide/how-aws-waf-works-resources.html) — lists API Gateway REST APIs and Amplify apps; HTTP APIs are absent (checked 2026-09-24).
-- AWS, [Restrict access to an AWS origin](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/private-content-restricting-access-to-origin.html) — origin access control exists for S3, Lambda function URLs, MediaPackage/MediaStore and VPC origins, not for API Gateway (checked 2026-09-24).
-- AWS blog, [Restricting access to HTTP API Gateway with a Lambda authorizer](https://aws.amazon.com/blogs/networking-and-content-delivery/restricting-access-http-api-gateway-lambda-authorizer) — the custom-header check in a Lambda authorizer, `401` missing / `403` wrong; states WAF support is limited to REST APIs (checked 2026-09-24).
-- AWS docs — API Gateway HTTP API _Disabling the default endpoint_; CloudFront _Adding custom headers to origin requests_.
+- AWS, [Control access to HTTP APIs with Lambda authorizers](https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-lambda-authorizer.html) — a request missing a declared identity source gets `401` without the authorizer being invoked (checked 2026-09-29).
+- AWS, [Inserting custom request headers for non-blocking actions](https://docs.aws.amazon.com/waf/latest/developerguide/customizing-the-incoming-request.html) — the `x-amzn-waf-` prefix and the advice to block inbound headers that mimic it (checked 2026-09-29).
+- AWS, [How Amplify integrates with AWS WAF](https://docs.aws.amazon.com/amplify/latest/userguide/amplify-waf-configuration.html) and [Firewall pricing for Amplify applications](https://docs.aws.amazon.com/amplify/latest/userguide/waf-pricing.html) — CloudFront-scope ACLs only, $15 per app per month on top of WAF usage (checked 2026-09-29).
+- AWS, [How Amplify applies cache configuration to an app](https://docs.aws.amazon.com/amplify/latest/userguide/cache-configuration-type.html) — reverse-proxy responses use the app's Amplify-Default or Amplify-DefaultNoCookies policy, default TTL `0` (checked 2026-09-29).
+- AWS, [CloudFront flat-rate pricing plans](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/flat-rate-pricing-plan.html) — per-tier allowances, API Gateway origins (checked 2026-09-29).
+- AWS blog, [Restricting access to HTTP API Gateway with a Lambda authorizer](https://aws.amazon.com/blogs/networking-and-content-delivery/restricting-access-http-api-gateway-lambda-authorizer) — the custom-header check in a Lambda authorizer, `401` missing / `403` wrong (checked 2026-09-24).

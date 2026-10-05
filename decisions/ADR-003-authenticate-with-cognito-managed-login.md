@@ -56,7 +56,7 @@ related_docs:
 
 Web subscribers sign in through **Amazon Cognito managed login**, but the browser **never holds an OAuth
 token**. The `subscriptions` app acts as a **Backend-for-Frontend (BFF)**: its `/api/*` path is a proxy to
-the web entry of the platform API (`web-api.<zone>`), where `lambda-auth` completes the OAuth 2.0
+the web entry of the platform API (the web HTTP API, reached on its `execute-api` URL), where `lambda-auth` completes the OAuth 2.0
 Authorization Code + PKCE exchange with a **confidential** Cognito client, keeps the session — the identity
 that signed in, the person once the human has created one, and, encrypted, the refresh token; no other
 token — in a DynamoDB `sessions` table and hands the
@@ -84,7 +84,7 @@ Three constraints drive that shape:
   and IAM already are.
 - Tokens that never reach the browser cannot be exfiltrated by page scripts, and a server-side session can
   be revoked without waiting for a token to expire.
-- The same business API is also reached through a public entry
+- The same business API will also be reached through a public entry, for the mobile app
   ([ADR-007](ADR-007-api-entries-cloudfront-waf-http-apis.md)); keeping session logic in the API keeps one
   user-context contract for both entries.
 
@@ -123,7 +123,7 @@ url>/<*>` with status `200`, added through `addRewrite()` in
    redirects the browser to `/api/auth/login` **on its own origin**. An Amplify Hosting rewrite rule —
    `/api/<*>` → `<BFF url>/<*>`, status `200`, defined in
    `${AVILA_REPOS_ROOT}/web-subscriptions/infra/lib/stacks/web-stack.ts` — proxies the request to the web
-   entry of the platform API (`web-api.<zone>`). Next.js has **no routes under `/api`**; no route handler
+   entry of the platform API (the web HTTP API's `execute-api` URL, published in SSM by `bff-web`). Next.js has **no routes under `/api`**; no route handler
    implements authentication.
 3. **`lambda-auth` completes the flow, with a stateless login cookie.** Behind the web entry, `/auth/*` is
    served by `lambda-auth` (`bff-web`). On `/auth/login` it generates the PKCE
@@ -161,14 +161,14 @@ url>/<*>` with status `200`, added through `addRewrite()` in
    `__Host-` over HTTPS): `buildCookieName('session')`, `buildCookieName('login')`.
 6. **API calls from the web are same-origin; organization-scoped ones name their organization.** The
    browser calls `/api/v1/…` on `app.<zone>` with the cookie — no CORS — and, on organization-scoped
-   routes, the `X-Org-Id` header. The proxy forwards to `web-api.<zone>/v1/…`; the **session authorizer**
-   of the web HTTP API first checks the entry's `x-origin-verify` header
-   ([ADR-007](ADR-007-api-entries-cloudfront-waf-http-apis.md)), then resolves the cookie to its session in
+   routes, the `X-Org-Id` header. The proxy forwards to `<web API URL>/v1/…`; the **session authorizer**
+   of the web HTTP API first checks the origin header the Amplify WAF inserted
+   (`x-amzn-waf-origin-verify`, [ADR-007](ADR-007-api-entries-cloudfront-waf-http-apis.md)), then resolves the cookie to its session in
    DynamoDB (checking absolute and idle expiry) and builds the user context according to the route's
    class ([ADR-012](ADR-012-organizations-resolved-by-authorizers.md)): identity-only routes get
    `{ identityId }`; person-scoped routes require a `personId`; organization-scoped routes additionally
    check the caller's membership in the organization named by `X-Org-Id` and add `orgId`, `role`, `via`.
-   The context `{ identityId, personId?, orgId?, role?, via? }` is the same shape the public entry's JWT
+   The context `{ identityId, personId?, orgId?, role?, via? }` is the same shape the public entry's
    authorizer builds, is cached with the cookie **and** the header as identity sources, and is passed to
    the Lambdas, where Cedar decides permissions ([ADR-009](ADR-009-authorization-with-cedar-policies.md)).
    `GET /auth/session`, served by `lambda-auth` from its own table, tells the web what the session holds
@@ -340,7 +340,7 @@ Path=/; Max-Age=600`, holding `{ state, codeVerifier, returnTo, issuedAt }` encr
 - Login state lives in the sealed `__Host-avl-login` cookie, never in a store.
 - Every Cognito app client disables password-based auth flows; PKCE is mandatory on every Authorization
   Code client, confidential or public.
-- On the web origin, `/api/*` is a proxy to `web-api.<zone>/*` — never a Next.js route handler for
+- On the web origin, `/api/*` is a proxy to the web HTTP API's `execute-api` URL — never a Next.js route handler for
   authentication or for API calls.
 - Session lookup happens only in the session authorizer of the web HTTP API; Lambdas receive a user
   context and never read the `sessions` table themselves.

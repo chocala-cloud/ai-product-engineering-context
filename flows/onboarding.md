@@ -2,7 +2,7 @@
 type: flow
 scope: system-wide
 section_path: arc42/§6-runtime
-last_updated: 2026-09-29
+last_updated: 2026-10-05
 status: needs-review
 tags:
   [
@@ -18,6 +18,7 @@ tags:
   ]
 related_docs:
   [
+    business-decisions/BDR-002-roles-and-paying-entity.md,
     flows/README.md,
     decisions/ADR-003-authenticate-with-cognito-managed-login.md,
     decisions/ADR-012-organizations-resolved-by-authorizers.md,
@@ -73,7 +74,8 @@ join. Every step is a request the person makes; what the app shows next is deriv
 
 The User Pool and `auth.<zone>` exist; `bff-web` is deployed with its confidential client, KMS key and
 `sessions` table; the three services are deployed and have published their table and function ARNs to
-SSM; the web's `webApi.enabled` flag is on so `/api/*` reaches `web-api.<zone>`.
+SSM; the web's `webApi.enabled` flag is on so `/api/*` reaches the web HTTP API's `execute-api` URL, and the
+platform's Amplify web ACL is associated and inserts the origin header.
 
 ## Step-by-Step Flow
 
@@ -81,10 +83,12 @@ SSM; the web's `webApi.enabled` flag is on so `/api/*` reaches `web-api.<zone>`.
 
 1. The person opens `app.<zone>/…` without a session cookie. The Next.js middleware redirects to
    `/api/auth/login?returnTo=<path>` — same origin.
-2. Amplify's rewrite rule forwards to `web-api.<zone>/auth/login`; CloudFront adds `x-origin-verify`; the
-   HTTP API invokes `lambda-auth`, which generates `state` and the PKCE verifier, seals
+2. The Amplify WAF inserts `x-amzn-waf-origin-verify`; Amplify's rewrite rule forwards to
+   `<web API URL>/auth/login`; the origin authorizer checks the header and the HTTP API invokes `lambda-auth`, which generates `state` and the PKCE verifier, seals
    `{ state, codeVerifier, returnTo }` into the `__Host-avl-login` cookie (KMS, ten minutes) and answers
    `302` to Cognito's `/oauth2/authorize` (auth context: none yet).
+   The browser follows that redirect directly to `auth.<zone>`; Amplify never calls Cognito, and
+   `lambda-auth` talks to it only server to server, in step 4.
 3. Cognito managed login shows sign-in or **sign-up** — this is where a new person's Cognito user is
    created and their email verified; the platform never sees a password. Cognito answers `302` to
    `app.<zone>/api/auth/callback?code=…&state=…`; the browser follows it with the login cookie.
@@ -116,18 +120,22 @@ SSM; the web's `webApi.enabled` flag is on so `/api/*` reaches `web-api.<zone>`.
    with a conditional update (only if empty). The app calls `POST /api/auth/refresh`: `lambda-auth`
    re-reads the identity (GSI `byIdentityId`), stores `personId` in the session and **rotates the session
    id** — the new cookie invalidates the authorizer's cached context.
-10. `POST /api/v1/organizations { name }` — person-scoped (cookie; context `{ identityId, personId }`).
-    `svc-organizations` writes `organizations[orgId]` and `memberships[personId, orgId] = { role: owner,
+10. `POST /api/v1/organizations { name, timeZone }` — person-scoped (cookie; context `{ identityId, personId }`).
+    `svc-organizations` writes `organizations[orgId]` and `memberships[personId, orgId] = { role: company_admin,
 scope: self, status: active }` in one `TransactWriteItems`, emits `organization.created` and
-    `membership.created`, and returns `orgId`. The free tier needs nothing else
-    ([ADR-014](../decisions/ADR-014-subscriptions-and-billing-boundary.md)).
+    `membership.created` (from its tables' streams), and returns `orgId`. `svc-subscriptions` consumes
+    `organization.created` and provisions the `free` subscription within milliseconds; until then readers
+    treat the organization as `free` / `active`; `svc-kudos` consumes the same event and provisions the
+    default kudos settings (20 kudos a month and 5 active values, in the organization's `timeZone` — detected from the browser
+    and confirmed on the same screen)
+    ([ADR-013](../decisions/ADR-013-onboarding-user-driven-free-tier.md), [ADR-014](../decisions/ADR-014-subscriptions-and-billing-boundary.md), [ADR-015](../decisions/ADR-015-kudos-service-and-tables.md)).
 11. The app navigates to the organization's URL; every organization-scoped call from now on carries
     `X-Org-Id`, and the session authorizer resolves the membership into
     `{ identityId, personId, orgId, role, via }`.
 
 **Invite a colleague and join**
 
-12. From the organization, the owner calls `POST /api/v1/organizations/{orgId}/invitations
+12. From the organization, the company admin calls `POST /api/v1/organizations/{orgId}/invitations
 { channel: EMAIL, address, role }` (organization-scoped: cookie + `X-Org-Id`; the authorizer requires a
     membership that may invite — Cedar). `svc-organizations` writes `invitations[tokenHash]` with
     `invitedByPersonId`, a seven-day `expiresAt` and `ttl`, and sends the email with
@@ -150,15 +158,15 @@ scope: self, status: active }` in one `TransactWriteItems`, emits `organization.
 
 ## Data Exchanged
 
-| Step | Contract                                                                                                             | Data (business level)                           | Auth context                               |
-| ---- | -------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- | ------------------------------------------ |
-| 2–4  | Cognito `/oauth2/authorize`, `/oauth2/token` ([`integrations/amazon-cognito.md`](../integrations/amazon-cognito.md)) | authorization code, tokens (read once)          | client secret + PKCE                       |
-| 5    | `svc-identity` `Register` (Lambda invoke)                                                                            | `sub`, claims → `identityId`                    | `lambda-auth`'s role                       |
-| 7    | `GET /auth/session` (`bff-web`), `GET /v1/me/memberships`                                                            | identity, person presence; memberships          | session cookie                             |
-| 8    | `POST /v1/me`                                                                                                        | name → `personId`; event `person.created`       | cookie; context `{ identityId }`           |
-| 10   | `POST /v1/organizations`                                                                                             | name → `orgId`; owner membership; events        | cookie; context `{ identityId, personId }` |
-| 12   | `POST /v1/organizations/{orgId}/invitations`                                                                         | channel, address, role → invitation; email sent | cookie + `X-Org-Id`; owner role            |
-| 13   | `POST /v1/invitations/{token}/accept`                                                                                | token → membership                              | cookie; verified email in context          |
+| Step | Contract                                                                                                             | Data (business level)                                       | Auth context                               |
+| ---- | -------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- | ------------------------------------------ |
+| 2–4  | Cognito `/oauth2/authorize`, `/oauth2/token` ([`integrations/amazon-cognito.md`](../integrations/amazon-cognito.md)) | authorization code, tokens (read once)                      | client secret + PKCE                       |
+| 5    | `svc-identity` `Register` (Lambda invoke)                                                                            | `sub`, claims → `identityId`                                | `lambda-auth`'s role                       |
+| 7    | `GET /auth/session` (`bff-web`), `GET /v1/me/memberships`                                                            | identity, person presence; memberships                      | session cookie                             |
+| 8    | `POST /v1/me`                                                                                                        | name → `personId`; event `person.created`                   | cookie; context `{ identityId }`           |
+| 10   | `POST /v1/organizations`                                                                                             | name, time zone → `orgId`; company admin membership; events | cookie; context `{ identityId, personId }` |
+| 12   | `POST /v1/organizations/{orgId}/invitations`                                                                         | channel, address, role → invitation; email sent             | cookie + `X-Org-Id`; owner role            |
+| 13   | `POST /v1/invitations/{token}/accept`                                                                                | token → membership                                          | cookie; verified email in context          |
 
 Route definitions are the services' public interface and are referenced from [`repos.md`](../repos.md)
 once they exist; nothing is copied here.

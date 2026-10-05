@@ -2,7 +2,7 @@
 type: adr
 scope: system-wide
 section_path: arc42/§9-decisions
-last_updated: 2026-09-27
+last_updated: 2026-09-29
 status: proposed
 authors: []
 tags:
@@ -14,6 +14,7 @@ tags:
     rate-limiting,
     ip-allowlist,
     managed-rules,
+    origin-verification,
     entries,
   ]
 related_docs:
@@ -23,91 +24,122 @@ related_docs:
     decisions/ADR-007-api-entries-cloudfront-waf-http-apis.md,
     infrastructure/frontend-hosting-amplify.md,
     infrastructure/aws-accounts-and-environments.md,
+    risks/amplify-proxy-cookie-passthrough-unverified.md,
     risks/aws-pipeline-never-executed.md,
   ]
 ---
 
-# ADR-010: Protect each entry with AWS WAF according to the client IP it can see: Amplify's native WAF for the web, a lean WAF on the web-API distribution, a full WAF on the public-API distribution
+# ADR-010: Protect each entry with AWS WAF where it sees the real client — Amplify's native WAF for the web (which also inserts the web API's origin header) and a full WAF on the mobile app's public-API distribution
 
 **Status:** Proposed
-**Date:** 2026-09-24
+**Date:** 2026-09-24 (revised 2026-09-29)
 **Authors:** _to be named before acceptance_
 **Supersedes:** —
 
-> AI-drafted on 2026-09-24 from the architecture views the author supplied that day (full view, WAF
-> table, ownership table). A named human must own this record — verify every claim and fill **Authors**
-> — before it is accepted (ADR-015).
+> AI-drafted on 2026-09-24 from the architecture views the author supplied that day, and **revised on
+> 2026-09-29** with ADR-007's removal of the `web-api.<zone>` distribution. A named human must own this
+> record — verify every claim and fill **Authors** — before it is accepted (ADR-015).
 
 ## Overview
 
-Every public entry of the platform carries an AWS WAF web ACL, but **not the same one**: a rule that
-depends on the client's IP is only meaningful where the entry sees the real client. The Amplify app
-`app.<zone>` sees the user's IP and runs the IP-aware set (allowlist in dev, rate limiting, bot control,
-managed rule groups) for pages and for the browser's `/api/*` calls alike; the `web-api.<zone>`
-distribution sits behind Amplify's proxy, sees only Amplify's egress IP, and runs just the
-IP-independent rules; the `api.<zone>` distribution faces public clients directly and runs the full set
-with per-IP rate limiting. The ACLs and IP sets are created once by `cdk-platform-infra`; each entry's
-owner associates them.
+Every internet-facing entry of the platform carries an AWS WAF web ACL, and a rule that depends on the
+client's IP is placed only where the entry sees the real client. After ADR-007's revision of 2026-09-29
+there are **two** such entries.
+
+- **The Amplify apps.** Landing at `<zone>` and subscriptions at `app.<zone>` share one native web ACL.
+  - It sees the user's IP, so it runs the full IP-aware set: an allowlist in dev, rate limiting, bot
+    control and managed rule groups.
+  - The set covers pages and the browser's `/api/*` calls alike.
+  - It is also the component that **inserts the web API's origin header** on the requests it allows.
+- **The mobile app's `api.<zone>` distribution.** It faces mobile clients directly and runs the full
+  set, with per-IP rate limiting. It is not built before the mobile app.
+
+The web HTTP API has no WAF: AWS WAF cannot attach to an HTTP API, and nothing that sits behind Amplify's
+proxy could apply an IP rule anyway. The ACLs and IP sets are created once by `cdk-platform-infra`; each
+entry's owner associates them.
 
 ## Motivation / Context
 
-[ADR-007](ADR-007-api-entries-cloudfront-waf-http-apis.md) gives the platform three internet-facing
-entries: Amplify Hosting for the web ([ADR-004](ADR-004-host-frontends-on-amplify-hosting.md)), a
-CloudFront distribution for the web API and another for the public API. A single WAF policy would be
-wrong for at least one of them: behind Amplify's `/api/*` proxy every request arrives from Amplify's
-address, so an IP allowlist there would either block everything or allow Amplify wholesale, and a
-per-IP rate limit would throttle all users as one. The author's WAF table records the split per entry
-and what each can see. On 2026-09-27 the Amplify apps are deployed **without** any WAF: the web's
-`waf.enabled` flag is off in both environments because `cdk-platform-infra` has not created the Amplify
-web ACL yet — its spec plans it in a `PlatformGlobal-<env>` stack (`us-east-1`) with five rules (blocked
-IP sets, a per-IP rate limit, the IP-reputation, known-bad-inputs and common managed rule groups with
-`SizeRestrictions_BODY` set to count) publishing `/avila-labs/<env>/waf/amplify-web-acl-arn`.
+[ADR-007](ADR-007-api-entries-cloudfront-waf-http-apis.md) gives the platform two internet-facing entries:
+
+- Amplify Hosting for the web ([ADR-004](ADR-004-host-frontends-on-amplify-hosting.md)), whose `/api/*`
+  proxy is the only way to the web HTTP API.
+- A CloudFront distribution for the public API, reserved for the mobile app.
+
+A single WAF policy would be wrong for one of them. That is also why ADR-007's revision dropped the
+`web-api.<zone>` distribution the first version of this record gave a "lean" ACL:
+
+- Behind Amplify's proxy every request arrives from Amplify's egress addresses.
+- An IP rule there either blocks everything or allows Amplify wholesale.
+- Its IP-independent rules had already run on the Amplify ACL for the same request.
+
+On 2026-09-27 the Amplify apps are deployed **without** any WAF. The web's `waf.enabled` flag is off in
+both environments, because `cdk-platform-infra` has not created the Amplify web ACL yet. Its spec plans
+the ACL in a `PlatformGlobal-<env>` stack (`us-east-1`), publishing `/avila-labs/<env>/waf/amplify-web-acl-arn`,
+with five rules:
+
+- blocked IP sets;
+- a per-IP rate limit;
+- the IP-reputation, known-bad-inputs and common managed rule groups, with `SizeRestrictions_BODY` set to
+  count.
 
 ## Decision
 
-| Entry                             | Client IP it sees    | Rules                                                                                                                                                        |
-| --------------------------------- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Amplify `app.<zone>` (native WAF) | the real user's IP   | IP allowlist in **dev**, rate limiting, bot control, AWS managed rule groups. Covers the pages **and** the browser's `/api/*` calls before they are proxied. |
-| CloudFront `web-api.<zone>`       | Amplify's egress IP  | Only rules that do not depend on the IP — SQL injection, XSS, request-size limits. IP control already happened upstream.                                     |
-| CloudFront `api.<zone>`           | the real client's IP | IP allowlist in **dev**, per-IP rate limiting, bot control, AWS managed rule groups.                                                                         |
+| Entry                                                | Client IP it sees    | Rules                                                                                                                                                                                                                                                                                                                 |
+| ---------------------------------------------------- | -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Amplify `<zone>` and `app.<zone>` (native WAF)       | the real user's IP   | IP allowlist in **dev**, per-IP rate limiting, bot control, AWS managed rule groups; a rule blocking viewer requests that already carry an `x-amzn-waf-` header; and, on the default Allow action, the insertion of the web API's origin header. Covers the pages **and** the `/api/*` calls before they are proxied. |
+| CloudFront `api.<zone>` (mobile only, not yet built) | the real client's IP | IP allowlist in **dev**, per-IP rate limiting, bot control, AWS managed rule groups. The origin header is added by the distribution itself (a CloudFront origin custom header), not by the ACL.                                                                                                                       |
+| HTTP API · web                                       | —                    | **No web ACL** — HTTP APIs cannot be associated with AWS WAF. Origin verification is the authorizers' (ADR-007).                                                                                                                                                                                                      |
 
-1. **One web ACL per entry, sized to what it sees.** The table above is the rule; the concrete managed
-   rule groups and thresholds are open item 3.
-2. **Ownership by lifecycle** ([ADR-002](ADR-002-cross-repo-contracts-via-ssm-parameter-store.md)): the
-   web ACLs and the IP sets (including the dev allowlists) are created in **`us-east-1`** — the scope
-   CloudFront and Amplify require — by `cdk-platform-infra`. `web-subscriptions` **associates** the
-   Amplify ACL with its app; `bff-web` associates the `web-api.*` distribution's ACL and the
-   public-entry repository (name pending) the `api.*` distribution's.
-   Neither consumer defines rules of its own (confirmation is open item 1).
-3. **Dev is IP-restricted.** The allowlists exist so that non-production entries are reachable only from
-   known addresses; whether that also covers the landing at `dev.chocala.cloud` is open item 2.
-4. **Defence in depth on the web API.** The secret header of ADR-007 already restricts `web-api.*` to
-   requests from its distribution; the lean ACL still inspects payloads, because the header proves the
-   path, not the content.
-5. **No WAF validates the secret header.** The `x-origin-verify` header is added by CloudFront to the
-   _origin_ request, after the distribution's web ACL has evaluated the viewer request, so the CloudFront
-   ACL never sees it; and AWS WAF cannot be associated with an API Gateway HTTP API at all — only with REST
-   APIs (verified 2026-09-24, see References). The header is validated by the API's Lambda authorizers as
-   their first step ([ADR-007](ADR-007-api-entries-cloudfront-waf-http-apis.md), decision point 5). The
-   WAF's job at each entry is the rule table above; origin verification is the authorizers'.
+1. **One web ACL per internet-facing entry, sized to what it sees.** The table above is the rule; the
+   concrete managed rule groups and thresholds are open item 3.
+2. **The Amplify ACL inserts the web API's origin header.**
+   - The ACL's default Allow action carries the custom request header `origin-verify`, which AWS WAF
+     sends as `x-amzn-waf-origin-verify`. So every request the ACL lets through is marked with it, and no
+     blocked one is.
+   - A rule placed before any allow, blocking viewer requests that already carry a header starting with
+     `x-amzn-waf-`, keeps the mark from being forged. This follows
+     [AWS's advice](https://docs.aws.amazon.com/waf/latest/developerguide/customizing-the-incoming-request.html).
+   - The header's value is the web entry's secret, and the web API's authorizers validate it.
+   - One ACL serves both Amplify apps, so both carry the same value.
+3. **Ownership by lifecycle** ([ADR-002](ADR-002-cross-repo-contracts-via-ssm-parameter-store.md)):
+   - The web ACLs and the IP sets are created in **`us-east-1`**, the scope that CloudFront and Amplify
+     require, by `cdk-platform-infra`. That includes the dev allowlists and the Amplify ACL's header
+     insertion with its secret value.
+   - `web-subscriptions` **associates** the Amplify ACL with both of its apps.
+   - The public-entry repository (name pending) associates the `api.*` distribution's ACL.
+   - Neither consumer defines rules of its own (confirmation is open item 1).
+4. **Dev is IP-restricted.** The allowlists exist so that non-production entries are reachable only from
+   known addresses. Whether that also covers the landing at `dev.chocala.cloud` is open item 2.
+5. **Inserting is the WAF's job; validating is the authorizers'.** The Amplify ACL marks the request, and
+   the HTTP API's authorizers check the mark (ADR-007, decision point 5). No web ACL validates an origin
+   header, for two reasons:
+   - AWS WAF cannot be associated with an HTTP API, only with a REST API (verified 2026-09-24, see
+     References).
+   - On the mobile entry, CloudFront adds its header to the origin request only after its web ACL has run
+     on the viewer request.
 
 ## Alternatives Considered
 
 ### Alternative A: One WAF policy for every entry
 
-- **Description:** A single web ACL with the full rule set, associated with all three entries.
+- **Description:** A single web ACL with the full rule set, associated with every entry.
 - **Pros:** One thing to author and audit.
-- **Cons:** Behind Amplify's proxy every request shares Amplify's IP: the allowlist and the rate limit
-  become meaningless or harmful; managed rule groups evaluated twice on the same request.
-- **Rejected because:** IP-based rules are only correct where the real IP is visible.
+- **Cons:** The Amplify ACL must insert the web entry's secret, which the mobile entry must not carry.
+  Managed rules and thresholds tuned for browsers differ from those for a native app.
+- **Rejected because:** Each entry's ACL is sized to what it sees and to what it must mark.
 
-### Alternative B: No WAF on `web-api.*` — trust the secret header
+### Alternative B: A lean WAF on a `web-api.<zone>` distribution behind the Amplify proxy
 
-- **Description:** Rely on the origin-verification header alone for the web API distribution.
-- **Pros:** One fewer ACL; lower per-request cost on the busiest path.
-- **Cons:** The header proves the request came through Amplify, not that its body is safe; a payload
-  attack that passes Amplify's rules would reach API Gateway uninspected.
-- **Rejected because:** Defence in depth — the lean ACL costs little and closes that gap.
+- **Description:** The first version of this record, with IP-independent rules (SQLi, XSS, size) on a
+  CloudFront distribution between the Amplify proxy and the web HTTP API.
+- **Pros:** A second payload inspection before API Gateway.
+- **Cons:**
+  - It is the same inspection the Amplify ACL already performed on the same request.
+  - It can carry no per-IP rule, because legitimate traffic arrives from Amplify's egress addresses.
+  - A caller that reaches the distribution directly skips the Amplify ACL's IP rules altogether.
+- **Rejected because:** ADR-007's revision of 2026-09-29 removed that distribution. It added latency
+  without adding protection.
 
 ### Alternative C: WAF only on a single CloudFront in front of Amplify and the API
 
@@ -116,54 +148,80 @@ IP sets, a per-IP rate limit, the IP-reputation, known-bad-inputs and common man
 - **Cons:** Requires the single-CloudFront topology.
 - **Rejected because:** ADR-007 rejected that topology; Amplify keeps its own entry and native WAF.
 
+### Alternative D: A REST API for the web so a regional WAF can guard it
+
+- **Description:** Swap the web HTTP API for a REST API with a regional web ACL validating the origin
+  header.
+- **Pros:** The check runs in WAF, before API Gateway invokes anything.
+- **Cons:** About 3.5 times the per-request price. With the header declared as an identity source, the
+  HTTP API authorizers already refuse a header-less request before any Lambda runs.
+- **Rejected because:** ADR-007 keeps HTTP APIs (its Alternative E).
+
 ## Risk Assessment — ITsec
 
-- **Information impacted:** availability of all three entries; the payloads reaching Lambda; the dev
-  environments' exposure.
-- **Trust principles at risk:** Availability (abuse, floods), Security (injection, bots), Confidentiality
-  in dev (an unrestricted dev entry leaks pre-release behaviour).
-- **Risk rating:** MEDIUM until the concrete rule groups and thresholds are chosen and observed in a
-  real deployment.
-- **Mitigation:** per-entry ACLs as above; dev allowlists in shared IP sets; managed rule groups kept
-  current by AWS; sampled-request logging on every ACL to tune thresholds.
+- **Information impacted:** availability of both entries and of the web API behind the Amplify proxy;
+  the payloads reaching Lambda; the web entry's secret value, readable by anyone with `wafv2:GetWebACL` in
+  the account; the dev environments' exposure.
+- **Trust principles at risk:** Availability (abuse, floods), Security (injection, bots, a forged or
+  leaked origin header), Confidentiality in dev (an unrestricted dev entry leaks pre-release behaviour).
+- **Risk rating:** MEDIUM until the concrete rule groups and thresholds are chosen and observed in a real
+  deployment, and the header insertion is proven to reach the API (ADR-007, open item 5).
+- **Mitigation:**
+  - per-entry ACLs as above, with dev allowlists in shared IP sets;
+  - managed rule groups kept current by AWS;
+  - the anti-spoofing rule for `x-amzn-waf-` headers;
+  - least-privilege access to `wafv2:GetWebACL`;
+  - sampled-request logging on every ACL, to tune the thresholds.
 
 ## Consequences
 
 ### Positive
 
 - Each rule runs where it is correct; no false positives from an upstream proxy's address.
+- The web API's origin header is set by the only component that saw the real user, so it proves the
+  request passed the IP-aware rules.
 - Dev entries are private by IP without any code change in the applications.
 - Rules and allowlists are defined once and reused by every entry owner.
 
 ### Negative
 
-- Three ACLs to keep coherent, in a region (`us-east-1`) different from the workloads (`eu-west-1`).
+- The Amplify ACL now holds a secret, so a change to it touches `cdk-platform-infra` and `bff-web`
+  together (ADR-007, open item 7).
+- Two ACLs to keep coherent once the mobile entry exists, in a region (`us-east-1`) different from the
+  workloads (`eu-west-1`).
 - Adding a developer's address to a dev allowlist is a `cdk-platform-infra` change, not a per-repo one.
-- WAF cost per request on the two API entries in addition to Amplify's.
+- Amplify's firewall integration costs $15 per app per month on top of WAF usage, so $30 for the two
+  apps. The `api.*` ACL adds its own cost once built, or is covered by a CloudFront flat-rate plan.
 
 ### Constraints Introduced
 
 - Every internet-facing entry — Amplify app, CloudFront distribution — has a web ACL associated before
   it serves traffic.
 - Rules that depend on the client IP (allowlists, per-IP rate limits, geo/bot rules keyed on IP) are
-  placed only on entries that see the real client IP; never on `web-api.*`.
+  placed only on entries that see the real client IP. Nothing behind the Amplify proxy carries one.
+- The Amplify web ACL inserts the web API's origin header (`x-amzn-waf-origin-verify`) on its default
+  Allow action and blocks viewer requests that already carry an `x-amzn-waf-` header. No other ACL
+  inserts that header.
 - Web ACLs and IP sets are owned by `cdk-platform-infra` in `us-east-1`; entry owners associate them and
   do not define rules of their own.
 - Dev allowlists live in the shared IP sets, not in per-repository configuration.
-- No WAF rule is relied on to validate the origin-verification header; that check belongs to the API
-  authorizers (ADR-007) and a web ACL that claims to perform it is a defect.
+- No WAF rule is relied on to **validate** an origin header; that check belongs to the API authorizers
+  (ADR-007), and a web ACL that claims to perform it is a defect.
 
 ## Open items before acceptance
 
-1. Confirm the ownership split: web ACLs and IP sets in `cdk-platform-infra`, associations in each
-   entry's repository — and that consumers add no rules of their own.
+1. Confirm the ownership split: web ACLs, IP sets and the header insertion in `cdk-platform-infra`,
+   associations in each entry's repository — and that consumers add no rules of their own.
 2. The dev IP allowlist implies dev is private: does it also cover the landing at `dev.chocala.cloud`?
-3. Which managed rule groups, rate-limit thresholds and bot-control level apply to each entry?
+3. Which managed rule groups, rate-limit thresholds and bot-control level apply to each entry? The
+   `api.*` entry's set is chosen with the mobile app.
 
 ## References
 
-- [ADR-007](ADR-007-api-entries-cloudfront-waf-http-apis.md) — the entries this ADR protects.
+- [ADR-007](ADR-007-api-entries-cloudfront-waf-http-apis.md) — the entries this ADR protects and the origin-header validation.
 - [`infrastructure/frontend-hosting-amplify.md`](../infrastructure/frontend-hosting-amplify.md) — the Amplify entry.
 - AWS, [Resources that you can protect with AWS WAF](https://docs.aws.amazon.com/waf/latest/developerguide/how-aws-waf-works-resources.html) — CloudFront distributions, API Gateway REST APIs and Amplify apps are protectable; HTTP APIs are not listed (checked 2026-09-24).
 - AWS, [Choose between REST APIs and HTTP APIs](https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-vs-rest.html) — "AWS WAF: REST API Yes, HTTP API No" (checked 2026-09-24).
-- AWS docs — _AWS WAF web ACLs_ (CloudFront scope, `us-east-1`); _Amplify Hosting — Firewall support_; _AWS Managed Rules_.
+- AWS, [Inserting custom request headers for non-blocking actions](https://docs.aws.amazon.com/waf/latest/developerguide/customizing-the-incoming-request.html) — the `x-amzn-waf-` prefix, the default-action insertion and the anti-spoofing advice (checked 2026-09-29).
+- AWS, [How Amplify integrates with AWS WAF](https://docs.aws.amazon.com/amplify/latest/userguide/amplify-waf-configuration.html) — CloudFront-scope ACLs, one ACL shareable across apps in the same account and Region, applied to every branch and domain (checked 2026-09-29).
+- AWS, [Firewall pricing for Amplify applications](https://docs.aws.amazon.com/amplify/latest/userguide/waf-pricing.html) — $15 per app per month plus WAF usage (checked 2026-09-29).

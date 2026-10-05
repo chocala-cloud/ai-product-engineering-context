@@ -2,7 +2,7 @@
 type: integration
 scope: system-wide
 section_path: arc42/§3-context
-last_updated: 2026-09-28
+last_updated: 2026-09-29
 status: needs-review
 tags:
   [
@@ -45,7 +45,7 @@ How subscribers authenticate **through** Cognito, and how each client authentica
 
 ### The web client (confidential, owned by `bff-web`)
 
-- **Who uses it:** `lambda-auth` in `bff-web`, behind the web entry of the platform API (`web-api.<zone>`), never the browser and never the Next.js app. The web app only proxies `/api/<*>` to the BFF through an Amplify Hosting rewrite rule, behind its `webApi.enabled` flag ([ADR-007](../decisions/ADR-007-api-entries-cloudfront-waf-http-apis.md)).
+- **Who uses it:** `lambda-auth` in `bff-web`, behind the web entry of the platform API (the web HTTP API, reached through the Amplify proxy), never the browser and never the Next.js app. The web app only proxies `/api/<*>` to the BFF through an Amplify Hosting rewrite rule, behind its `webApi.enabled` flag ([ADR-007](../decisions/ADR-007-api-entries-cloudfront-waf-http-apis.md)).
 - **Client type:** confidential — it has a **client secret**, kept as an SSM `SecureString` parameter owned by `bff-web` (proposed name `/avila-labs/<env>/bff-web/cognito-client-secret`, per the Parameter-Store rule decided on 2026-09-24 in [`patterns/cross-repo-infrastructure-contracts.md`](../patterns/cross-repo-infrastructure-contracts.md)) and read at runtime by `lambda-auth`; the code exchange sends `client_id`, the secret and the PKCE `code_verifier`. Only the Authorization Code grant is enabled; every direct-credential flow (SRP, user-password, admin-password, custom) is disabled.
 - **Scopes:** `openid`, `email`, `profile`. Identity provider: the Cognito user directory only (no social or SAML providers today).
 - **Redirects:** callback `https://app.<zone>/api/auth/callback` — the subscriptions host, whose `/api/*` proxy delivers it to `lambda-auth`; logout returns to the landing URL. The web repository states that `bff-web` takes the subscriptions URL from the SSM parameter the web publishes (`/avila-labs/<env>/web/subscriptions/url`). Local development against the dev pool presumably keeps a `localhost` callback; which URLs `bff-web` registers is not yet in code.
@@ -55,7 +55,7 @@ How subscribers authenticate **through** Cognito, and how each client authentica
 
 ### What the code does today
 
-Verified against `web-subscriptions` at its base commit `fe564da` and unchanged at HEAD `e0b3dd3` (2026-09-27): the repository owns **no Cognito resource** — `${AVILA_REPOS_ROOT}/web-subscriptions/infra/test/web-stack.test.ts` asserts no `AWS::Cognito::UserPool`, no `AWS::Cognito::UserPoolClient` and no `COGNITO_` string in the template; the earlier public-client construct is deleted. `${AVILA_REPOS_ROOT}/web-subscriptions/infra/lib/stacks/web-stack.ts` adds the `/api/<*>` → `<BFF url>/<*>` rewrite (status `200`) and a `WEB_API_URL` branch variable only when `webApi.enabled` is on (off in both environments), reading the BFF URL from `/avila-labs/<env>/bff-subscriptions/api-url`; `${AVILA_REPOS_ROOT}/web-subscriptions/apps/subscriptions/src/lib/config/env.ts` declares `WEB_API_URL` optional until the BFF exists, and no `COGNITO_*` variable remains. The session middleware is not written yet. `bff-web` — where the confidential client, `lambda-auth` and the sessions table go — is registered in [`repos.md`](../repos.md) but has no code; the JWT authorizer of the public entry belongs to a repository not yet named.
+Verified against `web-subscriptions` at its base commit `fe564da` and unchanged at HEAD `e0b3dd3` (2026-09-27): the repository owns **no Cognito resource** — `${AVILA_REPOS_ROOT}/web-subscriptions/infra/test/web-stack.test.ts` asserts no `AWS::Cognito::UserPool`, no `AWS::Cognito::UserPoolClient` and no `COGNITO_` string in the template; the earlier public-client construct is deleted. `${AVILA_REPOS_ROOT}/web-subscriptions/infra/lib/stacks/web-stack.ts` adds the `/api/<*>` → `<BFF url>/<*>` rewrite (status `200`) and a `WEB_API_URL` branch variable only when `webApi.enabled` is on (off in both environments), reading the BFF URL from `/avila-labs/<env>/bff-subscriptions/api-url`; `${AVILA_REPOS_ROOT}/web-subscriptions/apps/subscriptions/src/lib/config/env.ts` declares `WEB_API_URL` optional until the BFF exists, and no `COGNITO_*` variable remains. The session middleware is not written yet. `bff-web` — where the confidential client, `lambda-auth` and the sessions table go — is registered in [`repos.md`](../repos.md) but has no code; the authorizer of the public entry — for the mobile app, deferred — belongs to a repository not yet named.
 
 ## Endpoints Used
 
@@ -80,7 +80,7 @@ Cognito is an identity source, not a data source; the only mapping is from token
 
 ## Sync Strategy
 
-Not applicable. No user data is synchronised from Cognito into a platform store; identity is asserted per request — through the server-side session for the web, through a Bearer token on the public entry. If a profile store is added later, the mapping above is where it starts.
+Not applicable. No user data is synchronised from Cognito into a platform store; identity is asserted per request — through the server-side session for the web, through a Bearer token on the public entry (mobile app, deferred). If a profile store is added later, the mapping above is where it starts.
 
 ## Known Limitations
 

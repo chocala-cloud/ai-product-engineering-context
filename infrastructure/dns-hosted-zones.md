@@ -2,7 +2,7 @@
 type: infrastructure
 scope: system-wide
 section_path: arc42/§7-deployment
-last_updated: 2026-09-27
+last_updated: 2026-09-29
 status: needs-review
 tags:
   [
@@ -52,8 +52,9 @@ The platform's DNS is two public Route 53 hosted zones, one per AWS account: **`
   | `app.<zone>`             | `web-subscriptions`    | current — Amplify domain association, subscriptions |
   | `dev.chocala.cloud` (NS) | `cdk-platform-infra`   | current — delegation in the prod zone               |
   | `auth.<zone>`            | `cdk-platform-infra`   | target — Cognito managed-login custom domain        |
-  | `web-api.<zone>`         | `bff-web`              | target — CloudFront distribution, web API entry     |
-  | `api.<zone>`             | public entry (unnamed) | target — CloudFront distribution, public entry      |
+  | `api.<zone>`             | public entry (unnamed) | target — CloudFront distribution, mobile app only   |
+
+  The web API has **no** record: since ADR-007's revision of 2026-09-29 it is reached only through the Amplify proxy, on its `execute-api` URL.
 
   where `<zone>` is `chocala.cloud` in prod and `dev.chocala.cloud` in dev.
 
