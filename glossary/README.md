@@ -2,7 +2,7 @@
 type: reference
 scope: system-wide
 section_path: arc42/§12-glossary
-last_updated: 2026-09-29
+last_updated: 2026-10-04
 status: needs-review
 tags:
   [
@@ -46,6 +46,7 @@ domain accountability ([ADR-014](../methodology/ADR-014-ownership.md)).
 | --------------- | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
 | subscriptions   | [`subscriptions.md`](subscriptions.md) | _no backend service yet_ — `svc-subscriptions` and `svc-billing`, created with the first paid plan (repositories pending); the vocabulary appears today in `web-subscriptions`' shared types package                                        | _@TBD_ |
 | organizations   | [`organizations.md`](organizations.md) | _no service yet_ — `svc-identity` (`identities`), `svc-person` (`persons`) and `svc-organizations` (`organizations`, `memberships`, `invitations`), one stack and repository each, pending; both API entries' authorizers consume the terms | _@TBD_ |
+| kudos           | [`kudos.md`](kudos.md)                 | _no service yet_ — `svc-kudos` (repository pending; [ADR-015](../decisions/ADR-015-kudos-service-and-tables.md))                                                                                                                            | _@TBD_ |
 
 Add a row per context as its glossary file lands.
 
@@ -59,11 +60,13 @@ in each context's glossary file under **Relationships to other contexts**, deriv
 inter-module APIs and domain events. `confirmed` rows are verified with the domain; `candidate` rows are
 flagged from the code and await a domain owner's confirmation.
 
-| Term     | Meaning in context A                                                                                                                                                                         | Meaning in context B                                                                                                                                                                             | Status      |
-| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------- |
-| _Tenant_ | (`organizations`) **retired** — the customer company is an _organization_ ([`organizations.md`](organizations.md), [ADR-012](../decisions/ADR-012-organizations-resolved-by-authorizers.md)) | (presentation, `web-subscriptions`) a **brand** — a theme override in the design-token pipeline (`tokens/tenants/`, `UIProvider tenantId`); to be renamed `brand` when that code is next touched | _confirmed_ |
+| Term      | Meaning in context A                                                                                                                                                                         | Meaning in context B                                                                                                                                                                             | Status      |
+| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------- |
+| _Tenant_  | (`organizations`) **retired** — the customer company is an _organization_ ([`organizations.md`](organizations.md), [ADR-012](../decisions/ADR-012-organizations-resolved-by-authorizers.md)) | (presentation, `web-subscriptions`) a **brand** — a theme override in the design-token pipeline (`tokens/tenants/`, `UIProvider tenantId`); to be renamed `brand` when that code is next touched | _confirmed_ |
+| _Period_  | (`subscriptions`) the billing period of a paid subscription, ending at `currentPeriodEnd` ([`subscriptions.md`](subscriptions.md))                                                           | (`kudos`) the _quota period_ — the month, quarter, half-year or year a member's quota applies to, in the organization's time zone ([`kudos.md`](kudos.md))                                       | _candidate_ |
+| _Chócala_ | (platform) the product's brand — the domain `chocala.cloud` and the web stacks `ChocalaWeb-<env>`                                                                                            | (`kudos`) the interface label of a _high five_ ([`kudos.md`](kudos.md)); in code and documents the reaction is always `highFive`                                                                 | _candidate_ |
 
-The row above is the reason the word is retired: it meant two different things. New code and documents
+The _Tenant_ row is the reason the word is retired: it meant two different things. New code and documents
 say _organization_ or _brand_, never _tenant_. (The methodology's `tenants/` folder and `tenant:<code>`
 scope — per-customer customization documents — keep their generic name until that folder receives its
 first document.)

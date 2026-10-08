@@ -16,7 +16,19 @@ Organizations context ([`glossary/organizations.md`](../glossary/organizations.m
 - [Membership](membership.md) — a person's role and scope in one organization; the source of truth the authorizers check (`svc-organizations`).
 - [Invitation](invitation.md) — an administrator's offer to an address on a channel to join an organization (`svc-organizations`).
 
-Subscriptions context ([`glossary/subscriptions.md`](../glossary/subscriptions.md); decided in [ADR-014](../decisions/ADR-014-subscriptions-and-billing-boundary.md), created with the first paid plan):
+Subscriptions context ([`glossary/subscriptions.md`](../glossary/subscriptions.md); decided in [ADR-014](../decisions/ADR-014-subscriptions-and-billing-boundary.md); `svc-subscriptions` exists from the first organization, `svc-billing` from the first paid plan):
 
-- [Subscription](subscription.md) — the paid plan an organization is on; the free tier has no row (`svc-subscriptions`).
+- [Subscription](subscription.md) — the one current subscription every organization has: `free` provisioned from `organization.created`, a paid plan after an upgrade; its `status` is the customer's state (`svc-subscriptions`).
 - [Billing account](billing-account.md) — the organization's account in the external payment engine, created at upgrade (`svc-billing`).
+
+Kudos context ([`glossary/kudos.md`](../glossary/kudos.md); decided in [BDR-001](../business-decisions/BDR-001-kudos-recognition-rules.md) and [ADR-015](../decisions/ADR-015-kudos-service-and-tables.md); `svc-kudos`, no code yet):
+
+- [Kudo](kudo.md) — a permanent recognition from one member to another for one of the company's values; one per recipient.
+- [Value](value.md) — a principle the organization defines; created inactive, at most a configured number active; every kudo names an active one.
+- [Like](like.md) — a free reaction anyone can give and remove; counts only in the most-liked ranking.
+- [High five](high-five.md) — "chócala": joining a kudo; consumes quota and counts as one more kudo in the rankings.
+- [Comment](comment.md) — a reply to a kudo.
+- [Kudos settings](kudos-settings.md) — the organization's quota (20 a month by default), maximum of active values (5 by default) and time zone.
+- [Quota usage](quota-usage.md) — what a member used in one quota period.
+- [Member ranking](member-ranking.md) — precomputed given/received counts per window and value.
+- [Kudo ranking](kudo-ranking.md) — precomputed most-liked kudos per window and value.

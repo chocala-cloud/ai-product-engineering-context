@@ -2,7 +2,7 @@
 type: adr
 scope: system-wide
 section_path: arc42/§9-decisions
-last_updated: 2026-09-29
+last_updated: 2026-10-05
 status: proposed
 authors: []
 tags:
@@ -32,12 +32,14 @@ related_docs:
 # ADR-014: Subscriptions (the plan an organization is on) and billing (the adapter to the external payment engine) are separate services; no provider is named in the domain
 
 **Status:** Proposed
-**Date:** 2026-09-29
+**Date:** 2026-09-29 (revised 2026-10-05)
 **Authors:** _to be named before acceptance_
 **Supersedes:** —
 
 > AI-drafted on 2026-09-29 from the author's decisions of that day. A named human must own this record —
 > verify every claim and fill **Authors** — before it is accepted (ADR-015). Neither service has code.
+> Revised in place on 2026-10-05 (still `proposed`): a billing account may pay for several organizations
+> ([BDR-002](../business-decisions/BDR-002-roles-and-paying-entity.md)), decision 7.
 
 ## Overview
 
@@ -47,7 +49,10 @@ request. **`svc-billing`** is the adapter to the external payment engine: custom
 methods, invoices, tax, webhooks, dunning — what changes when the provider or the way of charging changes.
 Billing translates the provider's webhooks into domain events that subscriptions consumes; the provider's
 model never enters the domain, and **no attribute, table or event names the provider**: the link to it is
-an `externalId`. The free tier is not a subscription row ([ADR-013](ADR-013-onboarding-user-driven-free-tier.md)).
+an `externalId`. Every organization has exactly one current subscription from the moment it exists: the `free` one is
+provisioned by `svc-subscriptions` from `organization.created`
+([ADR-013](ADR-013-onboarding-user-driven-free-tier.md)), and its `status` is the customer's status —
+the organization carries none of its own.
 
 ## Motivation / Context
 
@@ -64,20 +69,25 @@ avoided because the free tier and the entitlements live in the platform, not in 
 ## Decision
 
 1. **Two services, two repositories** (one per stack — [ADR-012](ADR-012-organizations-resolved-by-authorizers.md)):
-   `svc-subscriptions` and `svc-billing`. Neither exists until the first paid plan; both are created
-   together then.
+   `svc-subscriptions` and `svc-billing`. `svc-subscriptions` exists from the first organization, since
+   it provisions the `free` subscription; `svc-billing` is created with the first paid plan.
 2. **What each owns:**
 
-   |               | `svc-subscriptions`                                                                                                                                                                 | `svc-billing`                                                                                                                                                                |
-   | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-   | Table         | `subscriptions` — PK `subscriptionId`; `orgId`, `plan`, `status`, `currentPeriodEnd`, `externalId` (the subscription in the external engine), `createdAt`, `updatedAt`; GSI `byOrg` | `billing` — PK `billingId`; `orgId`, `externalId` (the customer/account in the external engine), `status`, `createdAt`, `updatedAt`; GSI `byOrg`, GSI `byExternalId`         |
-   | Configuration | the plan catalogue and its limits (`free`, …)                                                                                                                                       | the map plan ↔ price in the external engine; the engine's API key and webhook secret (SSM `SecureString`)                                                                    |
-   | Routes        | `GET /v1/subscription` (current plan and limits, organization-scoped)                                                                                                               | `POST /v1/billing/checkout`, `POST /v1/billing/portal` (organization-scoped); `POST /webhooks/billing` (no session authorizer — the engine's signature)                      |
-   | Consumes      | `billing.subscription.activated` / `updated` / `canceled`, `billing.payment.failed`                                                                                                 | the engine's webhooks, idempotent by the engine's event id                                                                                                                   |
-   | Emits         | `subscription.changed { orgId, plan, status }`                                                                                                                                      | `billing.subscription.activated { orgId, plan, externalId, periodEnd }`, `billing.subscription.updated`, `billing.subscription.canceled`, `billing.payment.failed { orgId }` |
+   |               | `svc-subscriptions`                                                                                                                                                                                                                                                                                                                                                                                                           | `svc-billing`                                                                                                                                                                                                                  |
+   | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+   | Table         | `subscriptions` — PK `orgId` (one current subscription per organization); `subscriptionId`, `plan` (a product of the catalogue, `free` included), `status` (`active` · `trialing` · `past_due` · `suspended` · `canceled`), `startDate`, `currentPeriodEnd`, `externalId` (the subscription in the external engine; null on `free`), `billingId` (the billing account that pays it; null on `free`), `createdAt`, `updatedAt` | `billing` — PK `billingId`; `orgId` (the organization that opened it: a company or a holding), `externalId` (the customer/account in the external engine), `status`, `createdAt`, `updatedAt`; GSI `byOrg`, GSI `byExternalId` |
+   | Configuration | the plan catalogue and its limits (`free`, …)                                                                                                                                                                                                                                                                                                                                                                                 | the map plan ↔ price in the external engine; the engine's API key and webhook secret (SSM `SecureString`)                                                                                                                      |
+   | Routes        | `GET /v1/subscription` (current plan and limits, organization-scoped)                                                                                                                                                                                                                                                                                                                                                         | `POST /v1/billing/checkout`, `POST /v1/billing/portal` (organization-scoped); `POST /webhooks/billing` (no session authorizer — the engine's signature)                                                                        |
+   | Consumes      | `organization.created` (provisions `free`); `billing.subscription.activated` / `updated` / `canceled`, `billing.payment.failed`                                                                                                                                                                                                                                                                                               | the engine's webhooks, idempotent by the engine's event id                                                                                                                                                                     |
+   | Emits         | `subscription.changed { orgId, plan, status }`                                                                                                                                                                                                                                                                                                                                                                                | `billing.subscription.activated { orgId, plan, externalId, periodEnd }`, `billing.subscription.updated`, `billing.subscription.canceled`, `billing.payment.failed { orgId }`                                                   |
 
-3. **The free tier is the absence of an active paid subscription** — no row; the plan resolves to `free`
-   and its limits come from the catalogue. `organization.createdAt` dates the free period.
+3. **The free tier is a row.** `svc-subscriptions` consumes `organization.created` (published from the
+   `organizations` table's stream) and writes the organization's row with `plan: free`, `status: active`,
+   `startDate` and no `externalId`, as a conditional put; a reader that finds no row in the milliseconds
+   before that treats the organization as `free` / `active`. Limits for every plan come from the catalogue.
+   The subscription's `status` is also the customer's state — `suspended` blocks the organization — and
+   `organizations` carries no status of its own; Cedar enforces it in the business Lambdas, the API
+   authorizers do not read it.
 4. **Billing starts at upgrade.** The plan picker calls `POST /v1/billing/checkout`; `svc-billing` creates
    the customer in the external engine **then** (never at sign-up), stores the `billing` account, and
    returns the checkout session; the engine's webhook confirms the payment; `svc-billing` verifies the
@@ -89,7 +99,17 @@ avoided because the free tier and the entitlements live in the platform, not in 
    subscription — the one place the domain acknowledges an external counterpart, kept for correlation).
    The engine may be named in `svc-billing`'s code and in `integrations/` when it is decided.
 6. **Entitlements are read from the domain, never from the engine.** Cedar policies and limits consult
-   `svc-subscriptions` (the `byOrg` read or its cached result), never the billing account.
+   `svc-subscriptions` (the read by `orgId` or its cached result), never the billing account.
+7. **A billing account is the paying entity and may pay for several organizations**
+   ([BDR-002](../business-decisions/BDR-002-roles-and-paying-entity.md)). It is opened by a
+   `org_admin` at an organization's first upgrade and pays, by default, for that organization only;
+   a holding's billing account may also pay for its companies. Subscriptions stay one per organization,
+   each with its own plan, and each paid subscription records the `billingId` that pays it; in the engine,
+   the billing account is one customer holding one subscription per paid organization, so the group
+   receives consolidated invoices. The paying legal entity's data is the engine's (collected at
+   checkout); no legal representative is modelled. The billing account records who accepted the terms and
+   when (`termsAcceptedBy`, the `personId` of the org admin who completed the checkout, and
+   `termsAcceptedAt`).
 
 ## Alternatives Considered
 
@@ -146,25 +166,31 @@ avoided because the free tier and the entitlements live in the platform, not in 
 - No customer is created in the billing engine before the organization starts an upgrade.
 - Webhook handling is idempotent by the engine's event id; the webhook route is not behind the session
   authorizer but verifies the engine's signature.
-- A `subscriptions` row exists only for a paid plan; the absence of an active row means `free`.
+- Every organization has exactly one current `subscriptions` row, keyed by `orgId`; `free` is a plan of
+  the catalogue, provisioned from `organization.created`; the organization itself carries no status —
+  `subscriptions.status` is the customer's state, enforced by Cedar.
+- A billing account is opened only by an `org_admin`; it pays for the organization that opened it
+  and, for a holding, optionally for its companies; every paid subscription names its `billingId`.
 
 ## Open items before acceptance
 
 1. The payment engine itself (Stripe is the working assumption) and, once chosen, its `integrations/`
    document.
-2. Whether `subscriptions` keeps history (one row per subscription, `byOrg` filtered by status) or only
-   the current row per organization (PK `orgId`).
+2. History: the current subscription is the row under `orgId` (decided); whether replaced subscriptions
+   are kept in a history table or only as `subscription.changed` events.
 3. Whether `billing` carries an `engine` attribute beside `externalId` for the day a second engine exists.
 4. The plan catalogue and limits, and where a plan change takes effect (immediately, at period end).
+5. From BDR-002: who attaches a company to its holding's billing account and whether it can leave it.
 
 ## Next Steps
 
-- Create both services when the first paid plan is scheduled; before that, the free tier needs no code.
+- Create `svc-subscriptions` with `svc-organizations` (the `organization.created` consumer, the
+  catalogue, `GET /v1/subscription`); create `svc-billing` when the first paid plan is scheduled.
 - Name the authors and accept.
 
 ## References
 
-- [ADR-013](ADR-013-onboarding-user-driven-free-tier.md) — why nothing is provisioned at sign-up and the free tier is computed.
+- [ADR-013](ADR-013-onboarding-user-driven-free-tier.md) — why the user drives onboarding and the free subscription is provisioned from the organization's creation event.
 - [`data-models/subscription.md`](../data-models/subscription.md), [`data-models/billing-account.md`](../data-models/billing-account.md) — the entities in business terms.
 - Stripe resources — _Freemium pricing explained_, _SaaS subscription models 101_; PriceWell — _How to build a SaaS freemium model using Stripe Billing_ (start the billing integration at upgrade).
 - Evans, _Domain-Driven Design_ — core versus generic subdomains, anti-corruption layer.

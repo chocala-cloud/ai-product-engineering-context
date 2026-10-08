@@ -13,3 +13,5 @@ A flow is a _description_ (current-state), not a decision: it is created/updated
 ## Documents
 
 - [Onboarding](onboarding.md) — register (identity), create the person and the organization, invite and join; **target** (agreed 2026-09-28/29, not implemented) — re-verified against code when the services exist.
+- [Send kudos](send-kudos.md) — one message to one or several colleagues within the sender's quota; **target** (agreed 2026-09-29, not implemented).
+- [React to a kudo](react-to-kudo.md) — like, high five and comment, and their undo; **target** (agreed 2026-09-29, not implemented).

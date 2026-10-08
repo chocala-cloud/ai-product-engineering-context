@@ -121,7 +121,7 @@ platform's Amplify web ACL is associated and inserts the origin header.
    re-reads the identity (GSI `byIdentityId`), stores `personId` in the session and **rotates the session
    id** — the new cookie invalidates the authorizer's cached context.
 10. `POST /api/v1/organizations { name, timeZone }` — person-scoped (cookie; context `{ identityId, personId }`).
-    `svc-organizations` writes `organizations[orgId]` and `memberships[personId, orgId] = { role: company_admin,
+    `svc-organizations` writes `organizations[orgId]` and `memberships[personId, orgId] = { role: org_admin,
 scope: self, status: active }` in one `TransactWriteItems`, emits `organization.created` and
     `membership.created` (from its tables' streams), and returns `orgId`. `svc-subscriptions` consumes
     `organization.created` and provisions the `free` subscription within milliseconds; until then readers

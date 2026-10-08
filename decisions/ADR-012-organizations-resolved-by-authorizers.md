@@ -2,7 +2,7 @@
 type: adr
 scope: system-wide
 section_path: arc42/§9-decisions
-last_updated: 2026-09-29
+last_updated: 2026-10-05
 status: proposed
 authors: []
 tags:
@@ -44,13 +44,15 @@ related_docs:
 # ADR-012: Customers are organizations — several per person, named on every request (`X-Org-Id`) and resolved by the API authorizers from memberships; identity, person and organization are separate services
 
 **Status:** Proposed
-**Date:** 2026-09-28
+**Date:** 2026-09-28 (revised 2026-10-05)
 **Authors:** _to be named before acceptance_
 **Supersedes:** —
 
 > AI-drafted on 2026-09-28 from the author's design note of 2026-09-26 in the `web-subscriptions`
 > repository (git-ignored, not linkable) and the author's decisions of 2026-09-27 to 2026-09-29. A named
 > human must own this record — verify every claim and fill **Authors** — before it is accepted (ADR-015).
+> Revised in place on 2026-10-05 (still `proposed`): the role vocabulary is decided
+> ([BDR-002](../business-decisions/BDR-002-roles-and-paying-entity.md)), decision 14.
 
 ## Overview
 
@@ -129,13 +131,13 @@ Nothing of this exists as code on 2026-09-29: `bff-web`, `svc-identity`, `svc-pe
    **organization-scoped** (everything else — header required).
 5. **Tables — one per entity, each with its owner** ([`patterns/dynamodb-table-per-entity.md`](../patterns/dynamodb-table-per-entity.md)):
 
-   | Table           | Owner               | Partition key / sort key                     | Attributes                                                                                                            | Indexes                            |
-   | --------------- | ------------------- | -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
-   | `identities`    | `svc-identity`      | `providerSubject` = `cognito#<poolId>#<sub>` | `identityId`, `type` (`EMAIL` today), `personId` (null until linked), `status`, `createdAt`, `lastLoginAt`            | GSI `byIdentityId`                 |
-   | `persons`       | `svc-person`        | `personId`                                   | `email`, `name`, `phone`, `status`, `createdAt`, `updatedAt`                                                          | —                                  |
-   | `organizations` | `svc-organizations` | `orgId`                                      | `name`, `type` (`company` \| `holding`), `parentOrgId`, `status`, `createdAt`, `updatedAt`                            | GSI `byParent`                     |
-   | `memberships`   | `svc-organizations` | `personId` / `orgId`                         | `role`, `scope` (`self` \| `descendants`), `status`, `createdAt`, `updatedAt`                                         | GSI `byOrg`                        |
-   | `invitations`   | `svc-organizations` | `tokenHash`                                  | `orgId`, `role`, `channel` (`EMAIL` today), `address`, `status`, `invitedByPersonId`, `createdAt`, `expiresAt`, `ttl` | GSI `byOrg`; DynamoDB TTL on `ttl` |
+   | Table           | Owner               | Partition key / sort key                     | Attributes                                                                                                                                                                                                                                                                                                                                     | Indexes                            |
+   | --------------- | ------------------- | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
+   | `identities`    | `svc-identity`      | `providerSubject` = `cognito#<poolId>#<sub>` | `identityId`, `type` (`EMAIL` today), `personId` (null until linked), `status`, `createdAt`, `lastLoginAt`                                                                                                                                                                                                                                     | GSI `byIdentityId`                 |
+   | `persons`       | `svc-person`        | `personId`                                   | `email`, `name`, `phone`, `status`, `createdAt`, `updatedAt`                                                                                                                                                                                                                                                                                   | —                                  |
+   | `organizations` | `svc-organizations` | `orgId`                                      | `name`, `type` (`company` \| `holding`), `parentOrgId`, `orgAdminCount` (added 2026-10-05, decision 14), `timeZone` (IANA, added 2026-09-30 for [ADR-015](ADR-015-kudos-service-and-tables.md)), `createdAt`, `updatedAt` — no `status`: the customer's state is its subscription's ([ADR-014](ADR-014-subscriptions-and-billing-boundary.md)) | GSI `byParent`                     |
+   | `memberships`   | `svc-organizations` | `personId` / `orgId`                         | `role`, `scope` (`self` \| `descendants`), `status`, `createdAt`, `updatedAt`                                                                                                                                                                                                                                                                  | GSI `byOrg`                        |
+   | `invitations`   | `svc-organizations` | `tokenHash`                                  | `orgId`, `role`, `channel` (`EMAIL` today), `address`, `status`, `invitedByPersonId`, `createdAt`, `expiresAt`, `ttl`                                                                                                                                                                                                                          | GSI `byOrg`; DynamoDB TTL on `ttl` |
 
    The tables' ARNs are published to SSM under the owner's area
    ([ADR-002](ADR-002-cross-repo-contracts-via-ssm-parameter-store.md)); readers get read-only IAM grants —
@@ -185,7 +187,7 @@ Nothing of this exists as code on 2026-09-29: `bff-web`, `svc-identity`, `svc-pe
     Cognito client, mandatory MFA and, ideally, a **separate User Pool** for staff; they "act as" an
     organization explicitly, stating a reason, for a bounded time; the context then carries
     `via: platform` and an `actorId`, so services and audit logs can tell staff from customers.
-11. **Invitations.** An organization administrator invites an address on a channel (`channel: EMAIL`,
+11. **Invitations.** A company admin or an intranet admin (decision 14) invites an address on a channel (`channel: EMAIL`,
     `address: <email>`; `PHONE` and an open `LINK` later); `svc-organizations` stores the invitation by
     the hash of its token (seven-day expiry, `invitedByPersonId`) and sends the link
     `app.<zone>/invite/<token>`. The invitee follows it, signs in or registers, creates their person if
@@ -203,6 +205,15 @@ Nothing of this exists as code on 2026-09-29: `bff-web`, `svc-identity`, `svc-pe
     context contract, linking in Cognito on request. Later: holdings and the organization selector; the
     staff back-office with "act as" and audit; IAM-enforced isolation with `dynamodb:LeadingKeys`;
     `PHONE` and `LINK` invitations.
+14. **Roles** ([BDR-002](../business-decisions/BDR-002-roles-and-paying-entity.md)). A membership has
+    exactly one `role`: `org_admin`, `member_admin` or `member`. `org_admin` includes every
+    permission of `member_admin` (the Cedar policies grant both roles what `member_admin` may), plus
+    roles, plan and billing. The organization's creator receives `org_admin` in the transaction that
+    creates the organization. An organization always keeps at least one `org_admin`: the
+    `organizations` item carries `orgAdminCount`, every write that grants, revokes or removes
+    `org_admin` updates it in the same transaction, and revoking or removing one is conditioned on
+    `orgAdminCount > 1` — a count of memberships cannot be a write condition. All roles use the same
+    web application; the role travels in the user context and Cedar decides.
 
 ## Alternatives Considered
 
@@ -328,12 +339,15 @@ Nothing of this exists as code on 2026-09-29: `bff-web`, `svc-identity`, `svc-pe
 - Organization, person, identity and invitation identifiers are never sequential; no provider is named
   in an attribute or table.
 - One repository per stack; one Lambda per use case with least-privilege grants.
+- A membership's `role` is one of `org_admin`, `member_admin`, `member`; no write leaves an
+  organization without an `org_admin`, enforced by `orgAdminCount` in the same transaction.
 
 ## Open items before acceptance
 
-1. **The role vocabulary** — a closed enumeration (`owner` \| `admin` \| `member` is the candidate) or free
-   text; Cedar policies will name the values.
-2. **`status` values** for organizations, memberships and identities (`active` is the only one named).
+1. ~~The role vocabulary~~ — decided on 2026-10-05 (decision 14), with the machine names `org_admin`,
+   `member_admin` and `member`.
+2. **`status` values** for memberships and identities (`active` is the only one named); organizations
+   have none — their state is the subscription's.
 3. **Verifying Cognito's on-request linking** before a second provider is offered: Cognito documents
    linking from the `PreSignUp` trigger with a known quirk (the first federated sign-in after linking
    fails and is repeated); the on-request variant — let Cognito create the federated user, delete it, call
@@ -344,6 +358,12 @@ Nothing of this exists as code on 2026-09-29: `bff-web`, `svc-identity`, `svc-pe
 5. **Later options, not for v1:** `invitedPersonId` on invitations (invite an existing person; requires
    a `persons` index by email and a cross-stack read); a `byEmail` index on `invitations` to tell a person
    who registered without the link that an invitation awaits; `PHONE` and `LINK` channels.
+6. **How holding access is granted (phase 2, to be discussed).** As written (decision 6, steps 4–5, and
+   decision 9), the authorizer derives inherited access at read time from `parentOrgId` and a membership
+   `scope`. The alternative on the table: keep `parentOrgId` (two levels) but **materialize** the
+   inherited memberships in each child when a member joins the holding (`grantedByOrgId` instead of
+   `scope`), so the authorizer only ever reads a direct membership and the holding logic lives in one
+   write path. The author asked to defer the discussion; nothing in v1 depends on it.
 
 ## Next Steps
 

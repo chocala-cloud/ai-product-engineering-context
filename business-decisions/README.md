@@ -23,4 +23,5 @@ Only **company-wide-visible** content goes here — everyone with access to this
 
 ## Index
 
-_No BDRs yet. Start from [`_template.md`](_template.md)._
+- [BDR-001: Kudos — members recognise each other against their company's values, within a quota the company sets, and a high five counts as one more kudo](BDR-001-kudos-recognition-rules.md) — `proposed` (AI-drafted 2026-09-30 from the author's answers of 2026-09-29); realised by [ADR-015](../decisions/ADR-015-kudos-service-and-tables.md).
+- [BDR-002: Three roles — company admin, intranet admin, member — and the billing account as the entity that pays, one per company by default and shared by a holding](BDR-002-roles-and-paying-entity.md) — `proposed` (AI-drafted 2026-10-05 from the author's answers); realised by [ADR-012](../decisions/ADR-012-organizations-resolved-by-authorizers.md) and [ADR-014](../decisions/ADR-014-subscriptions-and-billing-boundary.md).

@@ -2,7 +2,7 @@
 type: adr
 scope: system-wide
 section_path: arc42/§9-decisions
-last_updated: 2026-09-29
+last_updated: 2026-10-05
 status: proposed
 authors: []
 tags:
@@ -32,7 +32,7 @@ related_docs:
   ]
 ---
 
-# ADR-013: Onboarding is user-driven and synchronous — a person exists only when the human provides their data, the free tier is the absence of a paid subscription, and nothing is provisioned ahead of the user
+# ADR-013: Onboarding is user-driven and synchronous — a person exists only when the human provides their data; what has one correct answer (the free subscription) is provisioned asynchronously from the organization's creation event
 
 **Status:** Proposed
 **Date:** 2026-09-29
@@ -49,11 +49,13 @@ A company reaches the platform through one of its employees: that person registe
 the company's name in one screen, uses the product on the free tier with one or two colleagues, and — if
 the product earns it — upgrades. Every step of that funnel is a **request the user makes**, handled
 synchronously by the service that owns the data it creates: identity at registration, person and
-organization on the first screen, memberships through invitations, a paid subscription at upgrade. **No
-provisioning workflow runs ahead of the user**, no record is created "just in case", and no wizard
-state is stored: what the user still has to do is **derived from the data** (is there a person? a
-membership? a paid plan?) and is therefore resumable at any time. Creation events are still emitted at
-each step, as the seam for automation that may come later.
+organization on the first screen, memberships through invitations, a paid subscription at upgrade.
+**Nothing the user must decide is provisioned ahead of them**, and no wizard state is stored: what the
+user still has to do is **derived from the data** (is there a person? a membership?) and is therefore
+resumable at any time. What has **one correct answer** is provisioned by the system, asynchronously,
+from the creation event of the record that implies it: every new organization gets its `free`
+subscription from `organization.created`. Creation events come from each table's stream — never from
+code that might forget to publish them — and are the seam for any automation that comes later.
 
 ## Motivation / Context
 
@@ -78,21 +80,27 @@ the billing integration starts at the plan picker, not at sign-up.
 1. **Every provisioning step is a user request, served synchronously by its owner.** Registration creates
    an identity (`svc-identity`, [ADR-012](ADR-012-organizations-resolved-by-authorizers.md)); the first
    screen after registration creates the person (`POST /v1/me`, `svc-person`) and the organization with
-   its owner membership (`POST /v1/organizations`, `svc-organizations`); invitations create memberships on
-   acceptance. Each write is one request with a visible result the user can retry; nothing runs in the
-   background on their behalf.
+   its `org_admin` membership (`POST /v1/organizations`, `svc-organizations`); invitations create memberships on
+   acceptance. Each write is one request with a visible result the user can retry; the only thing that
+   runs in the background is what the write implies with certainty (decision 3).
 2. **A person exists only once the human provides their mandatory data.** Registration returns an
    identity without a person; the person is created by `POST /v1/me`. There is no `incomplete` person: if
    the record exists, the mandatory data was given. **What is mandatory is minimal**: the person's name
    and the company's name, in one screen; everything else (phone, role, size, tax data) is collected
    later, where it is needed — tax and billing details by the payment provider at upgrade.
-3. **The free tier is the absence of a paid subscription.** No `subscriptions` row and no billing object
-   is created for a new organization; the plan is `free` when no active paid subscription exists, and its
-   limits are configuration of `svc-subscriptions`. `organization.createdAt` is the start of the free
-   period. A subscription row and a billing account appear only at upgrade, created from the payment
-   provider's webhook ([ADR-014](ADR-014-subscriptions-and-billing-boundary.md)).
+3. **The free tier is a subscription the system provisions, asynchronously, from the organization's
+   creation.** `free` is a product of the plan catalogue. When `svc-organizations` writes an organization,
+   the `organizations` table's DynamoDB stream — the owner's change feed, the analogue of a change stream —
+   feeds an EventBridge Pipe that publishes `organization.created { orgId, ownerPersonId, timeZone }` on the platform
+   bus; `svc-subscriptions` consumes it (rule → SQS → Lambda, retries, dead-letter queue) and writes
+   `subscriptions[orgId] = { plan: free, status: active, startDate, externalId: null }` with a conditional
+   put, so retries are harmless. No billing account and no payment-provider object are created; those
+   appear at upgrade ([ADR-014](ADR-014-subscriptions-and-billing-boundary.md)). The window between the
+   two writes is milliseconds; a reader that finds no row in it treats the organization as `free` /
+   `active`. This is the transactional-outbox pattern by change data capture: the event cannot be lost
+   after the write succeeded, and no consumer ever attaches to another service's stream — only to the bus.
 4. **Automate only what has one correct answer.** When an organization is created its creator is its
-   `owner`; an organization starts on the free tier; defaults are defaults. Ask only what only the user
+   `org_admin` ([BDR-002](../business-decisions/BDR-002-roles-and-paying-entity.md)); an organization starts on the free tier; defaults are defaults. Ask only what only the user
    knows: their name, the company's name, whom to invite, which plan.
 5. **The next onboarding step is derived, never stored.** The web derives it from two reads —
    `GET /api/auth/session` (`bff-web`: `identityId`, `personId` or null) and `GET /api/v1/me/memberships`
@@ -112,12 +120,15 @@ the billing integration starts at the plan picker, not at sign-up.
 6. **Invitations travel by link, not by lookup.** The invitation link `app.<zone>/invite/<token>` goes
    through login as `returnTo`; the invitee registers, creates their person if needed, and accepts. The
    platform does not pre-create a person for the invitee and does not search invitations by email in v1.
-7. **Creation events are emitted at every step** — `person.created`, `organization.created`,
-   `membership.created`, `subscription.changed` — even where nothing consumes them yet. They are the seam
-   for later automation (sample data, analytics, CRM sync) that must not require changing the synchronous
+7. **Creation events come from the owner's table stream, at every step** — `person.created`,
+   `organization.created`, `membership.created`, `subscription.changed` — published on the platform bus
+   through an EventBridge Pipe per table, never by application code after a write. They are the seam for
+   later automation (sample data, analytics, CRM sync) that must not require changing the synchronous
    flow. The event bus is platform infrastructure ([`patterns/cross-repo-infrastructure-contracts.md`](../patterns/cross-repo-infrastructure-contracts.md)).
-8. **Asynchrony is reserved for what is asynchronous by nature:** the `person.created` link in
-   `svc-identity`, e-mail delivery of invitations, and the payment provider's webhooks.
+8. **Asynchrony is used where the outcome is certain or external:** provisioning the `free`
+   subscription, the `person.created` link in `svc-identity`, e-mail delivery of invitations, and the
+   payment provider's webhooks. Decisions only the user can take (their data, their company, whom to
+   invite, which plan) stay synchronous requests.
 
 ## Alternatives Considered
 
@@ -131,7 +142,8 @@ the billing integration starts at the plan picker, not at sign-up.
   the user has not given (which company?); eventual consistency in the first screens; DLQs, idempotency
   and compensation to build and operate.
 - **Rejected because:** Three DynamoDB writes do not need a workflow; the user's own requests are the
-  workflow.
+  workflow. The one step that is provisioned — the `free` subscription — is a single event consumer, not
+  a workflow.
 
 ### Alternative B: Pre-created person (and organization) at first login
 
@@ -158,7 +170,8 @@ the billing integration starts at the plan picker, not at sign-up.
 - **Pros:** Every organization has a subscription row from day one; upgrade is a plan change.
 - **Cons:** Billing infrastructure and provider objects for customers who may never pay; the freemium
   guidance from the provider ecosystem recommends starting the billing integration at upgrade.
-- **Rejected because:** Free is the default state, not a product to provision.
+- **Rejected because:** The `free` subscription is domain state the platform provisions itself; the
+  payment provider's objects are not needed until someone pays.
 
 ## Consequences
 
@@ -179,15 +192,17 @@ the billing integration starts at the plan picker, not at sign-up.
 
 ### Constraints Introduced
 
-- No provisioning workflow, queue or scheduled job creates persons, organizations, memberships,
-  subscriptions or billing accounts on a user's behalf; each is created by a user request, by its owner.
+- No workflow, queue or scheduled job creates persons, organizations, memberships or billing accounts on
+  a user's behalf; each is created by a user request, by its owner.
 - A person is created only through `POST /v1/me` with the mandatory data; no `incomplete` state exists.
-- No `subscriptions` row and no billing account exist for an organization on the free tier; "free" is
-  computed, never stored.
+- Every organization has exactly one current subscription; the `free` one is provisioned by
+  `svc-subscriptions` from `organization.created`, idempotently, and a missing row is read as `free` /
+  `active` only during that window. No billing account exists before an upgrade.
 - The next onboarding step is derived from data by the rule in decision 5; no onboarding flag is stored
   server-side.
-- Every service emits a creation event for its entities on the platform bus, whether or not a consumer
-  exists.
+- Every creation event is published from the owning table's stream through an EventBridge Pipe onto the
+  platform bus, whether or not a consumer exists; application code never publishes a creation event by
+  hand, and no service attaches to another service's stream.
 - Mandatory registration data is limited to the person's name and the organization's name until a
   decision extends it.
 

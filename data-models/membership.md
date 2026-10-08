@@ -2,12 +2,13 @@
 type: data-model
 scope: system-wide
 section_path: arc42/§5-building-blocks
-last_updated: 2026-09-29
+last_updated: 2026-10-05
 status: needs-review
 tags:
   [data-model, membership, member, role, scope, organizations, authorization]
 related_docs:
   [
+    business-decisions/BDR-002-roles-and-paying-entity.md,
     data-models/README.md,
     data-models/person.md,
     data-models/organization.md,
@@ -34,22 +35,22 @@ over which scope (the organization alone, or every child of a holding), and whet
 the **source of truth** the API authorizers check on every organization-scoped request — nothing in
 Cognito (groups, attributes, tokens) decides where a person may act. A person has one membership per
 organization and may have several memberships. The creator of an organization holds its first membership
-(`owner`); every other membership is created by accepting an invitation.
+(`org_admin`); every other membership is created by accepting an invitation.
 
 ## Key Fields
 
-| Field                    | Business Meaning                                                               | Constraints                                                                     |
-| ------------------------ | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------- |
-| `personId`               | The person                                                                     | Required                                                                        |
-| `orgId`                  | The organization the membership is in                                          | Required; one membership per (`personId`, `orgId`)                              |
-| `role`                   | What the member may do, as a coarse label Cedar policies name                  | Required; value set open in ADR-012 (`owner` \| `admin` \| `member` candidates) |
-| `scope`                  | `self`: this organization only; `descendants`: also every child of the holding | Required; `descendants` is meaningful only when the organization is a holding   |
-| `status`                 | Whether the membership is in force                                             | `active` is the only value named                                                |
-| `createdAt`, `updatedAt` | When it was granted and last changed                                           | `YYYY-MM-DDTHH:mm:ss.sssZ`                                                      |
+| Field                    | Business Meaning                                                               | Constraints                                                                   |
+| ------------------------ | ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------- |
+| `personId`               | The person                                                                     | Required                                                                      |
+| `orgId`                  | The organization the membership is in                                          | Required; one membership per (`personId`, `orgId`)                            |
+| `role`                   | What the member may do, as a coarse label Cedar policies name                  | Required; `org_admin` · `member_admin` · `member` (BDR-002)                   |
+| `scope`                  | `self`: this organization only; `descendants`: also every child of the holding | Required; `descendants` is meaningful only when the organization is a holding |
+| `status`                 | Whether the membership is in force                                             | `active` is the only value named                                              |
+| `createdAt`, `updatedAt` | When it was granted and last changed                                           | `YYYY-MM-DDTHH:mm:ss.sssZ`                                                    |
 
 ## State Lifecycle
 
-Created `active` by creating an organization (the `owner`) or by accepting an invitation. Suspension,
+Created `active` by creating an organization (as `org_admin`) or by accepting an invitation. Suspension,
 role change and removal exist as needs but their states and who may perform them are not decided.
 
 ## Business Rules
@@ -57,6 +58,9 @@ role change and removal exist as needs but their states and who may perform them
 - **Direct beats inherited.** A membership in a child organization governs in that child even when the
   person also holds a holding membership with `scope: descendants`.
 - The role inherited from a holding is the same in every child.
+- `org_admin` includes every permission of `member_admin`; only an `org_admin` changes roles.
+- An organization always keeps at least one `org_admin`: revoking or removing one is conditioned on
+  the organization's `orgAdminCount`, updated in the same transaction ([ADR-012](../decisions/ADR-012-organizations-resolved-by-authorizers.md) decision 14).
 - Checked on **every organization-scoped request** by the authorizers; revocation takes effect within
   their cache TTL (about five minutes).
 - Platform staff never hold memberships in customer organizations.
