@@ -2,7 +2,7 @@
 type: adr
 scope: system-wide
 section_path: arc42/§9-decisions
-last_updated: 2026-09-29
+last_updated: 2026-10-08
 status: proposed
 authors: []
 tags:
@@ -11,6 +11,8 @@ tags:
     parameter-store,
     securestring,
     secrets,
+    secrets-manager,
+    naming,
     cross-repo,
     contracts,
     ownership,
@@ -39,13 +41,16 @@ related_docs:
 # ADR-002: Share infrastructure values between repositories through SSM Parameter Store, and let the repository that controls a resource's lifecycle own it
 
 **Status:** Proposed
-**Date:** 2026-09-24
+**Date:** 2026-09-24 (revised 2026-10-08)
 **Authors:** _to be named before acceptance_
 **Supersedes:** —
 
 > AI-drafted on 2026-09-24 from the `web-subscriptions` code and the rationale its author recorded in the
-> repository's local learning notes (git-ignored). A named human must own this record — verify every claim
-> and fill **Authors** — before it is accepted (ADR-015).
+> repository's local learning notes (git-ignored), and **revised on 2026-10-08** with three decisions the
+> author made that day: parameter names carry the producing repository
+> (`/avila-labs/<env>/<producer-repo>/<service-or-area>/<name>`), the web entry's origin secret is a
+> recorded Secrets Manager exception, and the managed-login domain parameter is `cognito/domain`. A named
+> human must own this record — verify every claim and fill **Authors** — before it is accepted (ADR-015).
 
 ## Overview
 
@@ -72,7 +77,8 @@ repositories that deploy separately.
 
 The mechanism is implemented on both sides that exist and, as of 2026-09-27, **deployed**: the web
 stack publishes its four parameters in both accounts, and `cdk-platform-infra` — no longer empty —
-publishes the first two platform parameters (`/avila-labs/<env>/dns/zone-id`, `/avila-labs/<env>/dns/zone-name`)
+publishes the first two platform parameters (`/avila-labs/<env>/cdk-platform-infra/dns/zone-id`, `/avila-labs/<env>/cdk-platform-infra/dns/zone-name`;
+deployed under the earlier names `/avila-labs/<env>/dns/zone-id` and `…/zone-name`, see §2)
 from its `Platform-<env>` stack — verified from SSM in both accounts on 2026-09-27: exactly the six
 (prod) and eight (dev, with the two basic-auth parameters) `String` parameters expected, nothing in
 `us-east-1` ([`risks/aws-pipeline-never-executed.md`](../risks/aws-pipeline-never-executed.md),
@@ -88,9 +94,9 @@ A resource is defined in the repository that controls when it is created, change
 | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
 | Route 53 **hosted zones** (`chocala.cloud` in prod, `dev.chocala.cloud` in dev) — created by hand, **imported** by ID; the platform owns the delegation record and the DNS parameters                                                                             | `cdk-platform-infra`                                    | Platform-wide; the delegation between them is a platform concern ([ADR-011](ADR-011-hosted-zones-created-by-hand-imported-by-id.md)) |
 | Cognito **User Pool**, its `auth.<zone>` custom domain and its default domain                                                                                                                                                                                     | `cdk-platform-infra`                                    | Shared by the web and the API; outlives any one of them                                                                              |
-| **WAF web ACLs and IP sets** (in `us-east-1`, the CloudFront scope), including the Amplify ACL's origin-header insertion and its secret value                                                                                                                     | `cdk-platform-infra`                                    | One rule catalogue for every entry; each consumer only associates the ACL that applies to its entry                                  |
+| **WAF web ACLs and IP sets** (in `us-east-1`, the CloudFront scope), including the Amplify ACL's origin-header insertion and its secret value (§3)                                                                                                                | `cdk-platform-infra`                                    | One rule catalogue for every entry; each consumer only associates the ACL that applies to its entry                                  |
 | **Wildcard certificates** for the zones                                                                                                                                                                                                                           | `cdk-platform-infra`                                    | Belong to the zone, not to any one host                                                                                              |
-| The **shared SSM parameters** (`/avila-labs/<env>/cognito/*` and any other platform value)                                                                                                                                                                        | `cdk-platform-infra`                                    | The platform's published interface                                                                                                   |
+| The **shared SSM parameters** (`/avila-labs/<env>/cdk-platform-infra/cognito/*` and any other platform value)                                                                                                                                                     | `cdk-platform-infra`                                    | The platform's published interface                                                                                                   |
 | The **web API entry** — the web **HTTP API** on its `execute-api` URL (no CloudFront, no custom domain, [ADR-007](ADR-007-api-entries-cloudfront-waf-http-apis.md)), `lambda-auth`, the **origin** and **session authorizers**, the DynamoDB **`sessions`** table | `bff-web` (planned; empty directory, not on GitHub yet) | The web entry exists only for the web's sign-in and session mechanism                                                                |
 | The web's Cognito **app client** (confidential) and its **secret**                                                                                                                                                                                                | `bff-web` (planned; empty directory, not on GitHub yet) | Used only by `lambda-auth`; the secret must live where that Lambda's role can read it                                                |
 | The **public API entry** — CloudFront + WAF for `api.<zone>` with its own origin header — the public **HTTP API** and its **authorizer**                                                                                                                          | public-entry repository (name pending)                  | Serves the mobile app only, built with it; separate blast radius                                                                     |
@@ -108,9 +114,12 @@ repository. `bff-web`, the public-entry repository and the backend services have
 ### 2. SSM Parameter Store is the contract between repositories
 
 - A repository **publishes** the values others need as `String` parameters named
-  `/avila-labs/<env>/<area>/<name>`, and **reads** what it needs from the same account under the same
-  scheme. The parameter paths are that repository's **public interface**: renaming one is a breaking
-  change for its consumers.
+  `/avila-labs/<env>/<producer-repo>/<service-or-area>/<name>`, and **reads** what it needs from the same
+  account under the same scheme. `<producer-repo>` is the exact name of the repository that publishes
+  the parameter — `cdk-platform-infra`, `web-subscriptions`, `bff-web`, a planned `svc-<name>` — so a
+  path says who owns it. The author decided this scheme on 2026-10-08; it replaces
+  `/avila-labs/<env>/<area>/<name>`. The parameter paths are that repository's **public interface**:
+  renaming one is a breaking change for its consumers.
 - Reads happen **at deploy time** through CDK's `StringParameter.valueForStringParameter`, which becomes a
   CloudFormation parameter — `cdk synth` needs no AWS access, and a missing parameter fails `cdk deploy`
   with a clear error rather than synthesizing a wrong value.
@@ -118,41 +127,48 @@ repository. `bff-web`, the public-entry repository and the backend services have
   `${AVILA_REPOS_ROOT}/web-subscriptions/infra/lib/config/environments.ts` and wired in
   `${AVILA_REPOS_ROOT}/web-subscriptions/infra/lib/stacks/web-stack.ts` and
   `${AVILA_REPOS_ROOT}/web-subscriptions/infra/lib/stacks/web-waf-stack.ts`; in `cdk-platform-infra`
-  (HEAD `f09e6cf`), written inline in `${AVILA_REPOS_ROOT}/cdk-platform-infra/infra/stacks/platform_stack.py`:
+  (HEAD `f09e6cf`), written inline in `${AVILA_REPOS_ROOT}/cdk-platform-infra/infra/stacks/platform_stack.py`.
+  The table gives the names under the 2026-10-08 scheme. The code at those HEADs, and the parameters
+  deployed on 2026-09-27, still carry the earlier names (`/avila-labs/<env>/dns/…`,
+  `/avila-labs/<env>/web/<app>/…`, `/avila-labs/<env>/bff-subscriptions/api-url`,
+  `/avila-labs/dev/web/dev-user-web-username` and `…-password`). Each repository renames them on its
+  own branch (`web-subscriptions`: `refactor/AVL-2-ssm-paths-by-repo`):
 
-| Direction                                | Parameter                                                                 | Owner                |
-| ---------------------------------------- | ------------------------------------------------------------------------- | -------------------- |
-| cdk-platform-infra publishes             | `/avila-labs/<env>/dns/zone-id`, `/avila-labs/<env>/dns/zone-name`        | `cdk-platform-infra` |
-| web-subscriptions reads (`basicAuth` on) | `/avila-labs/dev/web/dev-user-web-username`, `…-password` (dev only)      | created by hand      |
-| web-subscriptions reads (`webApi` on)    | `/avila-labs/<env>/bff-subscriptions/api-url` — the BFF's base URL        | `bff-web`            |
-| web-subscriptions reads (`waf` on)       | `/avila-labs/<env>/waf/amplify-web-acl-arn` — read in `us-east-1`         | `cdk-platform-infra` |
-| web-subscriptions publishes              | `/avila-labs/<env>/web/<app>/amplify-app-id` (`landing`, `subscriptions`) | `web-subscriptions`  |
-| web-subscriptions publishes              | `/avila-labs/<env>/web/<app>/url`                                         | `web-subscriptions`  |
+| Direction                                | Parameter                                                                                                | Owner                |
+| ---------------------------------------- | -------------------------------------------------------------------------------------------------------- | -------------------- |
+| cdk-platform-infra publishes             | `/avila-labs/<env>/cdk-platform-infra/dns/zone-id`, `/avila-labs/<env>/cdk-platform-infra/dns/zone-name` | `cdk-platform-infra` |
+| web-subscriptions reads (`basicAuth` on) | `/avila-labs/dev/web-subscriptions/basic-auth/username`, `…/password` (dev only)                         | created by hand      |
+| web-subscriptions reads (`webApi` on)    | `/avila-labs/<env>/bff-web/api-url` — the BFF's base URL                                                 | `bff-web`            |
+| web-subscriptions reads (`waf` on)       | `/avila-labs/<env>/cdk-platform-infra/waf/amplify-web-acl-arn` — read in `us-east-1`                     | `cdk-platform-infra` |
+| web-subscriptions publishes              | `/avila-labs/<env>/web-subscriptions/<app>/amplify-app-id` (`landing`, `subscriptions`)                  | `web-subscriptions`  |
+| web-subscriptions publishes              | `/avila-labs/<env>/web-subscriptions/<app>/url`                                                          | `web-subscriptions`  |
 
 The `webApi` and `waf` reads sit behind flags that are off in both environments today, so the web stack
 deploys with no producer in place for them; a stack fails to deploy if a flag is on and its parameter does
 not exist. The DNS parameters have no consumer yet (Amplify finds the zone by name in the same account).
-The Cognito parameters `/avila-labs/<env>/cognito/*` are no longer read by the web: their consumer is
+The Cognito parameters `/avila-labs/<env>/cdk-platform-infra/cognito/*` are no longer read by the web: their consumer is
 `lambda-auth` in `bff-web`, and the web's earlier `web/cognito/client-id` publication is gone
-with the client. The platform's spec names its coming parameters `acm/wildcard-certificate-arn`,
-`waf/amplify-web-acl-arn`, `cognito/user-pool-id`, `cognito/user-pool-arn`, `cognito/issuer-url` and
-`cognito/domain` — note `cognito/domain`, not the `cognito/hosted-ui-domain` this record and
-[`integrations/amazon-cognito.md`](../integrations/amazon-cognito.md) used earlier (open item below).
+with the client. The platform's coming parameters, all under `/avila-labs/<env>/cdk-platform-infra/`,
+are `acm/wildcard-certificate-arn`, `waf/amplify-web-acl-arn`, `waf/origin-verify-secret-name` (§3),
+`cognito/user-pool-id`, `cognito/user-pool-arn`, `cognito/issuer-url` and `cognito/domain`. The author
+fixed `cognito/domain` on 2026-10-08; the `cognito/hosted-ui-domain` this record and
+[`integrations/amazon-cognito.md`](../integrations/amazon-cognito.md) used earlier is dropped.
 
-The production release workflow is itself a consumer: it reads `/avila-labs/prod/web/<app>/amplify-app-id`
+The production release workflow is itself a consumer: it reads `/avila-labs/prod/web-subscriptions/<app>/amplify-app-id`
 to start each Amplify release job ([ADR-005](ADR-005-prod-releases-via-deploy-prod-branch.md)).
 
 One direction of the contract is declared but not yet implemented on its consuming side: the web
 repository's `${AVILA_REPOS_ROOT}/web-subscriptions/infra/README.md` states that `bff-web` reads
-`/avila-labs/<env>/web/subscriptions/url` to register the web's callback and logout URLs on the confidential
+`/avila-labs/<env>/web-subscriptions/subscriptions/url` to register the web's callback and logout URLs on the confidential
 client — so the BFF becomes a **reader** of a parameter the web publishes
 ([ADR-003](ADR-003-authenticate-with-cognito-managed-login.md) records it as settled on the web side).
 
 ### 3. Secrets are SecureString parameters in SSM Parameter Store
 
 The author decided on 2026-09-24 that secrets live in **SSM Parameter Store as `SecureString`
-parameters**, under the same scheme as every other parameter — `/avila-labs/<env>/<area>/<name>` — and not
-in Secrets Manager. A secret is read at runtime by the role that needs it (a Lambda reading its client secret
+parameters**, under the same scheme as every other parameter —
+`/avila-labs/<env>/<producer-repo>/<service-or-area>/<name>` since 2026-10-08 — and not in Secrets
+Manager. A recorded Secrets Manager exception is named by the same scheme without the leading slash. A secret is read at runtime by the role that needs it (a Lambda reading its client secret
 or its entry's origin-verification value), or enters a template only as a CloudFormation **`ssm-secure`
 dynamic reference** where the resource property supports one — never as a literal value and never as an
 Amplify environment variable. The author's own earlier note records the cost difference (standard
@@ -168,6 +184,18 @@ in the synthesized template. It stays there until the open item below is verifie
 basic-auth username and password are plain `String` parameters, because `AWS::Amplify::Branch` does not
 accept a `SecureString` reference and Amplify returns the values through its API to anyone who can read
 the app (commit `e8a814c`); they protect a non-public dev site, not a production secret.
+
+The third, accepted by the author on 2026-10-08: the **web entry's origin secret** — the value the
+Amplify web ACL inserts as `x-amzn-waf-origin-verify` and `bff-web`'s authorizers validate
+([ADR-007](ADR-007-api-entries-cloudfront-waf-http-apis.md)) — is the Secrets Manager secret
+`avila-labs/<env>/cdk-platform-infra/waf/origin-verify`. CloudFormation cannot resolve an `ssm-secure`
+dynamic reference in `AWS::WAFv2::WebACL`, while `{{resolve:secretsmanager:…}}` works in any property.
+`cdk-platform-infra` creates it in `PlatformGlobal-<env>` (`us-east-1`) with a generated value and
+`RemovalPolicy.RETAIN`, with a Secrets Manager replica in `eu-west-1` that the authorizers read at
+runtime; `Platform-<env>` (`eu-west-1`) publishes its name at
+`/avila-labs/<env>/cdk-platform-infra/waf/origin-verify-secret-name`. Rotation is a manual runbook:
+`put-secret-value`, then redeploy `PlatformGlobal-<env>` pinning the new version, while the authorizers
+accept both `AWSCURRENT` and `AWSPREVIOUS` during the overlap.
 
 ### 4. CloudFormation exports are not used
 
@@ -214,7 +242,9 @@ evolve without being blocked by its consumers.
 - **Cons:** A second store and naming scheme beside Parameter Store; a per-secret monthly cost the author's
   note records.
 - **Rejected because:** The author chose Parameter Store on 2026-09-24; the reason beyond the decision is
-  _not recorded_. Rotation of SecureString parameters is the consumer's responsibility.
+  _not recorded_. Rotation of SecureString parameters is the consumer's responsibility. On 2026-10-08 the
+  author accepted one more exception, where a template needs a secret in a property `ssm-secure` does not
+  reach (the web entry's origin secret, §3); it does not reopen this alternative.
 
 ## Consequences
 
@@ -236,10 +266,13 @@ evolve without being blocked by its consumers.
 
 ### Constraints Introduced
 
-- Every SSM parameter shared between repositories is named `/avila-labs/<env>/<area>/<name>`; a secret is a
-  `SecureString` parameter under the same scheme.
-- **No new secret goes to Secrets Manager.** The Amplify GitHub token `avila-labs/github/amplify-access-token`
-  is the one recorded exception until its migration is verified (open item below).
+- Every SSM parameter shared between repositories is named
+  `/avila-labs/<env>/<producer-repo>/<service-or-area>/<name>`, where `<producer-repo>` is the exact name
+  of the repository that publishes it; a secret is a `SecureString` parameter under the same scheme.
+- **No new secret goes to Secrets Manager** beyond the recorded exceptions: the Amplify GitHub token
+  `avila-labs/github/amplify-access-token`, until its migration is verified (open item below), and the
+  web entry's origin secret `avila-labs/<env>/cdk-platform-infra/waf/origin-verify` (§3). A Secrets
+  Manager exception is named by the parameter scheme without the leading slash.
 - No stack uses CloudFormation exports or `Fn::ImportValue` to share values across repositories.
 - A repository documents the parameters it **reads** and the parameters it **publishes**; renaming a
   published parameter is a breaking change and is treated as one.
@@ -259,9 +292,10 @@ With `webApi` and `waf` off, the web stack deploys with no producer in place for
 `cdk-platform-infra` to have published the web ACL ARN in `us-east-1` (and the account to be bootstrapped
 there). `cdk-platform-infra` must publish the Cognito parameters (`user-pool-id`, `domain`, …) before
 `bff-web` can deploy `lambda-auth`, and `bff-web` must hold its client secret as a SecureString parameter
-before its first deploy. The web entry's origin-verification value must exist in the Amplify web ACL,
-which `cdk-platform-infra` owns, before the web's `waf` flag goes on, and it must be readable by
-`bff-web`'s authorizers. The rollout order across
+before its first deploy. The web entry's origin secret
+(`avila-labs/<env>/cdk-platform-infra/waf/origin-verify`) must exist and be inserted by the Amplify web
+ACL, which `cdk-platform-infra` owns, before the web's `waf` flag goes on, and its `eu-west-1` replica
+must be readable by `bff-web`'s authorizers. The rollout order across
 the repositories — what is done and what remains — is recorded in
 [`infrastructure/frontend-hosting-amplify.md`](../infrastructure/frontend-hosting-amplify.md). How backend
 Lambdas reach the HTTP APIs is settled in
@@ -269,19 +303,24 @@ Lambdas reach the HTTP APIs is settled in
 
 ## Open items before acceptance
 
+Settled and removed from this list on 2026-10-08:
+
+- **The name of the managed-login domain parameter** is `cognito/domain` —
+  `/avila-labs/<env>/cdk-platform-infra/cognito/domain`, the hostname of whichever managed-login domain
+  is active. `cognito/hosted-ui-domain` is dropped.
+- **The web API URL parameter that carried the old repository name.** Under the producer-repository
+  scheme the only name is `/avila-labs/<env>/bff-web/api-url`; `web-subscriptions` drops
+  `/avila-labs/<env>/bff-subscriptions/api-url` on its branch `refactor/AVL-2-ssm-paths-by-repo`, before
+  `webApi.enabled` is switched on.
+
+Still open:
+
 - **Migrating the Amplify GitHub token to Parameter Store.** Verify whether CloudFormation's `ssm-secure`
   dynamic reference is supported for the `AccessToken` property of `AWS::Amplify::App` (dynamic references
   are supported only for listed resource properties). If it is, move the token to a SecureString parameter
   and update the template assertion; if it is not, keep the recorded exception and say so in the
-  ownership table.
-- **The name of the managed-login domain parameter.** The platform's spec says `/avila-labs/<env>/cognito/domain`
-  (the hostname of whichever managed-login domain is active); this record and
-  [`integrations/amazon-cognito.md`](../integrations/amazon-cognito.md) said `cognito/hosted-ui-domain`.
-  Fix one name before the platform publishes it and `bff-web` reads it.
-- **The web API URL parameter carries the old repository name.** The web entry was renamed `bff-web` on
-  2026-09-29; `${AVILA_REPOS_ROOT}/web-subscriptions/infra/lib/config/environments.ts` still reads
-  `/avila-labs/<env>/bff-subscriptions/api-url`. `bff-web` publishes `/avila-labs/<env>/bff-web/api-url`;
-  rename the web's parameter (and its template test) before `webApi.enabled` is switched on.
+  ownership table. Its name, `avila-labs/github/amplify-access-token`, predates the 2026-10-08 scheme;
+  whether it is renamed while it stays in Secrets Manager is not decided.
 
 ## Testing
 
@@ -291,8 +330,9 @@ only when `webApi` is on (and no proxy rule or `WEB_API_URL` otherwise), that th
 are read in dev only, that no Cognito resource or `COGNITO_` string is in the template, and that the
 GitHub token appears only as a dynamic reference.
 `${AVILA_REPOS_ROOT}/cdk-platform-infra/tests/infra/stacks/test_platform_stack.py` asserts the platform
-stack publishes exactly `/avila-labs/<env>/dns/zone-id` and `/avila-labs/<env>/dns/zone-name` with the
-configured values.
+stack publishes exactly the two DNS parameters with the configured values — at HEAD `f09e6cf` under
+their earlier names; after the rename, `/avila-labs/<env>/cdk-platform-infra/dns/zone-id` and
+`/avila-labs/<env>/cdk-platform-infra/dns/zone-name`.
 
 ## References
 

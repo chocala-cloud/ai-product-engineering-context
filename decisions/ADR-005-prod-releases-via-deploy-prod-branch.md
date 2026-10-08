@@ -2,7 +2,7 @@
 type: adr
 scope: system-wide
 section_path: arc42/§9-decisions
-last_updated: 2026-09-27
+last_updated: 2026-10-08
 status: proposed
 authors: []
 tags:
@@ -97,7 +97,7 @@ manual dispatch from `main` (optionally one app only):
 4. **Deploy infrastructure** — `cdk deploy 'ChocalaWeb*-prod'` with OIDC credentials for the prod account
    ([ADR-006](ADR-006-github-actions-oidc-to-aws.md)); a no-op when nothing changed.
 5. **Release the frontends** — for each app, read its Amplify app ID from SSM
-   (`/avila-labs/prod/web/<app>/amplify-app-id`) and start a `RELEASE` job on `deploy-prod`; poll every
+   (`/avila-labs/prod/web-subscriptions/<app>/amplify-app-id`) and start a `RELEASE` job on `deploy-prod`; poll every
    20 s until every job reaches `SUCCEED`, failing the workflow on `FAILED` or `CANCELLED`.
 
 The branch is named `deploy-prod`, not `deploy/prod`, because the branch name is the subdomain of the

@@ -2,7 +2,7 @@
 type: infrastructure
 scope: system-wide
 section_path: arc42/§7-deployment
-last_updated: 2026-09-29
+last_updated: 2026-10-08
 status: needs-review
 tags:
   [
@@ -32,7 +32,7 @@ related_docs:
 
 # Infrastructure: DNS — the `chocala.cloud` hosted zones and the dev delegation
 
-> `status` is `needs-review`: AI-drafted from the code on 2026-09-27; awaiting a named human's curation (ADR-015). Verify every claim below before relying on it.
+> `status` is `needs-review`: AI-drafted from the code on 2026-09-27; SSM names updated on 2026-10-08 to the producer-repository scheme (the deployed DNS parameters still carry the earlier `/avila-labs/<env>/dns/…` names); awaiting a named human's curation (ADR-015). Verify every claim below before relying on it.
 
 ## Summary
 
@@ -43,7 +43,7 @@ The platform's DNS is two public Route 53 hosted zones, one per AWS account: **`
 - **Registrar: Porkbun.** `chocala.cloud` is registered at Porkbun; its authoritative name servers were replaced by the four name servers of the prod hosted zone. Porkbun's parking records were the only thing there before. The prod name servers appear nowhere in code — CDK never needs them.
 - **Prod zone `chocala.cloud`** — created by hand in the prod account; imported by ID in `${AVILA_REPOS_ROOT}/cdk-platform-infra/infra/config/environments.py` ([ADR-013](../methodology/ADR-013-content-origin.md): the ID is referenced, not copied). Records it holds today: the **NS delegation** `dev.chocala.cloud` → the dev zone's four name servers (TTL two days), created by `Platform-prod`; and the records Amplify creates for the prod frontends — the apex (`chocala.cloud`, landing, plus `www`), `app.chocala.cloud` (subscriptions) and their certificate validation records — created by the `ChocalaWeb-prod` stack of `web-subscriptions` ([`infrastructure/frontend-hosting-amplify.md`](../infrastructure/frontend-hosting-amplify.md)).
 - **Dev zone `dev.chocala.cloud`** — created by hand in the dev account; imported by ID in the same file. Records: the Amplify records for `dev.chocala.cloud` (landing) and `app.dev.chocala.cloud` (subscriptions) with their validation records, created by `ChocalaWeb-dev`. `Platform-dev` creates no record — it only publishes the parameters.
-- **Published parameters** (`String`, `eu-west-1`, one pair per account): `/avila-labs/<env>/dns/zone-id` and `/avila-labs/<env>/dns/zone-name`, created by `${AVILA_REPOS_ROOT}/cdk-platform-infra/infra/stacks/platform_stack.py` and pinned by exact name in `${AVILA_REPOS_ROOT}/cdk-platform-infra/tests/infra/stacks/test_platform_stack.py`. No consumer reads them yet: `web-subscriptions` lets Amplify find the zone by name in the same account and needs no parameter.
+- **Published parameters** (`String`, `eu-west-1`, one pair per account): `/avila-labs/<env>/cdk-platform-infra/dns/zone-id` and `/avila-labs/<env>/cdk-platform-infra/dns/zone-name`, created by `${AVILA_REPOS_ROOT}/cdk-platform-infra/infra/stacks/platform_stack.py` and pinned by exact name in `${AVILA_REPOS_ROOT}/cdk-platform-infra/tests/infra/stacks/test_platform_stack.py`. No consumer reads them yet: `web-subscriptions` lets Amplify find the zone by name in the same account and needs no parameter.
 - **Hosts, current and target.** Every platform host is a name in one of the two zones:
 
   | Host                     | Owner of the record    | Status                                              |
@@ -63,13 +63,13 @@ The platform's DNS is two public Route 53 hosted zones, one per AWS account: **`
 
 ## Configuration
 
-| Concern                                      | Where it is decided                                                                                      |
-| -------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| Zone IDs, zone names, dev name servers       | `${AVILA_REPOS_ROOT}/cdk-platform-infra/infra/config/environments.py` (constants, validated dataclasses) |
-| The delegation record                        | `${AVILA_REPOS_ROOT}/cdk-platform-infra/infra/stacks/platform_stack.py` (one `NsRecord` per delegation)  |
-| Frontend hostnames (`<zone>`, `app.`, `www`) | `${AVILA_REPOS_ROOT}/web-subscriptions/infra/lib/config/environments.ts`, `domain` block                 |
-| Registrar name servers                       | Porkbun account (outside code; the four prod-zone name servers)                                          |
-| Published zone parameters                    | SSM `/avila-labs/<env>/dns/zone-id`, `/avila-labs/<env>/dns/zone-name`                                   |
+| Concern                                      | Where it is decided                                                                                          |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| Zone IDs, zone names, dev name servers       | `${AVILA_REPOS_ROOT}/cdk-platform-infra/infra/config/environments.py` (constants, validated dataclasses)     |
+| The delegation record                        | `${AVILA_REPOS_ROOT}/cdk-platform-infra/infra/stacks/platform_stack.py` (one `NsRecord` per delegation)      |
+| Frontend hostnames (`<zone>`, `app.`, `www`) | `${AVILA_REPOS_ROOT}/web-subscriptions/infra/lib/config/environments.ts`, `domain` block                     |
+| Registrar name servers                       | Porkbun account (outside code; the four prod-zone name servers)                                              |
+| Published zone parameters                    | SSM `/avila-labs/<env>/cdk-platform-infra/dns/zone-id`, `/avila-labs/<env>/cdk-platform-infra/dns/zone-name` |
 
 ## Constraints
 

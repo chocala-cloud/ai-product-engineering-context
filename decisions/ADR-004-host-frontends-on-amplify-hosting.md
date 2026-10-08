@@ -2,7 +2,7 @@
 type: adr
 scope: system-wide
 section_path: arc42/§9-decisions
-last_updated: 2026-09-27
+last_updated: 2026-10-08
 status: proposed
 authors: []
 tags:
@@ -113,7 +113,7 @@ between the base and HEAD `e0b3dd3` are what the first real builds taught — po
    optimisation output capped — features the apps must not rely on while hosted here.
 9. **DEV frontends behind Amplify basic auth; PROD public.** Behind `basicAuth.enabled` (dev `true`, prod
    `false`), both dev branches get a `BasicAuthConfig` whose username and password are read at deploy
-   time from two plain `String` parameters (`/avila-labs/dev/web/dev-user-web-username`, `…-password`),
+   time from two plain `String` parameters (`/avila-labs/dev/web-subscriptions/basic-auth/username`, `…/password`),
    created by hand (commit `e8a814c`). Not `SecureString`: `AWS::Amplify::Branch` does not accept that
    reference, and Amplify returns the credentials through its own API to anyone who can read the app —
    a recorded exception to [ADR-002](ADR-002-cross-repo-contracts-via-ssm-parameter-store.md).

@@ -2,7 +2,7 @@
 type: adr
 scope: system-wide
 section_path: arc42/§9-decisions
-last_updated: 2026-09-29
+last_updated: 2026-10-08
 status: proposed
 authors: []
 tags:
@@ -142,7 +142,7 @@ url>/<*>` with status `200`, added through `addRewrite()` in
    [ADR-002](ADR-002-cross-repo-contracts-via-ssm-parameter-store.md)). The client, like `lambda-auth`,
    belongs to the BFF repository — not to `web-subscriptions`, which owns no Cognito resource. The BFF
    registers `app.<zone>/api/auth/callback` and the landing URL on the client by reading the parameters the
-   web publishes, `/avila-labs/<env>/web/subscriptions/url` and `/avila-labs/<env>/web/landing/url`
+   web publishes, `/avila-labs/<env>/web-subscriptions/subscriptions/url` and `/avila-labs/<env>/web-subscriptions/landing/url`
    (declared in the web repository's `${AVILA_REPOS_ROOT}/web-subscriptions/infra/README.md`).
 5. **The session holds the identity, the person once it exists, and the refresh token — nothing else.**
    From the token response `lambda-auth` reads the `sub` claim and looks it up in `svc-identity`'s

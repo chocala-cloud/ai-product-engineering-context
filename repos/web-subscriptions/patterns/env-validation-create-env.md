@@ -2,7 +2,7 @@
 type: pattern
 scope: repo:web-subscriptions
 section_path: arc42/§8-crosscutting
-last_updated: 2026-09-24
+last_updated: 2026-10-08
 status: needs-review
 tags:
   [
@@ -28,7 +28,7 @@ related_docs:
 
 # Pattern: Environment validation with `createEnv()`
 
-> `status` is `needs-review`: AI-drafted from the code on 2026-09-24; awaiting a named human's
+> `status` is `needs-review`: AI-drafted from the code on 2026-09-24; SSM names updated on 2026-10-08 to the producer-repository scheme the author decided that day (the code at HEAD `e0b3dd3` still carries the earlier names; the web renames them on its branch `refactor/AVL-2-ssm-paths-by-repo`); awaiting a named human's
 > curation (ADR-015). Verify every claim below before relying on it.
 
 ## Summary
@@ -78,7 +78,7 @@ in one build, not one per retry ([`error-hierarchy-and-mapper.md`](error-hierarc
   sets the branch environment variables with exactly these names — landing gets
   `NEXT_PUBLIC_SUBSCRIPTIONS_URL`; subscriptions gets `NEXT_PUBLIC_LANDING_URL`, `COOKIE_PREFIX` and,
   only when `webApi.enabled` is on, `WEB_API_URL` (the same value read from SSM
-  `/avila-labs/<env>/bff-subscriptions/api-url` that the `/api/*` proxy rule targets). Then
+  `/avila-labs/<env>/bff-web/api-url` that the `/api/*` proxy rule targets). Then
   `${AVILA_REPOS_ROOT}/web-subscriptions/amplify.yml` appends every variable matching
   `NEXT_PUBLIC_|APP_|COOKIE_|WEB_API_` to the app's `.env.production` before `next build`, because
   Amplify exposes branch variables at build time but the SSR server does not see them at runtime

@@ -2,7 +2,7 @@
 type: adr
 scope: system-wide
 section_path: arc42/§9-decisions
-last_updated: 2026-09-29
+last_updated: 2026-10-08
 status: proposed
 authors: []
 tags:
@@ -17,6 +17,7 @@ tags:
     serverless,
     bff,
     origin-verification,
+    secrets-manager,
     entries,
   ]
 related_docs:
@@ -40,14 +41,15 @@ related_docs:
 # ADR-007: Expose the platform API as API Gateway HTTP APIs — the web API reached only through the Amplify apps' `/api/*` proxy, with the origin header inserted by Amplify's WAF, and a CloudFront + WAF public entry `api.<zone>` reserved for the mobile app
 
 **Status:** Proposed
-**Date:** 2026-09-24 (revised 2026-09-29)
+**Date:** 2026-09-24 (revised 2026-09-29 and 2026-10-08)
 **Authors:** _to be named before acceptance_
 **Supersedes:** —
 
 > AI-drafted on 2026-09-24 from the architecture views the author supplied that day, and **revised on
 > 2026-09-29** after a design review with the author that removed the `web-api.<zone>` CloudFront
-> distribution (see _Revision of 2026-09-29_ below). A named human must own this record — verify every
-> claim and fill **Authors** — before it is accepted (ADR-015). The file name keeps its original slug so
+> distribution (see _Revision of 2026-09-29_ below). **Revised again on 2026-10-08**, when the author
+> decided where the web entry's secret value is stored (open item 7, now closed). A named human must own
+> this record — verify every claim and fill **Authors** — before it is accepted (ADR-015). The file name keeps its original slug so
 > the links to it stay stable.
 
 ## Overview
@@ -198,10 +200,18 @@ mitigated).
      the context.
    - **The secret values.**
      - Each entry has its **own** secret value.
-     - The web entry's value is written into the Amplify web ACL, which `cdk-platform-infra` owns
-       (ADR-010), and it is read by the web authorizers. Its storage and name are open item 7.
-     - Rotation updates the ACL and the authorizers in one deployment, with a short overlap in which the
-       authorizers accept the previous value.
+     - The web entry's value is the Secrets Manager secret
+       `avila-labs/<env>/cdk-platform-infra/waf/origin-verify` (decided on 2026-10-08). `cdk-platform-infra`
+       creates it in `PlatformGlobal-<env>` (`us-east-1`) with a generated value and `RemovalPolicy.RETAIN`,
+       and the Amplify web ACL (ADR-010) takes the header value from a `{{resolve:secretsmanager:…}}`
+       dynamic reference. CloudFormation cannot resolve an `ssm-secure` reference in
+       `AWS::WAFv2::WebACL`, so this is a recorded exception to the Parameter-Store rule of
+       [ADR-002](ADR-002-cross-repo-contracts-via-ssm-parameter-store.md).
+     - A Secrets Manager **replica in `eu-west-1`** is what the web authorizers read at runtime. They find
+       its name at `/avila-labs/<env>/cdk-platform-infra/waf/origin-verify-secret-name`, which
+       `Platform-<env>` (`eu-west-1`) publishes.
+     - Rotation is a manual runbook: `put-secret-value`, then redeploy `PlatformGlobal-<env>` pinning the
+       new version. During the overlap the authorizers accept both `AWSCURRENT` and `AWSPREVIOUS`.
 6. **The browser reaches the web API only through its own origin's proxy.**
    - The subscriptions app sends `/api/v1/…` and `/api/auth/…` with the session cookie, and no CORS.
    - The landing sends only anonymous `/api/v1/…` reads.
@@ -391,7 +401,7 @@ Read left to right:
   - The origin header is an identity source of every web route, so a request without it costs no Lambda.
   - The header is inserted only by the WAF that sees the real user, which also blocks spoofed
     `x-amzn-waf-` headers.
-  - One secret per entry; rotation with a bounded overlap.
+  - One secret per entry; rotation with a bounded overlap (`AWSCURRENT` and `AWSPREVIOUS` accepted).
   - Stage throttling, plus tighter per-route limits and reserved concurrency on `lambda-auth` for
     `/auth/*`.
   - The `execute-api` URL is never published outside SSM and the Amplify rule.
@@ -443,6 +453,11 @@ Read left to right:
 - The origin header of the web entry is inserted by the Amplify web ACL, which also blocks inbound
   `x-amzn-waf-` headers. The origin header of the public entry is added by its CloudFront distribution.
   Each entry has its own secret value, rotated with an overlap window.
+- The web entry's secret value lives only in the Secrets Manager secret
+  `avila-labs/<env>/cdk-platform-infra/waf/origin-verify` (`us-east-1`, owned by `cdk-platform-infra`)
+  and its `eu-west-1` replica. The web ACL takes it through a `secretsmanager` dynamic reference; the
+  authorizers read the replica at runtime, by the name published at
+  `/avila-labs/<env>/cdk-platform-infra/waf/origin-verify-secret-name`, and never copy it elsewhere.
 - Every route under the session authorizer answers `Cache-Control: private, no-store`. Only anonymous
   reads may be cacheable, and an app that caches without cookies in the key serves no session route.
 - The APIs stay **HTTP APIs**; a move to REST is a new decision, justified only by a requirement that HTTP
@@ -472,6 +487,9 @@ Settled and removed from this list:
     distribution with 1 M requests and 5 WAF rules; the Pro plan, 10 M requests and 25 rules
     ([CloudFront flat-rate plans](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/flat-rate-pricing-plan.html)).
     That choice is now only relevant to the mobile entry.
+- **On 2026-10-08.** Open item 7, where the web entry's secret value is stored: in Secrets Manager as
+  `avila-labs/<env>/cdk-platform-infra/waf/origin-verify`, with a replica in `eu-west-1` for the
+  authorizers and its name published in SSM (decision point 5). It is a recorded exception to ADR-002.
 
 Still open:
 
@@ -496,12 +514,6 @@ Still open:
    `localhost` callback registered on the confidential client, in dev only, and whether the browser
    accepts the `__Host-` cookie on `http://localhost`. It also means how local calls carry the origin
    header.
-7. Where the web entry's secret value is stored and how it reaches both the web ACL and the authorizers.
-   The candidates are an SSM `SecureString` parameter under `/avila-labs/<env>/waf/` or a Secrets Manager
-   secret. It is still to be verified which of the two CloudFormation can resolve into an
-   `AWS::WAFv2::WebACL` custom header. ADR-002 allows `ssm-secure` dynamic references only where the
-   property supports them, and forbids new Secrets Manager secrets. So if only Secrets Manager works, this
-   becomes a recorded exception to ADR-002.
 
 ## Next Steps
 

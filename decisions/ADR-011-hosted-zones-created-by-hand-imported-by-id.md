@@ -2,7 +2,7 @@
 type: adr
 scope: system-wide
 section_path: arc42/§9-decisions
-last_updated: 2026-09-29
+last_updated: 2026-10-08
 status: proposed
 authors: []
 tags:
@@ -88,8 +88,8 @@ first deploy; `web-subscriptions` has since enabled `domain.enabled` in both env
    the code — CDK does not use them.
 6. **Deploy order is prod, then dev**: the delegation lives in the prod stack, and anything in the dev
    zone that validates through public DNS (the planned dev wildcard certificate) needs it first.
-7. **Zone ID and name are published** to SSM as `/avila-labs/<env>/dns/zone-id` and
-   `/avila-labs/<env>/dns/zone-name` for consumers that need to create records or validate certificates
+7. **Zone ID and name are published** to SSM as `/avila-labs/<env>/cdk-platform-infra/dns/zone-id` and
+   `/avila-labs/<env>/cdk-platform-infra/dns/zone-name` for consumers that need to create records or validate certificates
    in the zone ([ADR-002](ADR-002-cross-repo-contracts-via-ssm-parameter-store.md)).
 
 ## Alternatives Considered
@@ -147,7 +147,7 @@ first deploy; `web-subscriptions` has since enabled `domain.enabled` in both env
 ### Constraints Introduced
 
 - No stack in any repository creates a Route 53 hosted zone; a zone is imported by ID from the
-  `environments.py` of `cdk-platform-infra`, or read from `/avila-labs/<env>/dns/zone-id` by a consumer.
+  `environments.py` of `cdk-platform-infra`, or read from `/avila-labs/<env>/cdk-platform-infra/dns/zone-id` by a consumer.
 - Every DNS record inside the zones is created by code, in the repository that owns the host, never by
   hand — the only manual objects are the two zones and the registrar's name-server setting.
 - The delegation of a child zone is a static NS record in the parent's configuration, validated for

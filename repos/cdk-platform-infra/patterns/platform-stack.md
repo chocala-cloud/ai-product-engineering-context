@@ -2,7 +2,7 @@
 type: pattern
 scope: repo:cdk-platform-infra
 section_path: arc42/§8-crosscutting
-last_updated: 2026-09-27
+last_updated: 2026-10-08
 status: needs-review
 tags:
   [
@@ -31,8 +31,8 @@ related_docs:
 
 # Pattern: The `PlatformStack` — how the platform repository turns one configuration into one stack per account
 
-> `status` is `needs-review`: AI-drafted from the code on 2026-09-27 (HEAD `f09e6cf`); awaiting a named
-> human's curation (ADR-015). Verify every claim below before relying on it.
+> `status` is `needs-review`: AI-drafted from the code on 2026-09-27 (HEAD `f09e6cf`), SSM names updated
+> to the 2026-10-08 scheme; awaiting a named human's curation (ADR-015). Verify every claim below before relying on it.
 
 ## Summary
 
@@ -73,9 +73,12 @@ the prod zone's name servers are not in the code at all — they live at the reg
    asserts zero `AWS::Route53::HostedZone`.
 2. One `route53.NsRecord` per delegation (`Delegation-<index>`, TTL two days) — present only in prod,
    where it is the record that makes `dev.chocala.cloud` resolve from the internet.
-3. Two `ssm.StringParameter`s, `/avila-labs/<env>/dns/zone-id` and `/avila-labs/<env>/dns/zone-name`,
+3. Two `ssm.StringParameter`s, `/avila-labs/<env>/cdk-platform-infra/dns/zone-id` and `/avila-labs/<env>/cdk-platform-infra/dns/zone-name`,
    with the path written inline — the published contract
    ([`patterns/cross-repo-infrastructure-contracts.md`](../../../patterns/cross-repo-infrastructure-contracts.md)).
+   These are the names under the producer-repository scheme the author decided on 2026-10-08; at HEAD
+   `f09e6cf`, and as deployed, the stack still writes the earlier `/avila-labs/<env>/dns/zone-id` and
+   `…/zone-name`.
 4. Three tags, `Project=cdk-platform-infra`, `Environment=<env>`, `ManagedBy=cdk`.
 
 ```mermaid
@@ -86,8 +89,8 @@ flowchart TB
   zoneP["Route 53 zone chocala.cloud<br/>(created by hand)"] -. imported by ID .-> prod
   zoneD["Route 53 zone dev.chocala.cloud<br/>(created by hand)"] -. imported by ID .-> dev
   prod --> ns["NS dev.chocala.cloud → dev zone name servers<br/>TTL 2 days"]
-  prod --> ssmP["SSM /avila-labs/prod/dns/zone-id · zone-name"]
-  dev --> ssmD["SSM /avila-labs/dev/dns/zone-id · zone-name"]
+  prod --> ssmP["SSM /avila-labs/prod/cdk-platform-infra/dns/zone-id · zone-name"]
+  dev --> ssmD["SSM /avila-labs/dev/cdk-platform-infra/dns/zone-id · zone-name"]
 ```
 
 In words: the configuration feeds one stack per account; each stack imports the zone that was created by

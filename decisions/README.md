@@ -17,7 +17,10 @@ ADR-007, 009 and 010 from the architecture views the author supplied; ADR-011 dr
 the `cdk-platform-infra` code and spec; ADR-012 drafted 2026-09-28 and ADR-013/014 on 2026-09-29 from the
 author's organization note and the design discussion of those days; ADR-015 on 2026-09-30 from the kudos design discussion of 2026-09-29; accepted per ADR via PR). ADR-001…006 were updated on
 2026-09-27 for what the first real deploys changed — while `proposed`, a record is edited in place
-([ADR-004](../methodology/ADR-004-adrs-immutable.md) applies once accepted). **ADR-008 was withdrawn on
+([ADR-004](../methodology/ADR-004-adrs-immutable.md) applies once accepted). ADR-002, ADR-007 and
+ADR-010 were updated on 2026-10-08 with the author's decisions of that day: SSM names carry the
+publishing repository, the web entry's origin secret is a recorded Secrets Manager exception, and the
+Amplify web ACL's rules are fixed. **ADR-008 was withdrawn on
 2026-09-25 before acceptance** — it covered native clients, which are out of scope for now — and its
 number is not reused ([ADR-004](../methodology/ADR-004-adrs-immutable.md): identifiers are append-only).
 
