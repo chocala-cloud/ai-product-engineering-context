@@ -156,7 +156,7 @@ flowchart TB
   ssmAuth["SSM /avila-labs/dev/web-subscriptions/basic-auth/username · password<br/>(created by hand, String)"] -. basicAuth.enabled, read at deploy .-> stack
   ssmApi["SSM /avila-labs/&lt;env&gt;/bff-web/api-url<br/>(owned by bff-web)"] -. webApi.enabled, read at deploy .-> subs
   ssmWaf["SSM /avila-labs/&lt;env&gt;/cdk-platform-infra/waf/amplify-web-acl-arn<br/>(owned by platform infra)"] -. read at deploy .-> edge
-  secret["Secrets Manager<br/>avila-labs/github/amplify-access-token"] -. dynamic reference .-> landing
+  secret["Secrets Manager<br/>avila-labs/&lt;env&gt;/web-subscriptions/github/amplify-access-token"] -. dynamic reference .-> landing
   secret -. dynamic reference .-> subs
   landing -- app ARN --> edge
   subs -- app ARN --> edge

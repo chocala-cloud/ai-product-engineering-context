@@ -176,7 +176,7 @@ parameters are free; Secrets Manager bills per secret per month) but not the rea
 the decision itself.
 
 **Recorded exceptions.** The one secret in code today, the GitHub token Amplify needs to connect to the
-repository, is a Secrets Manager secret, `avila-labs/github/amplify-access-token` (no leading slash, the
+repository, is a Secrets Manager secret, `avila-labs/<env>/web-subscriptions/github/amplify-access-token` (no leading slash, the
 Secrets Manager convention), referenced as `{{resolve:secretsmanager:…}}` in
 `${AVILA_REPOS_ROOT}/web-subscriptions/infra/lib/constructs/amplify-next-app.ts`; the template assertion in
 `${AVILA_REPOS_ROOT}/web-subscriptions/infra/test/web-stack.test.ts` checks that only that reference appears
@@ -270,7 +270,7 @@ evolve without being blocked by its consumers.
   `/avila-labs/<env>/<producer-repo>/<service-or-area>/<name>`, where `<producer-repo>` is the exact name
   of the repository that publishes it; a secret is a `SecureString` parameter under the same scheme.
 - **No new secret goes to Secrets Manager** beyond the recorded exceptions: the Amplify GitHub token
-  `avila-labs/github/amplify-access-token`, until its migration is verified (open item below), and the
+  `avila-labs/<env>/web-subscriptions/github/amplify-access-token`, until its migration is verified (open item below), and the
   web entry's origin secret `avila-labs/<env>/cdk-platform-infra/waf/origin-verify` (§3). A Secrets
   Manager exception is named by the parameter scheme without the leading slash.
 - No stack uses CloudFormation exports or `Fn::ImportValue` to share values across repositories.
@@ -319,8 +319,9 @@ Still open:
   dynamic reference is supported for the `AccessToken` property of `AWS::Amplify::App` (dynamic references
   are supported only for listed resource properties). If it is, move the token to a SecureString parameter
   and update the template assertion; if it is not, keep the recorded exception and say so in the
-  ownership table. Its name, `avila-labs/github/amplify-access-token`, predates the 2026-10-08 scheme;
-  whether it is renamed while it stays in Secrets Manager is not decided.
+  ownership table. Settled on 2026-10-08: while it stays in Secrets Manager it is named
+  `avila-labs/<env>/web-subscriptions/github/amplify-access-token` (one per account, copied from the former
+  `avila-labs/github/amplify-access-token`, which is deleted after each environment deploys).
 
 ## Testing
 
