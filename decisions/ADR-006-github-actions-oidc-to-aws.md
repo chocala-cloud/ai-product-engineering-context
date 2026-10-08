@@ -2,7 +2,7 @@
 type: adr
 scope: system-wide
 section_path: arc42/§9-decisions
-last_updated: 2026-09-27
+last_updated: 2026-10-08
 status: proposed
 authors: []
 tags: [github-actions, oidc, iam, aws, credentials, security, ci-cd, sso]
@@ -76,7 +76,10 @@ under the prod role's `GitHubActions` session;
    role has one inline policy (`cdk-deploy`) and no managed policy; the prod role's Amplify actions are
    scoped to `arn:aws:amplify:eu-west-1:<account>:apps/*/branches/deploy-prod` (and its jobs) and its SSM read to
    `parameter/avila-labs/prod/web/*` — narrower than the `Resource: *` the original design recorded; only
-   the app-ID segment is a wildcard
+   the app-ID segment is a wildcard. Under the SSM naming scheme of 2026-10-08 the app IDs move to
+   `/avila-labs/prod/web-subscriptions/<app>/amplify-app-id`, so this resource must become
+   `parameter/avila-labs/prod/web-subscriptions/*` before the renamed parameters replace the old ones, or
+   the release workflow loses its read
    ([`risks/prod-deploy-role-wildcard-permissions.md`](../risks/prod-deploy-role-wildcard-permissions.md)).
 4. **Workflows request the token and assume the role** with `aws-actions/configure-aws-credentials`, using
    `permissions: id-token: write` and the two variables each GitHub environment defines: `AWS_REGION` and

@@ -2,7 +2,7 @@
 type: reference
 scope: repo:cdk-platform-infra
 section_path: arc42/§1-§5
-last_updated: 2026-09-27
+last_updated: 2026-10-08
 status: needs-review
 tags:
   [cdk-platform-infra, platform, cdk, python, uv, route53, dns, ssm, context]
@@ -23,7 +23,8 @@ related_docs:
 
 # CONTEXT.md — cdk-platform-infra
 
-> `status` is `needs-review`: AI-drafted from the code on 2026-09-27; awaiting a named human's
+> `status` is `needs-review`: AI-drafted from the code on 2026-09-27, SSM names updated on 2026-10-08 to
+> the producer-repository scheme the author decided that day; awaiting a named human's
 > curation (ADR-015). Verify every claim below before relying on it.
 
 Repository root: `${AVILA_REPOS_ROOT}/cdk-platform-infra`.
@@ -43,14 +44,19 @@ else. The mechanism of the one stack is in [`patterns/platform-stack.md`](patter
 `Platform-<env>` in `eu-west-1`, built by `${AVILA_REPOS_ROOT}/cdk-platform-infra/app.py`: it **imports**
 the hosted zone of its account by ID (the zones were created by hand —
 [ADR-011](../../decisions/ADR-011-hosted-zones-created-by-hand-imported-by-id.md)), creates in prod the
-NS record delegating `dev.chocala.cloud` to the dev account, and publishes `/avila-labs/<env>/dns/zone-id`
-and `/avila-labs/<env>/dns/zone-name`. **Both stacks are deployed** — verified from the accounts on
+NS record delegating `dev.chocala.cloud` to the dev account, and publishes `/avila-labs/<env>/cdk-platform-infra/dns/zone-id`
+and `/avila-labs/<env>/cdk-platform-infra/dns/zone-name` — at HEAD `f09e6cf`, and as deployed, still under
+the earlier names `/avila-labs/<env>/dns/zone-id` and `…/zone-name`, which the 2026-10-08 scheme
+renames ([`patterns/cross-repo-infrastructure-contracts.md`](../../patterns/cross-repo-infrastructure-contracts.md)). **Both stacks are deployed** — verified from the accounts on
 2026-09-27: `Platform-prod` and `Platform-dev` are `CREATE_COMPLETE` (termination protection on in prod),
 the two parameters exist in each account, the delegation record is in the prod zone, and CloudTrail
 shows both change sets executed from a workstation session, prod first (`make deploy-prod` then
 `make deploy-dev`); there is no deploy workflow in this repository yet. The `README.md` at the root still says "project base only — an empty
 `CdkPlatformInfraStack`": it is stale. Everything else the platform is meant to own —
-`PlatformGlobal-<env>` in `us-east-1` (ACM wildcard certificate, Amplify web ACL and IP sets), the
+`PlatformGlobal-<env>` in `us-east-1` (ACM wildcard certificate, Amplify web ACL and IP sets, and the
+web entry's origin secret `avila-labs/<env>/cdk-platform-infra/waf/origin-verify` in Secrets Manager with
+a replica in `eu-west-1`, its name published by `Platform-<env>` at
+`/avila-labs/<env>/cdk-platform-infra/waf/origin-verify-secret-name` — decided 2026-10-08), the
 Cognito User Pool with its managed-login domains, a `GithubAccess-<env>` stack with the OIDC deploy role
 — is **planned** in the author's git-ignored design notes and has no code.
 
@@ -111,7 +117,8 @@ newcomer would not guess:
   ([ADR-011](../../decisions/ADR-011-hosted-zones-created-by-hand-imported-by-id.md)); a test asserts zero
   `AWS::Route53::HostedZone`.
 - **Linear stacks.** Each stack declares its resources top to bottom in the stack that owns them, with the
-  SSM path written inline where the parameter is created (`f"/avila-labs/{config.env_name}/<area>/<name>"`)
+  SSM path written inline where the parameter is created (`f"/avila-labs/{config.env_name}/cdk-platform-infra/<area>/<name>"` since the 2026-10-08 scheme; the
+  rule file still shows the earlier `f"/avila-labs/{config.env_name}/<area>/<name>"`)
   and the three tags as three `Tags.of(self).add(...)` lines. No helper modules for one-liners, no loops
   over tuples of (id, name, value), no builder per item; a custom construct only when the same shape is
   used in two or more places, with a one-line reason. The earlier `common.py` / `app_factory.py` /
@@ -119,7 +126,7 @@ newcomer would not guess:
 - **Never change a deployed construct ID** when refactoring — CloudFormation would replace the resource.
   A refactor is proven by an **empty `make diff-prod`**.
 - **Every published SSM path is pinned by an exact-name assertion** in the stack's test; renaming or
-  removing one is a breaking change for its consumers (`/avila-labs/<env>/waf/amplify-web-acl-arn` is
+  removing one is a breaking change for its consumers (`/avila-labs/<env>/cdk-platform-infra/waf/amplify-web-acl-arn` is
   already read by `web-subscriptions`, before it exists here).
 - **Stateful resources keep `RemovalPolicy.RETAIN` and deletion protection in every environment**; the
   first one will be the User Pool. CloudFront-scope resources (certificates for CloudFront or Cognito
@@ -185,7 +192,7 @@ check --fix`, `ruff format`, and Prettier for YAML, JSON and Markdown. `make che
 1. The root `README.md` describes the repository as an empty base; it should describe the deployed
    `Platform-<env>` stack and the SSM contract.
 2. The planned stacks and parameters (`PlatformGlobal-<env>`, the User Pool, `GithubAccess-<env>`,
-   `/avila-labs/<env>/acm/*`, `/avila-labs/<env>/cognito/*`) exist only in the author's git-ignored spec of
+   `/avila-labs/<env>/cdk-platform-infra/acm/*`, `/avila-labs/<env>/cdk-platform-infra/cognito/*`) exist only in the author's git-ignored spec of
    2026-09-24; the names this repository recorded in
    [`patterns/cross-repo-infrastructure-contracts.md`](../../patterns/cross-repo-infrastructure-contracts.md)
    are taken from it and are not yet asserted by any test.

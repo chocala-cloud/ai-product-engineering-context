@@ -2,7 +2,7 @@
 type: reference
 scope: system-wide
 section_path: arc42/§3-context
-last_updated: 2026-09-29
+last_updated: 2026-10-08
 status: needs-review
 tags:
   [
@@ -67,7 +67,7 @@ Every connection, who initiates it and over what, at the business level. Contrac
 - **GitHub Actions → AWS, HTTPS (OIDC).** `web-subscriptions` workflows assume a per-account deploy role with short-lived credentials — no stored keys — to run `cdk diff`/`cdk deploy` and to start Amplify release jobs in production. `cdk-platform-infra` has no deploy workflow: its stacks are deployed by the engineer over SSO. See [`infrastructure/ci-cd-github-actions.md`](../infrastructure/ci-cd-github-actions.md).
 - **Amplify Hosting ← GitHub, webhook + Git read.** Through the Amplify GitHub App: in dev, every push to `main` triggers a build; in prod, builds are started explicitly by the release workflow.
 - **Engineer → AWS, HTTPS (IAM Identity Center SSO).** Human access uses SSO profiles; the dev profile is the default inside the repository, prod always needs an explicit profile ([`infrastructure/aws-accounts-and-environments.md`](../infrastructure/aws-accounts-and-environments.md)).
-- **Platform ↔ AWS managed services, in-account.** SSM Parameter Store is written to (Amplify app IDs, URLs; the zone ID and name) and, behind flags, read at deploy time (the web API URL from `bff-web`, the web ACL ARN from platform infra; the dev basic-auth credentials); Route 53 resolves every host from zones created by hand and imported by code; in the target it also holds every secret as a `SecureString` parameter — the web client's secret, the origin-header secret (its storage is ADR-007's open item 7) — read at runtime by the owning Lambda. Secrets Manager holds only the GitHub token Amplify needs, read by CloudFormation through a dynamic reference: the recorded exception. Rule: [`patterns/cross-repo-infrastructure-contracts.md`](../patterns/cross-repo-infrastructure-contracts.md).
+- **Platform ↔ AWS managed services, in-account.** SSM Parameter Store is written to (Amplify app IDs, URLs; the zone ID and name) and, behind flags, read at deploy time (the web API URL from `bff-web`, the web ACL ARN from platform infra; the dev basic-auth credentials); Route 53 resolves every host from zones created by hand and imported by code; in the target it also holds every secret as a `SecureString` parameter — such as the web client's secret — read at runtime by the owning Lambda. Secrets Manager holds the recorded exceptions: the GitHub token Amplify needs, read by CloudFormation through a dynamic reference, and, in the target, the web entry's origin secret `avila-labs/<env>/cdk-platform-infra/waf/origin-verify`, resolved into the Amplify web ACL by CloudFormation and read at runtime from its `eu-west-1` replica by `bff-web`'s authorizers (decided 2026-10-08). Rule: [`patterns/cross-repo-infrastructure-contracts.md`](../patterns/cross-repo-infrastructure-contracts.md).
 - **Figma → platform, offline.** Designers export Tokens Studio JSON; engineers commit it and the build turns it into the Chakra UI theme. No network call at build or runtime.
 
 ## Diagram

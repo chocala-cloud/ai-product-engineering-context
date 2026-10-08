@@ -2,7 +2,7 @@
 type: reference
 scope: system-wide
 section_path: arc42/§5-building-blocks
-last_updated: 2026-10-05
+last_updated: 2026-10-08
 status: needs-review
 tags:
   [
@@ -202,9 +202,9 @@ flowchart LR
 
 - **Open items** live in the decisions:
   - [ADR-003](../decisions/ADR-003-authenticate-with-cognito-managed-login.md): user context, session standard, local sign-in.
-  - [ADR-007](../decisions/ADR-007-api-entries-cloudfront-waf-http-apis.md): anonymous routes, the proxy test including the WAF-inserted header, where the web secret is stored, the mobile repository.
+  - [ADR-007](../decisions/ADR-007-api-entries-cloudfront-waf-http-apis.md): anonymous routes, the proxy test including the WAF-inserted header, the mobile repository. Where the web secret is stored was settled on 2026-10-08 (Secrets Manager, `avila-labs/<env>/cdk-platform-infra/waf/origin-verify`).
   - [ADR-009](../decisions/ADR-009-authorization-with-cedar-policies.md): policy location.
-  - [ADR-010](../decisions/ADR-010-waf-per-entry.md): rule groups, dev allowlist scope.
+  - [ADR-010](../decisions/ADR-010-waf-per-entry.md): the ownership split and the `api.*` entry's rule set. The Amplify ACL's rule groups and the dev allowlist scope (it covers the dev landing too) were settled on 2026-10-08.
 
 ## Related Decisions
 

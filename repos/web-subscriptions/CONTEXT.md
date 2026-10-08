@@ -2,7 +2,7 @@
 type: reference
 scope: repo:web-subscriptions
 section_path: arc42/§1-§5
-last_updated: 2026-09-28
+last_updated: 2026-10-08
 status: needs-review
 tags:
   [web-subscriptions, frontend, nextjs, turborepo, pnpm, amplify, cdk, context]
@@ -27,7 +27,7 @@ related_docs:
 # CONTEXT.md — web-subscriptions
 
 > `status` is `needs-review`: AI-drafted from the code on 2026-09-24, updated 2026-09-27 (HEAD
-> `e0b3dd3`); awaiting a named human's curation (ADR-015). Verify every claim below before relying on it.
+> `e0b3dd3`); SSM names updated on 2026-10-08 to the producer-repository scheme the author decided that day (the code at HEAD `e0b3dd3` still carries the earlier names; the web renames them on its branch `refactor/AVL-2-ssm-paths-by-repo`); awaiting a named human's curation (ADR-015). Verify every claim below before relying on it.
 
 Repository root: `${AVILA_REPOS_ROOT}/web-subscriptions`.
 
@@ -201,18 +201,19 @@ WebEdgeStack to WebWafStack` (`e0b3dd3`). **Open question:** both differ from th
   zero `AWS::Cognito::UserPool` and `AWS::Cognito::UserPoolClient` resources and no `COGNITO_` string. Never
   reintroduce a client or a client secret in this stack.
 - **Never create a WAF web ACL here** — the edge stack only _associates_ the ACL that `cdk-platform-infra`
-  publishes at `/avila-labs/<env>/waf/amplify-web-acl-arn` (a test asserts zero `AWS::WAFv2::WebACL`).
+  publishes at `/avila-labs/<env>/cdk-platform-infra/waf/amplify-web-acl-arn` (a test asserts zero `AWS::WAFv2::WebACL`).
 - **Never call the web API cross-origin from the browser** — browser calls go to `/api/*` on the app's own
   origin and the Amplify rule forwards them; only SSR code uses `WEB_API_URL` directly.
 - **Never add a Next.js route under `/api`** — that prefix is the Amplify proxy's, delivered to
   `bff-web`; a route handler there would shadow the BFF (the repository's `CLAUDE.md` states
   "Next has no routes under `/api`").
 - **Never share values across repositories through CloudFormation exports** — cross-repo contracts go
-  through SSM Parameter Store, named `/avila-labs/<env>/<area>/<name>`; secrets are `SecureString`
+  through SSM Parameter Store, named `/avila-labs/<env>/<producer-repo>/<service-or-area>/<name>` (the producer is the exact name of
+  the publishing repository — here `web-subscriptions`); secrets are `SecureString`
   parameters under the same scheme, never new Secrets Manager secrets
   ([`patterns/cross-repo-infrastructure-contracts.md`](../../patterns/cross-repo-infrastructure-contracts.md)).
   The DEV basic-auth username and password are the recorded exception: plain `String` parameters
-  (`/avila-labs/dev/web/dev-user-web-username`, `…-password`), because `AWS::Amplify::Branch` does not
+  (`/avila-labs/dev/web-subscriptions/basic-auth/username`, `…/password`), because `AWS::Amplify::Branch` does not
   accept a `SecureString` reference and Amplify returns the credentials through its own API anyway.
 - **Never push a `v*` tag as a test.** A tag matching `v*.*.*` **is** the production release; there is
   no approval step in between ([`risks/prod-release-gate-is-the-tag-ruleset.md`](../../risks/prod-release-gate-is-the-tag-ruleset.md)).
@@ -307,6 +308,7 @@ WebEdgeStack to WebWafStack` (`e0b3dd3`). **Open question:** both differ from th
    side — the `release-tags` ruleset, the environments' variables, the run logs — was not, and needs a
    signed-in `gh` session to confirm.
 6. The web entry repository was renamed `bff-web` on 2026-09-29, but the proxy's SSM parameter in
-   `${AVILA_REPOS_ROOT}/web-subscriptions/infra/lib/config/environments.ts` (and its tests) is still
-   `/avila-labs/<env>/bff-subscriptions/api-url`; `bff-web` will publish `/avila-labs/<env>/bff-web/api-url`.
-   Rename it before `webApi.enabled` is switched on.
+   `${AVILA_REPOS_ROOT}/web-subscriptions/infra/lib/config/environments.ts` (and its tests) at HEAD
+   `e0b3dd3` is still the pre-rename `/avila-labs/<env>/bff-subscriptions/api-url`. The branch
+   `refactor/AVL-2-ssm-paths-by-repo` moves it to `/avila-labs/<env>/bff-web/api-url` with the rest of
+   the 2026-10-08 renames; merge it before `webApi.enabled` is switched on.

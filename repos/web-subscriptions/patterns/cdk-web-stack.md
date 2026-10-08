@@ -2,7 +2,7 @@
 type: pattern
 scope: repo:web-subscriptions
 section_path: arc42/§8-crosscutting
-last_updated: 2026-09-27
+last_updated: 2026-10-08
 status: needs-review
 tags:
   [
@@ -40,7 +40,7 @@ related_docs:
 # Pattern: The `WebStack` and `WebWafStack` — how the CDK workspace builds the hosting stacks
 
 > `status` is `needs-review`: AI-drafted from the code on 2026-09-24 (base commit `fe564da`), updated
-> 2026-09-27 (HEAD `e0b3dd3`); awaiting a named human's curation (ADR-015). Verify every claim below
+> 2026-09-27 (HEAD `e0b3dd3`); SSM names updated on 2026-10-08 to the producer-repository scheme the author decided that day (the code at HEAD `e0b3dd3` still carries the earlier names; the web renames them on its branch `refactor/AVL-2-ssm-paths-by-repo`); awaiting a named human's curation (ADR-015). Verify every claim below
 > before relying on it.
 
 ## Summary
@@ -80,10 +80,10 @@ account and region, the GitHub repository URL, the Secrets Manager name of the G
 branch to build (`main` with auto-build for dev; `deploy-prod` without auto-build for prod) and its
 stage, and four flagged blocks — `domain` (`enabled: true` in both, zone `dev.chocala.cloud` /
 `chocala.cloud`, subscriptions prefix `app`, `www` redirect in prod only), `webApi` (`enabled: false`,
-the SSM parameter `/avila-labs/<env>/bff-subscriptions/api-url` that `bff-web` will publish),
-`waf` (`enabled: false`, the SSM parameter `/avila-labs/<env>/waf/amplify-web-acl-arn` that platform
+the SSM parameter `/avila-labs/<env>/bff-web/api-url` that `bff-web` will publish),
+`waf` (`enabled: false`, the SSM parameter `/avila-labs/<env>/cdk-platform-infra/waf/amplify-web-acl-arn` that platform
 infrastructure will publish) and `basicAuth` (`enabled: true` in dev, `false` in prod; the two plain
-`String` parameters `/avila-labs/<env>/web/<env>-user-web-username` and `…-password`) — plus the cookie
+`String` parameters `/avila-labs/<env>/web-subscriptions/basic-auth/username` and `…/password`) — plus the cookie
 prefix `avl-`. `outputParameters(env)` names the SSM parameters this stack publishes: each app's Amplify
 app ID and URL. Nothing else in the CDK workspace branches on the environment.
 
@@ -137,7 +137,7 @@ username and password read from SSM at deploy time (`StringParameter.valueForStr
 **branch environment variables** — landing: `NEXT_PUBLIC_SUBSCRIPTIONS_URL`; subscriptions:
 `NEXT_PUBLIC_LANDING_URL`, `COOKIE_PREFIX` and, with the web API flag on, `WEB_API_URL`; the proxy rule
 described above; SSM `StringParameter`s publishing each app's Amplify app ID and URL
-(`/avila-labs/<env>/web/<app>/amplify-app-id`, `/avila-labs/<env>/web/<app>/url` — four parameters) plus
+(`/avila-labs/<env>/web-subscriptions/<app>/amplify-app-id`, `/avila-labs/<env>/web-subscriptions/<app>/url` — four parameters) plus
 `CfnOutput`s; and tags `Project=chocala-web`, `Environment=<env>`, `ManagedBy=cdk` on everything. No
 `COGNITO_*` variable and no Cognito resource: `bff-web` reads the published subscriptions URL
 to configure its own Cognito client's callback and logout URLs.
@@ -153,14 +153,14 @@ flowchart TB
   app -. waf.enabled .-> edge["WebWafStack ChocalaWebWaf-&lt;env&gt; (us-east-1)<br/>WebACLAssociation × 2"]
   stack --> landing["AmplifyNextApp landing<br/>CfnApp + CfnBranch + CfnDomain &lt;zone&gt;<br/>(+ basic auth in dev)"]
   stack --> subs["AmplifyNextApp subscriptions<br/>CfnApp + CfnBranch + CfnDomain app.&lt;zone&gt;<br/>(+ basic auth in dev)<br/>(+ rule /api/&lt;*&gt; → web API, 200)"]
-  ssmAuth["SSM /avila-labs/dev/web/dev-user-web-username · -password<br/>(created by hand, String)"] -. basicAuth.enabled, read at deploy .-> stack
-  ssmApi["SSM /avila-labs/&lt;env&gt;/bff-subscriptions/api-url<br/>(owned by bff-web)"] -. webApi.enabled, read at deploy .-> subs
-  ssmWaf["SSM /avila-labs/&lt;env&gt;/waf/amplify-web-acl-arn<br/>(owned by platform infra)"] -. read at deploy .-> edge
-  secret["Secrets Manager<br/>avila-labs/github/amplify-access-token"] -. dynamic reference .-> landing
+  ssmAuth["SSM /avila-labs/dev/web-subscriptions/basic-auth/username · password<br/>(created by hand, String)"] -. basicAuth.enabled, read at deploy .-> stack
+  ssmApi["SSM /avila-labs/&lt;env&gt;/bff-web/api-url<br/>(owned by bff-web)"] -. webApi.enabled, read at deploy .-> subs
+  ssmWaf["SSM /avila-labs/&lt;env&gt;/cdk-platform-infra/waf/amplify-web-acl-arn<br/>(owned by platform infra)"] -. read at deploy .-> edge
+  secret["Secrets Manager<br/>avila-labs/&lt;env&gt;/web-subscriptions/github/amplify-access-token"] -. dynamic reference .-> landing
   secret -. dynamic reference .-> subs
   landing -- app ARN --> edge
   subs -- app ARN --> edge
-  stack --> ssmOut["SSM /avila-labs/&lt;env&gt;/web/*<br/>app ids · urls"]
+  stack --> ssmOut["SSM /avila-labs/&lt;env&gt;/web-subscriptions/*<br/>app ids · urls"]
 ```
 
 In words: the environment map feeds one stack per account and, behind a flag, one WAF stack in
