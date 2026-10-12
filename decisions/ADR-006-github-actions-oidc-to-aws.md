@@ -2,7 +2,7 @@
 type: adr
 scope: system-wide
 section_path: arc42/§9-decisions
-last_updated: 2026-10-08
+last_updated: 2026-10-12
 status: proposed
 authors: []
 tags: [github-actions, oidc, iam, aws, credentials, security, ci-cd, sso]
@@ -77,8 +77,8 @@ under the prod role's `GitHubActions` session;
    scoped to `arn:aws:amplify:eu-west-1:<account>:apps/*/branches/deploy-prod` (and its jobs) and its SSM read to
    `parameter/avila-labs/prod/web/*` — narrower than the `Resource: *` the original design recorded; only
    the app-ID segment is a wildcard. Under the SSM naming scheme of 2026-10-08 the app IDs move to
-   `/avila-labs/prod/web-subscriptions/<app>/amplify-app-id`, so this resource must become
-   `parameter/avila-labs/prod/web-subscriptions/*` before the renamed parameters replace the old ones, or
+   `/avila-labs/production/web-subscriptions/chocala-web-<app>-production/amplify-app-id`, so this resource must become
+   `parameter/avila-labs/production/web-subscriptions/*` before the renamed parameters replace the old ones, or
    the release workflow loses its read
    ([`risks/prod-deploy-role-wildcard-permissions.md`](../risks/prod-deploy-role-wildcard-permissions.md)).
 4. **Workflows request the token and assume the role** with `aws-actions/configure-aws-credentials`, using
@@ -159,7 +159,7 @@ under the prod role's `GitHubActions` session;
 ## Next Steps
 
 - Define the OIDC provider and the deploy roles as code in `cdk-platform-infra` — the author's spec plans
-  a `GithubAccess-<env>` stack, deployed locally and outside the `Platform*-<env>` selection so that a bad
+  a `GithubAccess-<env-slug>` stack, deployed locally and outside the `Platform*-<env-slug>` selection so that a bad
   deploy cannot lock CI out — and add a role for `cdk-platform-infra` itself so its deploys leave the
   workstation.
 - Optionally pin the prod role's Amplify grant to the two concrete app IDs (published to SSM by the

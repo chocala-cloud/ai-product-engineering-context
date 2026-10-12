@@ -2,7 +2,7 @@
 type: pattern
 scope: repo:web-subscriptions
 section_path: arc42/§8-crosscutting
-last_updated: 2026-10-08
+last_updated: 2026-10-12
 status: needs-review
 tags:
   [
@@ -78,7 +78,7 @@ in one build, not one per retry ([`error-hierarchy-and-mapper.md`](error-hierarc
   sets the branch environment variables with exactly these names — landing gets
   `NEXT_PUBLIC_SUBSCRIPTIONS_URL`; subscriptions gets `NEXT_PUBLIC_LANDING_URL`, `COOKIE_PREFIX` and,
   only when `webApi.enabled` is on, `WEB_API_URL` (the same value read from SSM
-  `/avila-labs/<env>/bff-web/api-url` that the `/api/*` proxy rule targets). Then
+  `/avila-labs/<env-slug>/bff-web/api-url` that the `/api/*` proxy rule targets). Then
   `${AVILA_REPOS_ROOT}/web-subscriptions/amplify.yml` appends every variable matching
   `NEXT_PUBLIC_|APP_|COOKIE_|WEB_API_` to the app's `.env.production` before `next build`, because
   Amplify exposes branch variables at build time but the SSR server does not see them at runtime
@@ -106,7 +106,7 @@ in one build, not one per retry ([`error-hierarchy-and-mapper.md`](error-hierarc
   on; server-side code must not assume it is present yet.
 - `NODE_ENV` defaults to `development` in the subscriptions schema; it is the only variable with a
   non-empty default besides `COOKIE_PREFIX`.
-- The CDK test that pins the branch variables (`${AVILA_REPOS_ROOT}/web-subscriptions/infra/test/web-stack.test.ts`)
+- The CDK test that pins the branch variables (`${AVILA_REPOS_ROOT}/web-subscriptions/infra/test/stacks/web-stack.test.ts`)
   matches them **in insertion order** — reordering `addEnvironment()` calls breaks the test even when
   the set is unchanged (a code comment records this).
 

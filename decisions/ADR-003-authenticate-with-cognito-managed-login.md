@@ -2,7 +2,7 @@
 type: adr
 scope: system-wide
 section_path: arc42/§9-decisions
-last_updated: 2026-10-08
+last_updated: 2026-10-12
 status: proposed
 authors: []
 tags:
@@ -93,12 +93,13 @@ the app side at HEAD `e0b3dd3` (2026-09-27):
 
 - **The web side has already been unwound.** The public-client construct of the earlier draft is gone;
   `${AVILA_REPOS_ROOT}/web-subscriptions/infra/lib/stacks/web-stack.ts` creates no Cognito resource and
-  injects no `COGNITO_*` variable, and `${AVILA_REPOS_ROOT}/web-subscriptions/infra/test/web-stack.test.ts`
+  injects no `COGNITO_*` variable, and `${AVILA_REPOS_ROOT}/web-subscriptions/infra/test/stacks/web-stack.test.ts`
   asserts exactly that (no `AWS::Cognito::UserPool`, no `AWS::Cognito::UserPoolClient`, no `COGNITO_` string
-  in the template). The `/api/*` proxy exists as an Amplify Hosting rewrite rule — `/api/<*>` → `<BFF
-url>/<*>` with status `200`, added through `addRewrite()` in
-  `${AVILA_REPOS_ROOT}/web-subscriptions/infra/lib/constructs/amplify-next-app.ts` — behind the
-  `webApi.enabled` flag (off in both environments), which also reads the BFF's URL from SSM and exposes it
+  in the template). The `/api/*` proxy existed, up to commit `e0b3dd3`, as an Amplify Hosting rewrite rule
+  — `/api/<*>` → `<BFF url>/<*>` with status `200` — behind the `webApi.enabled` flag (off in both
+  environments). `web-subscriptions`' rebuild on the Amplify alpha constructs (AVL-4, commit `79be369`)
+  has not brought it back yet: it returns once `bff-web` publishes its URL
+  (`${AVILA_REPOS_ROOT}/web-subscriptions/infra/README.md`). The flag also read the BFF's URL from SSM and exposes it
   to the SSR as `WEB_API_URL`; `${AVILA_REPOS_ROOT}/web-subscriptions/apps/subscriptions/src/lib/config/env.ts`
   declares `WEB_API_URL` optional until the BFF exists. The session middleware is **not** written yet.
 - **The BFF repository is `bff-web`** — the web repository names it (its `README.md`, `CLAUDE.md`
@@ -137,12 +138,12 @@ url>/<*>` with status `200`, added through `addRewrite()` in
    store holds login state: nothing to revoke, nothing to expire.
 4. **A confidential client, owned by `bff-web`.** The web's Cognito app client has a secret; the
    secret is an SSM Parameter Store **SecureString** parameter — proposed name
-   `/avila-labs/<env>/bff-web/cognito-client-secret` — read at runtime by `lambda-auth`'s role
+   `/avila-labs/<env-slug>/bff-web/cognito-client-secret` — read at runtime by `lambda-auth`'s role
    (secrets live in Parameter Store, not Secrets Manager —
    [ADR-002](ADR-002-cross-repo-contracts-via-ssm-parameter-store.md)). The client, like `lambda-auth`,
    belongs to the BFF repository — not to `web-subscriptions`, which owns no Cognito resource. The BFF
    registers `app.<zone>/api/auth/callback` and the landing URL on the client by reading the parameters the
-   web publishes, `/avila-labs/<env>/web-subscriptions/subscriptions/url` and `/avila-labs/<env>/web-subscriptions/landing/url`
+   web publishes, `/avila-labs/<env-slug>/web-subscriptions/chocala-web-subscriptions-<env-slug>/url` and `/avila-labs/<env-slug>/web-subscriptions/chocala-web-landing-<env-slug>/url`
    (declared in the web repository's `${AVILA_REPOS_ROOT}/web-subscriptions/infra/README.md`).
 5. **The session holds the identity, the person once it exists, and the refresh token — nothing else.**
    From the token response `lambda-auth` reads the `sub` claim and looks it up in `svc-identity`'s

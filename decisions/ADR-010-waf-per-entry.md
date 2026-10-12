@@ -85,7 +85,7 @@ A single WAF policy would be wrong for one of them. That is also why ADR-007's r
 
 On 2026-09-27 the Amplify apps are deployed **without** any WAF. The web's `waf.enabled` flag is off in
 both environments, because `cdk-platform-infra` has not created the Amplify web ACL yet. Its spec plans
-the ACL in a `PlatformGlobal-<env>` stack (`us-east-1`), publishing `/avila-labs/<env>/cdk-platform-infra/waf/amplify-web-acl-arn`,
+the ACL in a `PlatformGlobal-<env-slug>` stack (`us-east-1`), publishing `/avila-labs/<env-slug>/cdk-platform-infra/waf/amplify-web-acl-arn`,
 with five rules:
 
 - blocked IP sets;
@@ -134,7 +134,7 @@ points 6 and 7).
      name starts with `x-amzn-waf-`, keeps the mark from being forged. This follows
      [AWS's advice](https://docs.aws.amazon.com/waf/latest/developerguide/customizing-the-incoming-request.html).
    - The header's value is the web entry's secret — the Secrets Manager secret
-     `avila-labs/<env>/cdk-platform-infra/waf/origin-verify`, resolved into the ACL through a
+     `avila-labs/<env-slug>/cdk-platform-infra/waf/origin-verify`, resolved into the ACL through a
      `secretsmanager` dynamic reference (ADR-007, decision point 5) — and the web API's authorizers
      validate it.
    - One ACL serves both Amplify apps, so both carry the same value.
@@ -152,7 +152,7 @@ points 6 and 7).
      `waf.enabled` is on (decision point 6), and basic auth already gates dev.
    - That basic auth is owned by `web-subscriptions` (`basicAuth.enabled`, on in dev only). It covers
      both dev Amplify apps, with the credentials in the hand-made `String` parameters
-     `/avila-labs/dev/web-subscriptions/basic-auth/username` and `…/password`
+     `/avila-labs/development/web-subscriptions/basic-auth/username` and `…/password`
      ([`infrastructure/frontend-hosting-amplify.md`](../infrastructure/frontend-hosting-amplify.md)).
    - Prod has neither: it is public.
 5. **Inserting is the WAF's job; validating is the authorizers'.** The Amplify ACL marks the request, and
@@ -164,9 +164,9 @@ points 6 and 7).
      on the viewer request.
 6. **`waf.enabled` is a cost toggle in `cdk-platform-infra`** (decided 2026-10-12).
    - It is set per environment.
-   - **On:** `PlatformGlobal-<env>` (`us-east-1`) creates the Amplify web ACL, with its blocklist IP
+   - **On:** `PlatformGlobal-<env-slug>` (`us-east-1`) creates the Amplify web ACL, with its blocklist IP
      sets, its per-IP rate limit and the AWS managed rule groups. It publishes
-     `/avila-labs/<env>/cdk-platform-infra/waf/amplify-web-acl-arn`.
+     `/avila-labs/<env-slug>/cdk-platform-infra/waf/amplify-web-acl-arn`.
    - **Off:** nothing WAF-related exists, so it costs nothing. The origin secret is the one exception
      (decision point 8).
    - **Initial state:** off in dev and in prod, until the ACL is needed.
@@ -180,19 +180,19 @@ points 6 and 7).
    - **`insert` and `enforce`** make the ACL's default Allow action insert `x-amzn-waf-origin-verify`.
      They also add the anti-spoofing rule at priority 0.
    - **`off`** adds neither.
-   - `Platform-<env>` (`eu-west-1`) publishes the mode at
-     `/avila-labs/<env>/cdk-platform-infra/waf/origin-verify-mode`. `bff-web`'s authorizers require and
+   - `Platform-<env-slug>` (`eu-west-1`) publishes the mode at
+     `/avila-labs/<env-slug>/cdk-platform-infra/waf/origin-verify-mode`. `bff-web`'s authorizers require and
      validate the header **only when the mode is `enforce`** (ADR-007, decision point 5).
    - **Rollout without dropping requests:** `off` → `insert` (and `web-subscriptions` associates the
      ACL, so requests start to carry the header) → `enforce`. Disabling runs the same steps in reverse.
    - **Initial mode:** `off`.
-8. **The origin secret always exists.** `avila-labs/<env>/cdk-platform-infra/waf/origin-verify` (ADR-007,
+8. **The origin secret always exists.** `avila-labs/<env-slug>/cdk-platform-infra/waf/origin-verify` (ADR-007,
    decision point 5) exists in every environment, whatever `waf.enabled` and the mode say.
    - A deleted Secrets Manager secret keeps its name reserved for its 7–30-day recovery window, so
      deleting it with the toggle would make re-enabling fail.
-   - It costs about 0.80 USD per month per environment: it is created in `PlatformGlobal-<env>`
+   - It costs about 0.80 USD per month per environment: it is created in `PlatformGlobal-<env-slug>`
      (`us-east-1`) and replicated to `eu-west-1`.
-   - `/avila-labs/<env>/cdk-platform-infra/waf/origin-verify-secret-name` is always published.
+   - `/avila-labs/<env-slug>/cdk-platform-infra/waf/origin-verify-secret-name` is always published.
 
 ## Alternatives Considered
 

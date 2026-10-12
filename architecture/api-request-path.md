@@ -202,7 +202,7 @@ flowchart LR
 
 - **Open items** live in the decisions:
   - [ADR-003](../decisions/ADR-003-authenticate-with-cognito-managed-login.md): user context, session standard, local sign-in.
-  - [ADR-007](../decisions/ADR-007-api-entries-cloudfront-waf-http-apis.md): anonymous routes, the proxy test including the WAF-inserted header, the mobile repository. Where the web secret is stored was settled on 2026-10-08 (Secrets Manager, `avila-labs/<env>/cdk-platform-infra/waf/origin-verify`).
+  - [ADR-007](../decisions/ADR-007-api-entries-cloudfront-waf-http-apis.md): anonymous routes, the proxy test including the WAF-inserted header, the mobile repository. Where the web secret is stored was settled on 2026-10-08 (Secrets Manager, `avila-labs/<env-slug>/cdk-platform-infra/waf/origin-verify`).
   - [ADR-009](../decisions/ADR-009-authorization-with-cedar-policies.md): policy location.
   - [ADR-010](../decisions/ADR-010-waf-per-entry.md): the ownership split and the `api.*` entry's rule set. The Amplify ACL's rule groups were settled on 2026-10-08. On 2026-10-12 the dev allowlist was withdrawn (dev is gated by Amplify basic auth), and the ACL and its header insertion became cost toggles, `waf.enabled` and the origin-verify mode `off | insert | enforce`, both starting off.
 

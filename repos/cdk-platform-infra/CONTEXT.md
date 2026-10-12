@@ -42,39 +42,41 @@ Only the non-inferable is recorded here (ADR-009); the repository's own
 else. The mechanism of the one stack is in [`patterns/platform-stack.md`](patterns/platform-stack.md).
 
 **State on 2026-09-27:** five commits (HEAD `f09e6cf`), clean working tree. One stack per account,
-`Platform-<env>` in `eu-west-1`, built by `${AVILA_REPOS_ROOT}/cdk-platform-infra/app.py`: it **imports**
+`Platform-<env-slug>` in `eu-west-1`, built by `${AVILA_REPOS_ROOT}/cdk-platform-infra/app.py`: it **imports**
 the hosted zone of its account by ID (the zones were created by hand —
 [ADR-011](../../decisions/ADR-011-hosted-zones-created-by-hand-imported-by-id.md)), creates in prod the
-NS record delegating `dev.chocala.cloud` to the dev account, and publishes `/avila-labs/<env>/cdk-platform-infra/dns/zone-id`
-and `/avila-labs/<env>/cdk-platform-infra/dns/zone-name` — at HEAD `f09e6cf`, and as deployed, still under
+NS record delegating `dev.chocala.cloud` to the dev account, and publishes `/avila-labs/<env-slug>/cdk-platform-infra/dns/zone-id`
+and `/avila-labs/<env-slug>/cdk-platform-infra/dns/zone-name` — at HEAD `f09e6cf`, and as deployed, still under
 the earlier names `/avila-labs/<env>/dns/zone-id` and `…/zone-name`, which the 2026-10-08 scheme
 renames ([`patterns/cross-repo-infrastructure-contracts.md`](../../patterns/cross-repo-infrastructure-contracts.md)). **Both stacks are deployed** — verified from the accounts on
-2026-09-27: `Platform-prod` and `Platform-dev` are `CREATE_COMPLETE` (termination protection on in prod),
+2026-09-27: `Platform-prod` and `Platform-dev` (the names of that time; the code on branch
+`feat/AVL-3-cognito-setup`, commit `411c19a`, names them `Platform-production` and `Platform-development`)
+are `CREATE_COMPLETE` (termination protection on in prod),
 the two parameters exist in each account, the delegation record is in the prod zone, and CloudTrail
 shows both change sets executed from a workstation session, prod first (`make deploy-prod` then
 `make deploy-dev`); there is no deploy workflow in this repository yet. The `README.md` at the root still says "project base only — an empty
 `CdkPlatformInfraStack`": it is stale. Everything else the platform is meant to own —
-`PlatformGlobal-<env>` in `us-east-1` (ACM wildcard certificate, Amplify web ACL and IP sets, and the
-web entry's origin secret `avila-labs/<env>/cdk-platform-infra/waf/origin-verify` in Secrets Manager with
-a replica in `eu-west-1`, its name published by `Platform-<env>` at
-`/avila-labs/<env>/cdk-platform-infra/waf/origin-verify-secret-name` — decided 2026-10-08), the
-Cognito User Pool with its managed-login domains, a `GithubAccess-<env>` stack with the OIDC deploy role
+`PlatformGlobal-<env-slug>` in `us-east-1` (ACM wildcard certificate, Amplify web ACL and IP sets, and the
+web entry's origin secret `avila-labs/<env-slug>/cdk-platform-infra/waf/origin-verify` in Secrets Manager with
+a replica in `eu-west-1`, its name published by `Platform-<env-slug>` at
+`/avila-labs/<env-slug>/cdk-platform-infra/waf/origin-verify-secret-name` — decided 2026-10-08), the
+Cognito User Pool with its managed-login domains, a `GithubAccess-<env-slug>` stack with the OIDC deploy role
 — is **planned** in the author's git-ignored design notes and has no code.
 
 **WAF cost toggles (decided 2026-10-12, planned, no code —
 [ADR-010](../../decisions/ADR-010-waf-per-entry.md)).** Two per-environment settings, both off in dev and
 prod to begin with:
 
-- **`waf.enabled`.** On, it creates the Amplify web ACL in `PlatformGlobal-<env>`, with its blocklist IP
+- **`waf.enabled`.** On, it creates the Amplify web ACL in `PlatformGlobal-<env-slug>`, with its blocklist IP
   sets, its per-IP rate limit and the AWS managed rule groups. It also publishes
-  `/avila-labs/<env>/cdk-platform-infra/waf/amplify-web-acl-arn`. Off, nothing WAF-related exists.
+  `/avila-labs/<env-slug>/cdk-platform-infra/waf/amplify-web-acl-arn`. Off, nothing WAF-related exists.
 - **The origin-verify mode, `off | insert | enforce`.** It requires `waf.enabled` unless it is `off`.
   `insert` and `enforce` make the ACL's default Allow action insert `x-amzn-waf-origin-verify` and add the
-  anti-spoofing rule at priority 0. `Platform-<env>` publishes the mode at
-  `/avila-labs/<env>/cdk-platform-infra/waf/origin-verify-mode`, and `bff-web`'s authorizers enforce
+  anti-spoofing rule at priority 0. `Platform-<env-slug>` publishes the mode at
+  `/avila-labs/<env-slug>/cdk-platform-infra/waf/origin-verify-mode`, and `bff-web`'s authorizers enforce
   the header only on `enforce`.
 
-The origin secret and `/avila-labs/<env>/cdk-platform-infra/waf/origin-verify-secret-name` exist whatever
+The origin secret and `/avila-labs/<env-slug>/cdk-platform-infra/waf/origin-verify-secret-name` exist whatever
 the toggles say. A deleted Secrets Manager secret keeps its name reserved for 7–30 days, which would
 make re-enabling fail. There is no dev IP allowlist: dev is gated by `web-subscriptions`' Amplify basic
 auth.
@@ -106,14 +108,14 @@ public DNS and needs it):
 
 ```bash
 aws sso login --profile avila-labs-prod && aws sso login --profile avila-labs-dev
-make diff-prod      # cdk diff 'Platform*-prod' --profile avila-labs-prod
+make diff-prod      # cdk diff 'Platform*-production' --profile avila-labs-prod
 make deploy-prod
-make diff-dev       # cdk diff 'Platform*-dev'  --profile avila-labs-dev
+make diff-dev       # cdk diff 'Platform*-development' --profile avila-labs-dev
 make deploy-dev
 ```
 
 Every Make target passes its profile explicitly; `.envrc` only sets the default for ad-hoc `aws` calls.
-Verify a deploy with `aws ssm get-parameters-by-path --path /avila-labs/<env> --recursive` in the right
+Verify a deploy with `aws ssm get-parameters-by-path --path /avila-labs/<env-slug> --recursive` in the right
 account and `dig NS dev.chocala.cloud @8.8.8.8 +short` for the delegation.
 
 Adding a dependency: `uv add <pkg>` (`--group test` or `--group dev` when not runtime) and commit
@@ -136,8 +138,11 @@ newcomer would not guess:
   ([ADR-011](../../decisions/ADR-011-hosted-zones-created-by-hand-imported-by-id.md)); a test asserts zero
   `AWS::Route53::HostedZone`.
 - **Linear stacks.** Each stack declares its resources top to bottom in the stack that owns them, with the
-  SSM path written inline where the parameter is created (`f"/avila-labs/{config.env_name}/cdk-platform-infra/<area>/<name>"` since the 2026-10-08 scheme; the
-  rule file still shows the earlier `f"/avila-labs/{config.env_name}/<area>/<name>"`)
+  SSM path written inline where the parameter is created (`f"/avila-labs/{config.env_slug}/cdk-platform-infra/<area>/<name>"`: the producer-repository scheme of
+  2026-10-08 with the environment slug of 2026-10-12, as on branch `feat/AVL-3-cognito-setup`, commit
+  `411c19a`, where `EnvironmentConfig` carries `env` (`DEVELOPMENT|PRODUCTION`, the `Environment` tag)
+  and `env_slug` (`development|production`, validated to be its lowercase); the rule file may still
+  show an earlier form)
   and the three tags as three `Tags.of(self).add(...)` lines. No helper modules for one-liners, no loops
   over tuples of (id, name, value), no builder per item; a custom construct only when the same shape is
   used in two or more places, with a one-line reason. The earlier `common.py` / `app_factory.py` /
@@ -145,7 +150,7 @@ newcomer would not guess:
 - **Never change a deployed construct ID** when refactoring — CloudFormation would replace the resource.
   A refactor is proven by an **empty `make diff-prod`**.
 - **Every published SSM path is pinned by an exact-name assertion** in the stack's test; renaming or
-  removing one is a breaking change for its consumers (`/avila-labs/<env>/cdk-platform-infra/waf/amplify-web-acl-arn` is
+  removing one is a breaking change for its consumers (`/avila-labs/<env-slug>/cdk-platform-infra/waf/amplify-web-acl-arn` is
   already read by `web-subscriptions`, before it exists here; once it exists, it is published only
   while `waf.enabled` is on).
 - **Stateful resources keep `RemovalPolicy.RETAIN` and deletion protection in every environment**; the
@@ -168,8 +173,8 @@ format` and `ruff check` clean, line length 100 (`${AVILA_REPOS_ROOT}/cdk-platfo
 - **Commits** follow `type(AVL-###): Title` with the colon, e.g. `feat(AVL-1): add Platform stack with the
 dev zone delegation` — the organisation convention of [`CONTRIBUTING.md`](../../CONTRIBUTING.md), unlike
   `web-subscriptions`, whose hook documents the no-colon form. Branches:
-  `<type>/AVL-<n>-<short-kebab-summary>` (generated by the Conductor prompt in
-  `${AVILA_REPOS_ROOT}/cdk-platform-infra/.conductor/settings.toml`).
+  `<type>/AVL-<n>-<short-kebab-summary>` (generated by the Conductor rename prompt, whose settings file
+  is local-only since commit `04d4407` on branch `feat/AVL-3-cognito-setup`).
 
 ## Forbidden
 
@@ -204,10 +209,11 @@ dev zone delegation` — the organisation convention of [`CONTRIBUTING.md`](../.
 - **pre-commit** (`${AVILA_REPOS_ROOT}/cdk-platform-infra/.pre-commit-config.yaml`): basic hooks, `ruff
 check --fix`, `ruff format`, and Prettier for YAML, JSON and Markdown. `make check-format` runs it on all
   files; CI runs it with `--show-diff-on-failure`.
-- **Conductor** workspaces: `${AVILA_REPOS_ROOT}/cdk-platform-infra/.conductor/settings.toml` copies the
-  git-ignored `docs/` and env files into each worktree, runs `mise install` + `uv sync` on setup, and exposes
-  `make check|test|synth|diff-dev|diff-prod` as run scripts (the diffs only locally, where the SSO
-  profiles exist).
+- **Worktrees:** `${AVILA_REPOS_ROOT}/cdk-platform-infra/.orca/setup-worktree.sh` (run by Orca, or by
+  `${AVILA_REPOS_ROOT}/cdk-platform-infra/.orca/new-worktree.sh` after `git worktree add`) copies the
+  local-only `docs/`, `dotenvs/`, `.claude`, `.conductor` and env files from the main checkout into each
+  worktree and installs the toolchain with `mise`. The Conductor settings file was tracked until commit
+  `04d4407` on branch `feat/AVL-3-cognito-setup` and is local-only from then on.
 - **direnv** (`${AVILA_REPOS_ROOT}/cdk-platform-infra/.envrc`) resets `AWS_PROFILE=avila-labs-dev` even if
   the shell exported another profile, and sources a git-ignored `.envrc.local`.
 - The reference implementation the author built first — with the old helper style and without CI —
@@ -216,13 +222,13 @@ check --fix`, `ruff format`, and Prettier for YAML, JSON and Markdown. `make che
 ## Open questions for the curator
 
 1. The root `README.md` describes the repository as an empty base; it should describe the deployed
-   `Platform-<env>` stack and the SSM contract.
-2. The planned stacks and parameters (`PlatformGlobal-<env>`, the User Pool, `GithubAccess-<env>`,
-   `/avila-labs/<env>/cdk-platform-infra/acm/*`, `/avila-labs/<env>/cdk-platform-infra/cognito/*`) exist only in the author's git-ignored spec of
+   `Platform-<env-slug>` stack and the SSM contract.
+2. The planned stacks and parameters (`PlatformGlobal-<env-slug>`, the User Pool, `GithubAccess-<env-slug>`,
+   `/avila-labs/<env-slug>/cdk-platform-infra/acm/*`, `/avila-labs/<env-slug>/cdk-platform-infra/cognito/*`) exist only in the author's git-ignored spec of
    2026-09-24; the names this repository recorded in
    [`patterns/cross-repo-infrastructure-contracts.md`](../../patterns/cross-repo-infrastructure-contracts.md)
    are taken from it and are not yet asserted by any test.
 3. Deploys are local, by the platform owner, from a workstation; the spec plans `deploy-dev.yml` and
-   `deploy-prod.yml` workflows and a `GithubAccess-<env>` stack. Until then this repository has **no
+   `deploy-prod.yml` workflows and a `GithubAccess-<env-slug>` stack. Until then this repository has **no
    GitHub environment, no deploy role and no tag ruleset** — see
    [`infrastructure/ci-cd-github-actions.md`](../../infrastructure/ci-cd-github-actions.md).

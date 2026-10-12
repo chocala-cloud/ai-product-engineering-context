@@ -2,7 +2,7 @@
 type: adr
 scope: system-wide
 section_path: arc42/§9-decisions
-last_updated: 2026-10-08
+last_updated: 2026-10-12
 status: proposed
 authors: []
 tags:
@@ -77,7 +77,7 @@ under the prod deploy role's `GitHubActions` session
   `amplify.branch`).
 - `${AVILA_REPOS_ROOT}/web-subscriptions/.github/workflows/deploy-dev.yml` (`infra-dev.yml` in the base
   commit) runs `cdk diff` on pull requests that touch infrastructure files and posts it to the job
-  summary; on merge to `main` it runs `cdk deploy 'ChocalaWeb*-dev'`. Both use the GitHub environment
+  summary; on merge to `main` it runs `cdk deploy 'ChocalaWeb*-development'`. Both use the GitHub environment
   `development`.
 - `${AVILA_REPOS_ROOT}/web-subscriptions/.github/workflows/ci.yml` runs on every pull request and push to
   `main`: Biome lint and format, type check, unit tests with an 80 % coverage gate, build, Storybook build,
@@ -94,10 +94,10 @@ manual dispatch from `main` (optionally one app only):
    asked between the tag and the deploy.
 3. **Move `deploy-prod`** — the workflow force-pushes the tagged commit to `refs/heads/deploy-prod`, the
    branch the prod Amplify apps track (auto-build **off**).
-4. **Deploy infrastructure** — `cdk deploy 'ChocalaWeb*-prod'` with OIDC credentials for the prod account
+4. **Deploy infrastructure** — `cdk deploy 'ChocalaWeb*-production'` with OIDC credentials for the prod account
    ([ADR-006](ADR-006-github-actions-oidc-to-aws.md)); a no-op when nothing changed.
 5. **Release the frontends** — for each app, read its Amplify app ID from SSM
-   (`/avila-labs/prod/web-subscriptions/<app>/amplify-app-id`) and start a `RELEASE` job on `deploy-prod`; poll every
+   (`/avila-labs/production/web-subscriptions/chocala-web-<app>-production/amplify-app-id`) and start a `RELEASE` job on `deploy-prod`; poll every
    20 s until every job reaches `SUCCEED`, failing the workflow on `FAILED` or `CANCELLED`.
 
 The branch is named `deploy-prod`, not `deploy/prod`, because the branch name is the subdomain of the

@@ -37,7 +37,7 @@ related_docs:
 ## Summary
 
 The mechanism by which `${AVILA_REPOS_ROOT}/cdk-platform-infra` turns one validated configuration object
-per environment into the `Platform-<env>` CloudFormation stack of that account. It is the Python
+per environment into the `Platform-<env-slug>` CloudFormation stack of that account. It is the Python
 counterpart of the web repository's mechanism
 ([`repos/web-subscriptions/patterns/cdk-web-stack.md`](../../web-subscriptions/patterns/cdk-web-stack.md))
 with two differences worth knowing: the stack **imports** a hosted zone that was created by hand instead
@@ -48,7 +48,7 @@ delegation, registrar) is described in [`infrastructure/dns-hosted-zones.md`](..
 ## How It Works Here
 
 **Entry point.** `${AVILA_REPOS_ROOT}/cdk-platform-infra/app.py` exposes `build_app()`, which iterates the
-`environments` map and instantiates one `PlatformStack` as `Platform-<env>`, pinned to that
+`environments` map and instantiates one `PlatformStack` as `Platform-<env-slug>`, pinned to that
 environment's account and `eu-west-1` (`Environment(account, region)`), with termination protection
 derived from the name (`prod` only). `cdk synth` runs the file as a script; tests import `build_app()`
 instead. The script uses a bare `App()` on purpose — the CLI injects the `cdk.json` context when it runs
@@ -73,24 +73,24 @@ the prod zone's name servers are not in the code at all — they live at the reg
    asserts zero `AWS::Route53::HostedZone`.
 2. One `route53.NsRecord` per delegation (`Delegation-<index>`, TTL two days) — present only in prod,
    where it is the record that makes `dev.chocala.cloud` resolve from the internet.
-3. Two `ssm.StringParameter`s, `/avila-labs/<env>/cdk-platform-infra/dns/zone-id` and `/avila-labs/<env>/cdk-platform-infra/dns/zone-name`,
+3. Two `ssm.StringParameter`s, `/avila-labs/<env-slug>/cdk-platform-infra/dns/zone-id` and `/avila-labs/<env-slug>/cdk-platform-infra/dns/zone-name`,
    with the path written inline — the published contract
    ([`patterns/cross-repo-infrastructure-contracts.md`](../../../patterns/cross-repo-infrastructure-contracts.md)).
    These are the names under the producer-repository scheme the author decided on 2026-10-08; at HEAD
    `f09e6cf`, and as deployed, the stack still writes the earlier `/avila-labs/<env>/dns/zone-id` and
    `…/zone-name`.
-4. Three tags, `Project=cdk-platform-infra`, `Environment=<env>`, `ManagedBy=cdk`.
+4. Three tags, `Project=cdk-platform-infra`, `Environment=DEVELOPMENT|PRODUCTION`, `ManagedBy=cdk`.
 
 ```mermaid
 flowchart TB
   env["environments.py<br/>dev · prod<br/>zone id · zone name · delegations"] --> app["app.py build_app()<br/>one Platform-&lt;env&gt; per account"]
-  app --> prod["Platform-prod (eu-west-1)"]
-  app --> dev["Platform-dev (eu-west-1)"]
+  app --> prod["Platform-production (eu-west-1)"]
+  app --> dev["Platform-development (eu-west-1)"]
   zoneP["Route 53 zone chocala.cloud<br/>(created by hand)"] -. imported by ID .-> prod
   zoneD["Route 53 zone dev.chocala.cloud<br/>(created by hand)"] -. imported by ID .-> dev
   prod --> ns["NS dev.chocala.cloud → dev zone name servers<br/>TTL 2 days"]
-  prod --> ssmP["SSM /avila-labs/prod/cdk-platform-infra/dns/zone-id · zone-name"]
-  dev --> ssmD["SSM /avila-labs/dev/cdk-platform-infra/dns/zone-id · zone-name"]
+  prod --> ssmP["SSM /avila-labs/production/cdk-platform-infra/dns/zone-id · zone-name"]
+  dev --> ssmD["SSM /avila-labs/development/cdk-platform-infra/dns/zone-id · zone-name"]
 ```
 
 In words: the configuration feeds one stack per account; each stack imports the zone that was created by
@@ -107,15 +107,15 @@ carry the three tags. `${AVILA_REPOS_ROOT}/cdk-platform-infra/tests/infra/config
 covers every validation rule and the real values (two environments keyed by name, both in `eu-west-1`,
 prod delegates exactly the dev zone, dev delegates nothing).
 `${AVILA_REPOS_ROOT}/cdk-platform-infra/tests/infra/test_app.py` asserts the real app produces
-`Platform-dev` and `Platform-prod` in their accounts with termination protection on prod only, and that
+`Platform-development` and `Platform-production` in their accounts with termination protection on prod only, and that
 it synthesises.
 
 ## Rules and Conventions
 
 - A new per-environment value is a field of a dataclass in `environments.py`, validated in
   `__post_init__`, with a test for the rejection — and nowhere else.
-- A new resource is declared explicitly in the stack that owns it: `Platform-<env>` for `eu-west-1`
-  resources, the planned `PlatformGlobal-<env>` for anything CloudFront-scoped (`us-east-1`).
+- A new resource is declared explicitly in the stack that owns it: `Platform-<env-slug>` for `eu-west-1`
+  resources, the planned `PlatformGlobal-<env-slug>` for anything CloudFront-scoped (`us-east-1`).
 - A value another repository needs is an SSM `StringParameter` whose path is written inline and pinned
   by an exact-name assertion; the DNS parameters above are the first two.
 - A deployed construct ID is never changed by a refactor; the proof is an unchanged `make diff-prod`.
@@ -124,12 +124,12 @@ it synthesises.
   (`off | insert | enforce`) are per-environment fields in `environments.py`.
   - Under the validation rule above, `__post_init__` should reject a mode other than `off` without
     `waf.enabled`.
-  - `PlatformGlobal-<env>` creates the Amplify web ACL and publishes
-    `/avila-labs/<env>/cdk-platform-infra/waf/amplify-web-acl-arn` only when `waf.enabled` is on. In
+  - `PlatformGlobal-<env-slug>` creates the Amplify web ACL and publishes
+    `/avila-labs/<env-slug>/cdk-platform-infra/waf/amplify-web-acl-arn` only when `waf.enabled` is on. In
     `insert` and `enforce` the ACL inserts the origin header and carries the anti-spoofing rule.
   - The origin secret is created whatever the toggles say.
-  - `Platform-<env>` always publishes `/avila-labs/<env>/cdk-platform-infra/waf/origin-verify-mode` and
-    `/avila-labs/<env>/cdk-platform-infra/waf/origin-verify-secret-name`.
+  - `Platform-<env-slug>` always publishes `/avila-labs/<env-slug>/cdk-platform-infra/waf/origin-verify-mode` and
+    `/avila-labs/<env-slug>/cdk-platform-infra/waf/origin-verify-secret-name`.
   - Both toggles start off in dev and prod.
 - Every change ships with an assertion under `${AVILA_REPOS_ROOT}/cdk-platform-infra/tests/infra`,
   built from the factory config, using structured matchers.
@@ -143,7 +143,7 @@ it synthesises.
 - **Deploys are local.** The stack has been deployed from a workstation with `make deploy-*` (CloudTrail
   on 2026-09-27 shows both change sets executed under a workstation session, prod before dev); there is
   no workflow, GitHub environment or OIDC role for this repository yet — planned in the author's spec as
-  a `GithubAccess-<env>` stack outside the `Platform*-<env>` selection so that a bad deploy cannot lock
+  a `GithubAccess-<env-slug>` stack outside the `Platform*-<env-slug>` selection so that a bad deploy cannot lock
   CI out.
 - **The delegation is a static NS record**, values copied from the dev zone into the prod configuration —
   no cross-account role. If the dev zone is ever recreated, its four name servers change and the

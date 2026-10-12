@@ -2,7 +2,7 @@
 type: pattern
 scope: system-wide
 section_path: arc42/§8-crosscutting
-last_updated: 2026-10-08
+last_updated: 2026-10-12
 status: needs-review
 tags:
   [
@@ -108,11 +108,11 @@ Event consumers (`svc-identity`'s `person.created` handler) are use cases too.
 
 - **One table per entity; the entity's owner creates it.** A repository never writes to a table created by
   another repository. Another repository may **read** a table only when the owner publishes its ARN to SSM
-  (`/avila-labs/<env>/<repo>/<area>/<table>-table-arn`, `<repo>` being the owning `svc-<name>` repository) and grants read-only access, and the read is recorded in
+  (`/avila-labs/<env-slug>/<repo>/<area>/<table>-table-arn`, `<repo>` being the owning `svc-<name>` repository) and grants read-only access, and the read is recorded in
   both repositories' contracts. Cross-entity reads inside one owner use `BatchGetItem`; cross-entity
   writes use `TransactWriteItems` (both span tables). A write that belongs to another owner is a call to
   that owner — a Lambda invocation through an SSM-published function ARN
-  (`/avila-labs/<env>/<repo>/<area>/<operation>-function-arn`) for a synchronous need, an event on the platform
+  (`/avila-labs/<env-slug>/<repo>/<area>/<operation>-function-arn`) for a synchronous need, an event on the platform
   bus otherwise.
 - **One Lambda per use case**, with IAM grants for the tables that use case touches and nothing more;
   no router Lambda per stack, no Lambda per table.
@@ -161,7 +161,7 @@ Event consumers (`svc-identity`'s `person.created` handler) are use cases too.
   consumer exists.
 - **Every table ships with a template test** in the owning repository pinning the key schema, the GSIs,
   the TTL attribute and the removal policy — the same discipline as the stacks in
-  `${AVILA_REPOS_ROOT}/web-subscriptions/infra/test/web-stack.test.ts` and
+  `${AVILA_REPOS_ROOT}/web-subscriptions/infra/test/stacks/web-stack.test.ts` and
   `${AVILA_REPOS_ROOT}/cdk-platform-infra/tests/infra/stacks/test_platform_stack.py`.
 
 ## Exceptions

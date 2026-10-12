@@ -141,7 +141,7 @@ The same review settled three more facts:
 **On the API side none of this exists as code** on 2026-09-29: `bff-web` is an empty directory, there is
 no backend-services repository and no Lambda. On the web side, `web-subscriptions` has the subscriptions
 app's `/api/<*>` proxy as an Amplify Hosting rewrite rule behind the `webApi.enabled` flag. The WAF
-association is a separate `us-east-1` stack (`ChocalaWebWaf-<env>`) behind `waf.enabled`. Both flags are
+association is a separate `us-east-1` stack (`ChocalaWebWaf-<env-slug>`) behind `waf.enabled`. Both flags are
 off in both environments, and no `CLOUDFRONT`-scope web ACL exists yet, as verified from the accounts on
 2026-09-27 ([`risks/aws-pipeline-never-executed.md`](../risks/aws-pipeline-never-executed.md),
 mitigated).
@@ -192,7 +192,7 @@ mitigated).
    - **The origin-verify mode** (decided 2026-10-12, [ADR-010](ADR-010-waf-per-entry.md) decision
      point 7) is `off`, `insert` or `enforce`.
      - `cdk-platform-infra` publishes it at
-       `/avila-labs/<env>/cdk-platform-infra/waf/origin-verify-mode` from `Platform-<env>`
+       `/avila-labs/<env-slug>/cdk-platform-infra/waf/origin-verify-mode` from `Platform-<env-slug>`
        (`eu-west-1`).
      - In `insert` and `enforce` the Amplify web ACL inserts the header and blocks forged `x-amzn-waf-`
        headers. In `off` it does neither. Any mode other than `off` requires the platform's
@@ -224,8 +224,8 @@ mitigated).
    - **The secret values.**
      - Each entry has its **own** secret value.
      - The web entry's value is the Secrets Manager secret
-       `avila-labs/<env>/cdk-platform-infra/waf/origin-verify` (decided on 2026-10-08). `cdk-platform-infra`
-       creates it in `PlatformGlobal-<env>` (`us-east-1`) with a generated value and `RemovalPolicy.RETAIN`.
+       `avila-labs/<env-slug>/cdk-platform-infra/waf/origin-verify` (decided on 2026-10-08). `cdk-platform-infra`
+       creates it in `PlatformGlobal-<env-slug>` (`us-east-1`) with a generated value and `RemovalPolicy.RETAIN`.
        It exists in every environment whatever `waf.enabled` and the mode say. A deleted secret's name
        stays reserved for 7–30 days, which would make re-enabling fail (ADR-010, decision point 8). The
        Amplify web ACL (ADR-010) takes the header value from a `{{resolve:secretsmanager:…}}`
@@ -233,9 +233,9 @@ mitigated).
        `AWS::WAFv2::WebACL`, so this is a recorded exception to the Parameter-Store rule of
        [ADR-002](ADR-002-cross-repo-contracts-via-ssm-parameter-store.md).
      - A Secrets Manager **replica in `eu-west-1`** is what the web authorizers read at runtime. They find
-       its name at `/avila-labs/<env>/cdk-platform-infra/waf/origin-verify-secret-name`, which
-       `Platform-<env>` (`eu-west-1`) always publishes.
-     - Rotation is a manual runbook: `put-secret-value`, then redeploy `PlatformGlobal-<env>` pinning the
+       its name at `/avila-labs/<env-slug>/cdk-platform-infra/waf/origin-verify-secret-name`, which
+       `Platform-<env-slug>` (`eu-west-1`) always publishes.
+     - Rotation is a manual runbook: `put-secret-value`, then redeploy `PlatformGlobal-<env-slug>` pinning the
        new version. During the overlap the authorizers accept both `AWSCURRENT` and `AWSPREVIOUS`.
 6. **The browser reaches the web API only through its own origin's proxy.**
    - The subscriptions app sends `/api/v1/…` and `/api/auth/…` with the session cookie, and no CORS.
@@ -487,15 +487,15 @@ Read left to right:
 
 - The origin header of the web entry is inserted by the Amplify web ACL in modes `insert` and
   `enforce`, and in those modes the ACL also blocks inbound `x-amzn-waf-` headers. `bff-web` reads the
-  mode from `/avila-labs/<env>/cdk-platform-infra/waf/origin-verify-mode` and enforces only on
+  mode from `/avila-labs/<env-slug>/cdk-platform-infra/waf/origin-verify-mode` and enforces only on
   `enforce`. The mode moves one step at a time (`off` ↔ `insert` ↔ `enforce`), and `enforce` is never
   set before the ACL inserts the header. The origin header of the public entry is added by its CloudFront distribution.
   Each entry has its own secret value, rotated with an overlap window.
 - The web entry's secret value lives only in the Secrets Manager secret
-  `avila-labs/<env>/cdk-platform-infra/waf/origin-verify` (`us-east-1`, owned by `cdk-platform-infra`)
+  `avila-labs/<env-slug>/cdk-platform-infra/waf/origin-verify` (`us-east-1`, owned by `cdk-platform-infra`)
   and its `eu-west-1` replica, which exist in every environment whatever the toggles say. The web ACL takes it through a `secretsmanager` dynamic reference; the
   authorizers read the replica at runtime, by the name published at
-  `/avila-labs/<env>/cdk-platform-infra/waf/origin-verify-secret-name`, and never copy it elsewhere.
+  `/avila-labs/<env-slug>/cdk-platform-infra/waf/origin-verify-secret-name`, and never copy it elsewhere.
 - Every route under the session authorizer answers `Cache-Control: private, no-store`. Only anonymous
   reads may be cacheable, and an app that caches without cookies in the key serves no session route.
 - The APIs stay **HTTP APIs**; a move to REST is a new decision, justified only by a requirement that HTTP
@@ -526,7 +526,7 @@ Settled and removed from this list:
     ([CloudFront flat-rate plans](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/flat-rate-pricing-plan.html)).
     That choice is now only relevant to the mobile entry.
 - **On 2026-10-08.** Open item 7, where the web entry's secret value is stored: in Secrets Manager as
-  `avila-labs/<env>/cdk-platform-infra/waf/origin-verify`, with a replica in `eu-west-1` for the
+  `avila-labs/<env-slug>/cdk-platform-infra/waf/origin-verify`, with a replica in `eu-west-1` for the
   authorizers and its name published in SSM (decision point 5). It is a recorded exception to ADR-002.
 - **On 2026-10-12.** Origin verification is a cost-driven toggle: the mode `off | insert | enforce`,
   published by `cdk-platform-infra`, with the authorizers enforcing only in `enforce`. The secret exists
