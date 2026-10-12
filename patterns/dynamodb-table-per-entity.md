@@ -2,7 +2,7 @@
 type: pattern
 scope: system-wide
 section_path: arc42/§8-crosscutting
-last_updated: 2026-10-08
+last_updated: 2026-10-12
 status: needs-review
 tags:
   [
@@ -161,7 +161,7 @@ Event consumers (`svc-identity`'s `person.created` handler) are use cases too.
   consumer exists.
 - **Every table ships with a template test** in the owning repository pinning the key schema, the GSIs,
   the TTL attribute and the removal policy — the same discipline as the stacks in
-  `${AVILA_REPOS_ROOT}/web-subscriptions/infra/test/web-stack.test.ts` and
+  `${AVILA_REPOS_ROOT}/web-subscriptions/infra/test/stacks/web-stack.test.ts` and
   `${AVILA_REPOS_ROOT}/cdk-platform-infra/tests/infra/stacks/test_platform_stack.py`.
 
 ## Exceptions

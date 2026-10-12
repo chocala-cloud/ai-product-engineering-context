@@ -2,7 +2,7 @@
 type: reference
 scope: repo:web-subscriptions
 section_path: arc42/§1-§5
-last_updated: 2026-10-08
+last_updated: 2026-10-12
 status: needs-review
 tags:
   [web-subscriptions, frontend, nextjs, turborepo, pnpm, amplify, cdk, context]
@@ -27,7 +27,7 @@ related_docs:
 # CONTEXT.md — web-subscriptions
 
 > `status` is `needs-review`: AI-drafted from the code on 2026-09-24, updated 2026-09-27 (HEAD
-> `e0b3dd3`); SSM names updated on 2026-10-08 to the producer-repository scheme the author decided that day (the code at HEAD `e0b3dd3` still carries the earlier names; the web renames them on its branch `refactor/AVL-2-ssm-paths-by-repo`); awaiting a named human's curation (ADR-015). Verify every claim below before relying on it.
+> `e0b3dd3`); SSM names updated on 2026-10-08 to the producer-repository scheme the author decided that day; AI-drafted again from the merged code for AVL-2, AVL-3 and AVL-4 on 2026-10-12 (HEAD `feab636`: the Amplify alpha L2 rebuild, the environment slug, the mirrored test layout, the GitHub Free release gates, the under-construction landing and mock mode), with the deployed state read from both AWS accounts that day; awaiting a named human's curation (ADR-015). Verify every claim below before relying on it.
 
 Repository root: `${AVILA_REPOS_ROOT}/web-subscriptions`.
 
@@ -35,26 +35,34 @@ Implementation-level guidance for the **frontend monorepo of the avila-labs subs
 Turborepo + pnpm workspaces holding two Next.js 15.5 apps (`${AVILA_REPOS_ROOT}/web-subscriptions/apps/landing`,
 public; `${AVILA_REPOS_ROOT}/web-subscriptions/apps/subscriptions`, authenticated area), five shared
 `@repo/*` packages, and the AWS CDK workspace under `${AVILA_REPOS_ROOT}/web-subscriptions/infra` that hosts
-both apps on Amplify Hosting and, behind flags, proxies `/api/*` to `bff-web` and associates the
-platform's WAF. Only the non-inferable is recorded here
+both apps on Amplify Hosting and, behind a flag, associates the platform's WAF (the `/api/*` proxy to
+`bff-web` is target, not rebuilt since AVL-4). Only the non-inferable is recorded here
 (ADR-009); the repository's own `${AVILA_REPOS_ROOT}/web-subscriptions/README.md` and
 `${AVILA_REPOS_ROOT}/web-subscriptions/CLAUDE.md` are the first sources for anything else. Where the
 parts live is [`ARCHITECTURE.md`](ARCHITECTURE.md); the mechanisms are under
 [`patterns/`](patterns/cdk-web-stack.md).
 
-**State on 2026-09-27:** seven commits from the monorepo base (`fe564da`) to HEAD `e0b3dd3`, clean
-working tree, tags `v0.1.0` and `v0.1.1`. **Deployed:** the `ChocalaWeb-dev` stack and both dev frontends
-are deployed on every merge to `main`; the `ChocalaWeb-prod` stack and both prod frontends were released
-from the tags — verified from the AWS accounts on 2026-09-27 — with **custom domains on in both environments**
-(`dev.chocala.cloud` / `app.dev.chocala.cloud`, `chocala.cloud` / `app.chocala.cloud`) and DEV behind
-Amplify basic auth. The six commits after the base are all infrastructure and delivery fixes found on
-the first real deploys — pnpm hoisting for the Amplify build, basic auth, workflow renames, the
-tag-only release gate, the domain certificate settings and the `WebWafStack` rename; the apps' source
-did not change. The web is the **browser side of a backend-for-frontend**: it owns no Cognito
-resource and completes no login itself — that is `lambda-auth` in `bff-web`, reached through the
-Amplify `/api/*` proxy rule. On the infrastructure side the target is already in code behind flags (the
-proxy rule, the `WEB_API_URL` variable, the `us-east-1` WAF-association stack — both flags still off);
-on the app side the **session middleware** (`middleware.ts` redirecting to `/api/auth/login` when the
+**State on 2026-10-12:** HEAD `feab636` on `main`, tags `v0.1.0`, `v0.1.1` and `v0.1.2` (`1ea4057`).
+Since the bootstrap (AVL-1) three tickets merged: **AVL-2** named the SSM parameters and the GitHub token
+secret after the producer repository and bumped `next` to 15.5.27 for an audit finding; **AVL-3** turned
+the landing into an under-construction page with the Chócala palette, Sign in / Sign up links to the BFF
+login and a mock-mode flag; **AVL-4** rebuilt the infrastructure on the Amplify **alpha L2** constructs,
+renamed every stack, app, parameter and secret to the environment slug (`development` / `production`),
+mirrored the source folders in the test folders, adopted the organisation's git convention and
+documented the release gates GitHub Free allows. **Deployed (read from both AWS accounts on
+2026-10-12):** the old `ChocalaWeb-dev` / `ChocalaWeb-prod` stacks were deleted that day and
+`ChocalaWeb-development` / `ChocalaWeb-production` recreated from scratch, with **custom domains on in
+both environments** (`dev.chocala.cloud` / `app.dev.chocala.cloud`, `chocala.cloud` / `app.chocala.cloud`)
+and DEV behind Amplify basic auth; no `ChocalaWebWaf-*` stack exists. The web is the **browser side of a
+backend-for-frontend**: it owns no Cognito resource and completes no login itself — that is
+`lambda-auth` in `bff-web`, reached through the Amplify `/api/*` proxy rule. On the infrastructure side
+the WAF-association stack is in code behind `waf.enabled` (off); the proxy rule and the `WEB_API_URL`
+variable, which the L1 version had behind `webApi.enabled`, were **not rebuilt** on the alpha and return
+once `bff-web` publishes `/avila-labs/<env-slug>/bff-web/api-url`. The landing already links Sign in /
+Sign up to `/api/auth/login` (and `?screen=signup`) on the subscriptions origin through `buildAuthUrls()`
+in `${AVILA_REPOS_ROOT}/web-subscriptions/packages/utils/src/auth/auth-urls.ts`; with
+`NEXT_PUBLIC_MOCK_MODE=true` both links point at the subscriptions root instead, skipping `/api/*`.
+On the app side the **session middleware** (`middleware.ts` redirecting to `/api/auth/login` when the
 `__Host-avl-session` cookie is absent) is **not written yet** — nothing under
 `${AVILA_REPOS_ROOT}/web-subscriptions/apps/subscriptions/src` handles a session today
 ([ADR-003](../../decisions/ADR-003-authenticate-with-cognito-managed-login.md),
@@ -104,13 +112,14 @@ account:
 ```bash
 pnpm --filter @repo/infra test        # assertions on the synthesized CloudFormation templates
 aws sso login --sso-session avila-labs
-pnpm --filter @repo/infra diff:dev    # cdk diff 'ChocalaWeb*-dev' (main stack + WAF stack once waf.enabled)
+pnpm --filter @repo/infra diff:dev    # cdk diff 'ChocalaWeb*-development' (main stack + WAF stack once waf.enabled)
 pnpm --filter @repo/infra deploy:dev  # cdk deploy of the same selection (normally left to CI)
 pnpm --filter @repo/infra diff:prod --profile avila-labs-prod    # the prod pair exists; PROD is never implicit
 ```
 
-Production is released by GitHub Actions from a `vX.Y.Z` tag — there is **no approval step**; pushing
-the tag is the release decision, restricted by the `release-tags` ruleset
+Production is released by GitHub Actions from a `vX.Y.Z` tag — there is **no approval step and no tag
+ruleset**: on GitHub Free with a private repository neither exists, so pushing the tag is the release
+decision and anyone with write access can make it
 ([`infrastructure/ci-cd-github-actions.md`](../../infrastructure/ci-cd-github-actions.md)) — so run
 `diff:prod` locally before tagging: the workflow shows no diff before it deploys. The `diff:prod` /
 `deploy:prod` scripts always carry an explicit `--profile avila-labs-prod`, because direnv pins the
@@ -162,34 +171,40 @@ that needs a build script must be approved with `pnpm approve-builds` (it lands 
   login renders sign-in — never headless, the app never sees a password. The app itself does **not**
   complete the OAuth 2.0 flow: its session middleware (`middleware.ts` at the app's source root — Next 15
   name; `proxy.ts` is Next 16's — **not written yet**) redirects an unauthenticated request to
-  `/api/auth/login` on the same origin; the Amplify `/api/*` rule (in code, behind `webApi.enabled`)
+  `/api/auth/login` on the same origin; the Amplify `/api/*` rule (target; not rebuilt since AVL-4)
   delivers `/api/auth/*` to `lambda-auth` in `bff-web`, which runs the code + PKCE exchange with
   a **confidential** client, keeps the session (identity + encrypted refresh token) in the DynamoDB
   sessions table and sets the session cookie.
   Every `/api/v1/*` call from the browser is same-origin (no CORS) and is authorised by the session
   authorizer behind the proxy ([ADR-003](../../decisions/ADR-003-authenticate-with-cognito-managed-login.md),
   [`integrations/amazon-cognito.md`](../../integrations/amazon-cognito.md)).
-- **Tests** live in each package's `__tests__` folder (e.g.
-  `${AVILA_REPOS_ROOT}/web-subscriptions/packages/ui/src/__tests__`) and in
-  `${AVILA_REPOS_ROOT}/web-subscriptions/infra/test`; import `describe/it/expect` from
-  `vitest`; UI tests render with `render` from `./utils/test-utils`, which wraps `UIProvider`. Coverage
+- **Tests mirror the source folders** (AVL-4): a package's test sits under its `__tests__` folder in
+  the same sub-folder as the source — `${AVILA_REPOS_ROOT}/web-subscriptions/packages/ui/src/components/button.tsx`
+  is tested in `${AVILA_REPOS_ROOT}/web-subscriptions/packages/ui/src/__tests__/components/button.test.tsx` —
+  and the infrastructure tests mirror the stacks folder:
+  `${AVILA_REPOS_ROOT}/web-subscriptions/infra/lib/stacks/web-stack.ts` is tested in
+  `${AVILA_REPOS_ROOT}/web-subscriptions/infra/test/stacks/web-stack.test.ts`. Import
+  `describe/it/expect` from `vitest`; UI tests render with `render` from
+  `${AVILA_REPOS_ROOT}/web-subscriptions/packages/ui/src/__tests__/test-utils.tsx`, which wraps `UIProvider`. Coverage
   gate **80%** in every workspace with tests. E2E specs in each app's `e2e` folder (e.g.
   `${AVILA_REPOS_ROOT}/web-subscriptions/apps/subscriptions/e2e`); stories in
   `${AVILA_REPOS_ROOT}/web-subscriptions/packages/ui/src/components/__stories__`.
 - **Comments** only where the code cannot be understood without them (a non-obvious constraint or
   workaround), one short line; no JSDoc restating names, no section banners. Rationale goes in the
   relevant README.
-- **Commits**, as enforced by the repository today (`${AVILA_REPOS_ROOT}/web-subscriptions/.husky/commit-msg`):
-  non-empty and at least 10 characters, comment lines ignored; documented shape
-  `feat(TICKET-123) short description` — no colon after the scope. The history mixes forms: the base
-  and three fixes use `type: description` with no ticket (`fe564da`, `a2ae047`, `e8a814c`, `7dc28de`);
-  the last three use the documented no-colon form with the ticket, e.g. `refactor(AVL-1) rename
-WebEdgeStack to WebWafStack` (`e0b3dd3`). **Open question:** both differ from the organisation
-  convention in [`CONTRIBUTING.md`](../../CONTRIBUTING.md) (`type(AVL-###): Title in sentence case`,
-  branches `type/AVL-###-short-ref`) — which `cdk-platform-infra` does follow, colon included — and on
-  which `ctx-backfill` relies to discover a ticket's pull requests. Which one governs the code
-  repositories is not decided; recorded here, not resolved.
-- UI copy is Spanish (`lang="es"`); the authenticated app sets `robots: noindex, nofollow`.
+- **Commits and branches** follow the organisation convention in [`CONTRIBUTING.md`](../../CONTRIBUTING.md)
+  since AVL-4: `type(AVL-###): Title in sentence case`, branches `type/AVL-###-short-ref`, written down in
+  `${AVILA_REPOS_ROOT}/web-subscriptions/.claude/rules/git.md` and pointed to from the repository's
+  `CLAUDE.md`. The hook (`${AVILA_REPOS_ROOT}/web-subscriptions/.husky/commit-msg`) still enforces only
+  non-empty and at least 10 characters. Earlier history mixes `type: description` and the no-colon
+  `type(AVL-1) description`; from AVL-4 on, commits carry the colon form.
+- The landing's copy is **English** (`lang="en"`, AVL-3) and forced to light mode until a dark mode is
+  designed; the authenticated app's copy is Spanish (`lang="es"`) and it sets `robots: noindex, nofollow`.
+- **Mock mode** (AVL-3): `NEXT_PUBLIC_MOCK_MODE`, parsed with `z.stringbool()` in both apps' `createEnv()`
+  schemas, makes the apps skip `/api/*`. Infrastructure sets it from `mockMode` in
+  `${AVILA_REPOS_ROOT}/web-subscriptions/infra/lib/config/environments.ts` (DEV `false`, PROD unset); it is
+  inlined at build, so a change needs a deploy and then a branch rebuild — a value edited in the Amplify
+  console is overwritten by the next `cdk deploy`.
 
 ## Forbidden
 
@@ -200,23 +215,24 @@ WebEdgeStack to WebWafStack` (`e0b3dd3`). **Open question:** both differ from th
   variable. The web's client is a confidential client owned by `bff-web`; a template test asserts
   zero `AWS::Cognito::UserPool` and `AWS::Cognito::UserPoolClient` resources and no `COGNITO_` string. Never
   reintroduce a client or a client secret in this stack.
-- **Never create a WAF web ACL here** — the edge stack only _associates_ the ACL that `cdk-platform-infra`
-  publishes at `/avila-labs/<env>/cdk-platform-infra/waf/amplify-web-acl-arn` (a test asserts zero `AWS::WAFv2::WebACL`).
+- **Never create a WAF web ACL here** — the WAF stack only _associates_ the ACL that `cdk-platform-infra`
+  publishes at `/avila-labs/<env-slug>/cdk-platform-infra/waf/amplify-web-acl-arn` (a test asserts zero `AWS::WAFv2::WebACL`).
 - **Never call the web API cross-origin from the browser** — browser calls go to `/api/*` on the app's own
-  origin and the Amplify rule forwards them; only SSR code uses `WEB_API_URL` directly.
+  origin and the Amplify rule forwards them (target, once the proxy is rebuilt); only SSR code will use
+  `WEB_API_URL` directly.
 - **Never add a Next.js route under `/api`** — that prefix is the Amplify proxy's, delivered to
   `bff-web`; a route handler there would shadow the BFF (the repository's `CLAUDE.md` states
   "Next has no routes under `/api`").
 - **Never share values across repositories through CloudFormation exports** — cross-repo contracts go
-  through SSM Parameter Store, named `/avila-labs/<env>/<producer-repo>/<service-or-area>/<name>` (the producer is the exact name of
+  through SSM Parameter Store, named `/avila-labs/<env-slug>/<producer-repo>/<service-or-area>/<name>` (the producer is the exact name of
   the publishing repository — here `web-subscriptions`); secrets are `SecureString`
   parameters under the same scheme, never new Secrets Manager secrets
   ([`patterns/cross-repo-infrastructure-contracts.md`](../../patterns/cross-repo-infrastructure-contracts.md)).
   The DEV basic-auth username and password are the recorded exception: plain `String` parameters
-  (`/avila-labs/dev/web-subscriptions/basic-auth/username`, `…/password`), because `AWS::Amplify::Branch` does not
+  (`/avila-labs/development/web-subscriptions/basic-auth/username`, `…/password`), because `AWS::Amplify::Branch` does not
   accept a `SecureString` reference and Amplify returns the credentials through its own API anyway.
 - **Never push a `v*` tag as a test.** A tag matching `v*.*.*` **is** the production release; there is
-  no approval step in between ([`risks/prod-release-gate-is-the-tag-ruleset.md`](../../risks/prod-release-gate-is-the-tag-ruleset.md)).
+  no approval step and no tag ruleset in between ([`risks/prod-release-gate-is-the-tag-ruleset.md`](../../risks/prod-release-gate-is-the-tag-ruleset.md)).
 - **Never put a secret in an Amplify environment variable.** The GitHub token Amplify needs is a
   Secrets Manager dynamic reference resolved by CloudFormation — the recorded exception to the
   Parameter-Store rule; a test asserts it never appears in the template.
@@ -227,7 +243,7 @@ WebEdgeStack to WebWafStack` (`e0b3dd3`). **Open question:** both differ from th
   credentials.
 - **Never edit the generated tokens** under `${AVILA_REPOS_ROOT}/web-subscriptions/packages/design-tokens/build`
   — produced by Style Dictionary, git-ignored.
-- **Never change the CDK code without a template test** in `${AVILA_REPOS_ROOT}/web-subscriptions/infra/test/web-stack.test.ts`
+- **Never change the CDK code without a template test** in `${AVILA_REPOS_ROOT}/web-subscriptions/infra/test/stacks/web-stack.test.ts`
   (or a sibling file there).
 - Never push to the `deploy-prod` branch by hand — only the release workflow moves it
   ([`infrastructure/ci-cd-github-actions.md`](../../infrastructure/ci-cd-github-actions.md)).
@@ -265,50 +281,57 @@ WebEdgeStack to WebWafStack` (`e0b3dd3`). **Open question:** both differ from th
   silently reinstalls isolated (the cause of the first failed Amplify builds, commits `a2ae047` and
   `7dc28de`). The committed root `${AVILA_REPOS_ROOT}/web-subscriptions/.npmrc` (`node-linker=hoisted`)
   stays only because Amplify's docs require it to detect the layout; local installs remain isolated.
-- **CDK runs on `tsx`** (`${AVILA_REPOS_ROOT}/web-subscriptions/infra/cdk.json`: `tsx bin/app.ts`) — no
-  compile step, no `ts-node`. Amplify resources are **L1 constructs** (`CfnApp`, `CfnBranch`, `CfnDomain`)
-  because the L2 module is alpha ([`patterns/cdk-web-stack.md`](patterns/cdk-web-stack.md)).
+- **CDK runs on `tsx`** (`${AVILA_REPOS_ROOT}/web-subscriptions/infra/cdk.json`: `tsx bin/web.ts`) — no
+  compile step, no `ts-node`. Since AVL-4 Amplify resources use the **L2 constructs of
+  `@aws-cdk/aws-amplify-alpha`**, pinned to the exact `2.270.0-alpha.0` that matches `aws-cdk-lib 2.270.0`
+  (alpha modules have no stable API), with two workarounds: a custom `GitHubAppSourceCodeProvider` sends
+  the token as `accessToken`, and the `Next.js - SSR` framework is set on the underlying `CfnBranch`
+  ([`patterns/cdk-web-stack.md`](patterns/cdk-web-stack.md)). The `infra` workspace is on TypeScript
+  `~7.0.2`, unlike the apps.
 - **Playwright's `webServer` launches `./node_modules/.bin/next` directly, not through pnpm**, because
   pnpm does not forward `SIGTERM` and leaves the server orphaned; locally it runs `next dev`, in CI
   `next start` after `pnpm build` (`${AVILA_REPOS_ROOT}/web-subscriptions/apps/subscriptions/playwright.config.ts`).
 - **Husky** hooks: `pre-commit` → `pnpm lint-staged`; `commit-msg` → non-empty and ≥ 10 characters
   (comment lines ignored), nothing else.
-- **Stacks are selected by wildcard.** Scripts and workflows pass `'ChocalaWeb*-<env>'` to `cdk`
-  (stack IDs `ChocalaWeb-<env>` and `ChocalaWebWaf-<env>`, from the `name: 'chocala-web'` in
+- **Stacks are selected by wildcard.** Scripts and workflows pass `'ChocalaWeb*-<env-slug>'` to `cdk`
+  (stack IDs `ChocalaWeb-<env-slug>` and `ChocalaWebWaf-<env-slug>`, from the `name: 'chocala-web'` in
   `environments.ts`), so the `us-east-1` WAF stack joins automatically once `waf.enabled` is on — which
   also requires a CDK bootstrap in `us-east-1` first.
 - **DEV frontends are behind Amplify basic auth** (`basicAuth.enabled`, dev only): the username and
   password are read at deploy time from two plain `String` parameters and set on both branches through
-  `enableBasicAuth()` in `${AVILA_REPOS_ROOT}/web-subscriptions/infra/lib/constructs/amplify-next-app.ts`;
+  the alpha's `BasicAuth.fromCredentials()` in `${AVILA_REPOS_ROOT}/web-subscriptions/infra/lib/stacks/web-stack.ts`;
   PROD has no basic auth (a template test asserts both).
-- **Custom domains are on in both environments** and the certificate is left to Amplify: `CfnDomain`
-  carries no `certificateSettings` (commit `981e6fb` removed them after the first domain deploy).
+- **Custom domains are on in both environments** and the certificate is left to Amplify: the alpha's
+  `addDomain()` sets no certificate settings (Amplify-managed certificate). Recreating the stacks in AVL-4
+  required deleting the Amplify records left in each zone and waiting at least an hour before
+  re-associating the domains (`CNAMEAlreadyExistsException` otherwise), as recorded in
+  `${AVILA_REPOS_ROOT}/web-subscriptions/infra/README.md`.
 - The repository ships two Claude Code skills of its own under
   `${AVILA_REPOS_ROOT}/web-subscriptions/.claude/skills/design-tokens-workflow/SKILL.md` (palette/tenant
-  changes through the token pipeline) and a frontend→backend concept translator; its settings allow the
-  pnpm quality commands and deny reading env files.
+  changes through the token pipeline) and a frontend→backend concept translator, plus the git rule
+  `${AVILA_REPOS_ROOT}/web-subscriptions/.claude/rules/git.md`; its settings allow the pnpm quality
+  commands and deny reading env files.
 
 ## Open questions for the curator
 
-1. Commit and branch convention: repository (`feat(TICKET-123) description`, mixed with `chore: …`
-   colon forms in the history) vs organisation (`type(AVL-###): Title`, which `cdk-platform-infra`
-   follows). See Conventions.
+1. _Closed 2026-10-12:_ the repository adopted the organisation's commit and branch convention in
+   AVL-4 (see Conventions). The hook does not enforce it.
 2. `@repo/types` is declared, aliased and listed in `transpilePackages`, but no app depends on it. Keep,
    wire, or drop.
-3. The rationale behind several choices (L1 constructs, `tsx`, the BFF with a confidential client in
+3. The rationale behind several choices (the move from L1 to the alpha L2 constructs, `tsx`, the BFF with a confidential client in
    `bff-web`, `deploy-prod` branch) is written in the author's **local, unversioned** learning
    notes inside the repository's git-ignored `docs/` folder. The proposed ADRs in
    [`decisions/README.md`](../../decisions/README.md) now carry it; accept them before those notes are lost.
 4. The Amplify reverse proxy has not been proven to carry `Cookie`, `Set-Cookie` and `X-Forwarded-For`
    on an SSR app — [`risks/amplify-proxy-cookie-passthrough-unverified.md`](../../risks/amplify-proxy-cookie-passthrough-unverified.md).
-   Do not enable `webApi.enabled` before the echo test.
-5. The deploys, domains, roles and job history were verified from the AWS accounts on 2026-09-27
-   ([`infrastructure/frontend-hosting-amplify.md`](../../infrastructure/frontend-hosting-amplify.md),
-   [`infrastructure/ci-cd-github-actions.md`](../../infrastructure/ci-cd-github-actions.md)); the GitHub
-   side — the `release-tags` ruleset, the environments' variables, the run logs — was not, and needs a
-   signed-in `gh` session to confirm.
-6. The web entry repository was renamed `bff-web` on 2026-09-29, but the proxy's SSM parameter in
-   `${AVILA_REPOS_ROOT}/web-subscriptions/infra/lib/config/environments.ts` (and its tests) at HEAD
-   `e0b3dd3` is still the pre-rename `/avila-labs/<env>/bff-subscriptions/api-url`. The branch
-   `refactor/AVL-2-ssm-paths-by-repo` moves it to `/avila-labs/<env>/bff-web/api-url` with the rest of
-   the 2026-10-08 renames; merge it before `webApi.enabled` is switched on.
+   Do not rebuild the proxy rule before the echo test.
+5. The stacks, parameters and secrets were read from the AWS accounts on 2026-10-12; the prod deploy
+   role's grant on `/avila-labs/production/web-subscriptions/*` and the GitHub side — the `production`
+   environment's branch and tag policy, the variables, the run logs — were not, and need a signed-in
+   session to confirm.
+6. The repository's `${AVILA_REPOS_ROOT}/web-subscriptions/infra/README.md` still says that parameters and
+   secrets read from other repositories "keep their `dev` / `prod` paths", which the AVL-4 commit
+   `1ea4057` made untrue (the WAF ACL parameter it reads is
+   `/avila-labs/production/cdk-platform-infra/waf/amplify-web-acl-arn`); its contract table and the
+   repository's `CLAUDE.md` also still write `<env>` for the secret scheme. A fix belongs in that
+   repository.

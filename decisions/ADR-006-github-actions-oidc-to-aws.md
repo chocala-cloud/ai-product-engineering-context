@@ -2,7 +2,7 @@
 type: adr
 scope: system-wide
 section_path: arc42/§9-decisions
-last_updated: 2026-10-08
+last_updated: 2026-10-12
 status: proposed
 authors: []
 tags: [github-actions, oidc, iam, aws, credentials, security, ci-cd, sso]
@@ -29,6 +29,8 @@ related_docs:
 > AI-drafted on 2026-09-24 from the `web-subscriptions` code and the rationale its author recorded in the
 > repository's local learning notes (git-ignored). A named human must own this record — verify every claim
 > and fill **Authors** — before it is accepted (ADR-015).
+>
+> **Updated on 2026-10-12** from the merged code of `web-subscriptions` AVL-2 to AVL-4 (HEAD `feab636`): the environment slug in names, the Amplify alpha L2 rebuild without the `/api/*` proxy, the moved tests and the release gates GitHub Free allows. AI-drafted; verify before relying on it (ADR-015).
 
 ## Overview
 
@@ -77,8 +79,8 @@ under the prod role's `GitHubActions` session;
    scoped to `arn:aws:amplify:eu-west-1:<account>:apps/*/branches/deploy-prod` (and its jobs) and its SSM read to
    `parameter/avila-labs/prod/web/*` — narrower than the `Resource: *` the original design recorded; only
    the app-ID segment is a wildcard. Under the SSM naming scheme of 2026-10-08 the app IDs move to
-   `/avila-labs/prod/web-subscriptions/<app>/amplify-app-id`, so this resource must become
-   `parameter/avila-labs/prod/web-subscriptions/*` before the renamed parameters replace the old ones, or
+   `/avila-labs/production/web-subscriptions/chocala-web-<app>-production/amplify-app-id`, so this resource must become
+   `parameter/avila-labs/production/web-subscriptions/*` before the renamed parameters replace the old ones, or
    the release workflow loses its read
    ([`risks/prod-deploy-role-wildcard-permissions.md`](../risks/prod-deploy-role-wildcard-permissions.md)).
 4. **Workflows request the token and assume the role** with `aws-actions/configure-aws-credentials`, using
@@ -122,11 +124,12 @@ under the prod role's `GitHubActions` session;
 - **Risk rating:** LOW (observed on 2026-09-27: the prod role's Amplify grant is scoped to the
   `deploy-prod` branch, with only the app-ID segment left as a wildcard). Tokens are
   short-lived and minted per job; trust is scoped to repository and environment; the prod path is
-  reachable only from a `v*` tag that the `release-tags` ruleset restricts (there is no human approval —
+  reachable only from a `v*` tag or a manual run from `main`, which anyone with write access can trigger (no
+  tag ruleset exists on GitHub Free and there is no human approval —
   [`risks/prod-release-gate-is-the-tag-ruleset.md`](../risks/prod-release-gate-is-the-tag-ruleset.md)).
 - **Mitigation:** subject condition on repo **and** environment; least-privilege role (pass-through to CDK
-  roles); optionally pin the prod role's Amplify grant to the two app IDs; branch protection so only
-  reviewed code reaches the environments.
+  roles); optionally pin the prod role's Amplify grant to the two app IDs; on a paid GitHub plan, branch
+  protection and a tag ruleset so only reviewed code reaches the environments.
 
 ## Consequences
 
@@ -159,7 +162,7 @@ under the prod role's `GitHubActions` session;
 ## Next Steps
 
 - Define the OIDC provider and the deploy roles as code in `cdk-platform-infra` — the author's spec plans
-  a `GithubAccess-<env>` stack, deployed locally and outside the `Platform*-<env>` selection so that a bad
+  a `GithubAccess-<env-slug>` stack, deployed locally and outside the `Platform*-<env-slug>` selection so that a bad
   deploy cannot lock CI out — and add a role for `cdk-platform-infra` itself so its deploys leave the
   workstation.
 - Optionally pin the prod role's Amplify grant to the two concrete app IDs (published to SSM by the

@@ -2,7 +2,7 @@
 type: reference
 scope: system-wide
 section_path: arc42/§5-building-blocks
-last_updated: 2026-10-08
+last_updated: 2026-10-12
 status: needs-review
 tags:
   [
@@ -40,6 +40,8 @@ related_docs:
 # System View: Container — the request path: browser, web BFF and the two API entries
 
 > `status` is `needs-review`: AI-drafted on 2026-09-25 from the target architecture the author fixed on 2026-09-24 and from the `web-subscriptions` code (base commit `fe564da`), updated 2026-09-27 and revised 2026-09-29 with ADR-007's removal of the `web-api.<zone>` distribution; awaiting a named human's curation (ADR-015). Verify every claim below before relying on it.
+>
+> Updated on 2026-10-12 from the merged code of `web-subscriptions` AVL-2 to AVL-4 (HEAD `feab636`) and `cdk-platform-infra` AVL-2 plus its unmerged branch `feat/AVL-3-cognito-setup` (declared the standard by the author): environment-slug names, the Amplify alpha L2 rebuild without the `/api/*` proxy, the wildcard certificate, the GitHub Free release gates; deployed state read from both accounts that day. AI-drafted; verify before relying on it (ADR-015).
 
 ## Summary
 
@@ -47,7 +49,7 @@ This is the C4 **Container** view (arc42 §5, level 1) of **one thing only: the 
 
 **As-of scope.** Two boxes have code and are deployed (verified from both accounts on 2026-09-27):
 
-- the `web-subscriptions` box: the two Amplify apps on their custom domains (HEAD `e0b3dd3`), with the subscriptions app's `/api/*` proxy rule and the WAF association in code **behind flags that are off**;
+- the `web-subscriptions` box: the two Amplify apps on their custom domains (HEAD `feab636`), with the WAF association in code **behind a flag that is off** and the subscriptions app's `/api/*` proxy rule **not in code** since the AVL-4 rebuild of 2026-10-12;
 - the Route 53 zones, imported by `cdk-platform-infra` (HEAD `f09e6cf`).
 
 Everything else is **target**, with no code and `proposed` decisions: Cognito managed login, the web API with its two authorizers, `lambda-auth`, the sessions table, the Lambdas, Cedar, the data tables, and the mobile app's public entry.
@@ -62,7 +64,7 @@ One row per box in the diagram; the owning repository is the lane the box sits i
 | **Browser**                                     | A BFF client: it holds the opaque `__Host-avl-session` cookie and nothing else — never a token.                                                                                                                                                                     | —                                | —                                                                                              |
 | **Amplify WAF** (native, one ACL for both apps) | Sees the user's real IP and runs every IP-aware rule. On the requests it allows, it **inserts the origin header** `x-amzn-waf-origin-verify`, and it blocks inbound `x-amzn-waf-` headers ([ADR-010](../decisions/ADR-010-waf-per-entry.md)).                       | target (association flagged off) | ACL: `cdk-platform-infra`; association: `web-subscriptions`                                    |
 | **Amplify · landing** `chocala.cloud`           | The public site. In the target it proxies `/api/<*>` to the web API for anonymous reads, such as plans.                                                                                                                                                             | current (proxy target)           | `web-subscriptions` — `${AVILA_REPOS_ROOT}/web-subscriptions/apps/landing`                     |
-| **Amplify · subscriptions** `app.chocala.cloud` | The authenticated area: Next.js SSR, and the **proxy rule** `/api/<*>` → `<web API URL>/<*>`. The rule is an Amplify Hosting rewrite with status `200`, behind `webApi.enabled`, which is off.                                                                      | current (proxy flagged)          | `web-subscriptions` — `${AVILA_REPOS_ROOT}/web-subscriptions/infra/lib/stacks/web-stack.ts`    |
+| **Amplify · subscriptions** `app.chocala.cloud` | The authenticated area: Next.js SSR, and the **proxy rule** `/api/<*>` → `<web API URL>/<*>`. The rule is an Amplify Hosting rewrite with status `200`; the L1 stack had it behind `webApi.enabled` (off), and the AVL-4 rebuild dropped it until `bff-web` exists. | current (proxy target)           | `web-subscriptions` — `${AVILA_REPOS_ROOT}/web-subscriptions/infra/lib/stacks/web-stack.ts`    |
 | **HTTP API · web**                              | API Gateway HTTP API on its **default `execute-api` URL**, published in SSM, with no custom domain and no CloudFront. `/auth/*` and anonymous `/v1/*` go through the origin authorizer; `/v1/*` with a session goes through the session authorizer.                 | target                           | `bff-web` (registered; no code)                                                                |
 | **authorizer** (origin)                         | Header-only Lambda authorizer: validates `x-amzn-waf-origin-verify`, with its decisions cached, and returns no principal. Guards `/auth/*` and the anonymous reads.                                                                                                 | target                           | `bff-web`                                                                                      |
 | **authorizer** (session)                        | Validates the origin header first. Then it turns the cookie into a session read from DynamoDB and checks the caller's membership in the organization named by `X-Org-Id` (both cached), building the user context `{ identityId, personId?, orgId?, role?, via? }`. | target                           | `bff-web`                                                                                      |
@@ -188,10 +190,10 @@ flowchart LR
 ## Current vs Target
 
 - **Current (code, deployed):**
-  - the two Amplify apps in `web-subscriptions` (HEAD `e0b3dd3`) on `<zone>` and `app.<zone>`;
-  - the Route 53 zones imported by `cdk-platform-infra` (HEAD `f09e6cf`) that resolve them.
+  - the two Amplify apps in `web-subscriptions` (HEAD `feab636`) on `<zone>` and `app.<zone>`;
+  - the Route 53 zones imported by `cdk-platform-infra` (`main` `b508590`, deployed from branch `feat/AVL-3-cognito-setup`) that resolve them.
 
-  The subscriptions app's `/api/<*>` proxy rule and the WAF association are in the web code behind `webApi.enabled` and `waf.enabled`, both off. The landing's proxy rule and the session middleware are not written.
+  The WAF association is in the web code behind `waf.enabled`, off. The subscriptions app's `/api/<*>` proxy rule was in code behind `webApi.enabled` until the AVL-4 rebuild of 2026-10-12 and is target again; the landing's proxy rule and the session middleware are not written.
 
 - **Target (no code, decisions `proposed`):**
   - everything in the `bff-web` and backend-services lanes;
@@ -202,7 +204,7 @@ flowchart LR
 
 - **Open items** live in the decisions:
   - [ADR-003](../decisions/ADR-003-authenticate-with-cognito-managed-login.md): user context, session standard, local sign-in.
-  - [ADR-007](../decisions/ADR-007-api-entries-cloudfront-waf-http-apis.md): anonymous routes, the proxy test including the WAF-inserted header, the mobile repository. Where the web secret is stored was settled on 2026-10-08 (Secrets Manager, `avila-labs/<env>/cdk-platform-infra/waf/origin-verify`).
+  - [ADR-007](../decisions/ADR-007-api-entries-cloudfront-waf-http-apis.md): anonymous routes, the proxy test including the WAF-inserted header, the mobile repository. Where the web secret is stored was settled on 2026-10-08 (Secrets Manager, `avila-labs/<env-slug>/cdk-platform-infra/waf/origin-verify`).
   - [ADR-009](../decisions/ADR-009-authorization-with-cedar-policies.md): policy location.
   - [ADR-010](../decisions/ADR-010-waf-per-entry.md): the ownership split and the `api.*` entry's rule set. The Amplify ACL's rule groups and the dev allowlist scope (it covers the dev landing too) were settled on 2026-10-08.
 

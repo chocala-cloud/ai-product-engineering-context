@@ -2,7 +2,7 @@
 type: adr
 scope: system-wide
 section_path: arc42/§9-decisions
-last_updated: 2026-10-08
+last_updated: 2026-10-12
 status: proposed
 authors: []
 tags:
@@ -77,7 +77,7 @@ A single WAF policy would be wrong for one of them. That is also why ADR-007's r
 
 On 2026-09-27 the Amplify apps are deployed **without** any WAF. The web's `waf.enabled` flag is off in
 both environments, because `cdk-platform-infra` has not created the Amplify web ACL yet. Its spec plans
-the ACL in a `PlatformGlobal-<env>` stack (`us-east-1`), publishing `/avila-labs/<env>/cdk-platform-infra/waf/amplify-web-acl-arn`,
+the ACL in a `PlatformGlobal-<env-slug>` stack (`us-east-1`), publishing `/avila-labs/<env-slug>/cdk-platform-infra/waf/amplify-web-acl-arn`,
 with five rules:
 
 - blocked IP sets;
@@ -118,7 +118,7 @@ The author fixed the Amplify ACL's concrete rules on 2026-10-08 (decision point 
      name starts with `x-amzn-waf-`, keeps the mark from being forged. This follows
      [AWS's advice](https://docs.aws.amazon.com/waf/latest/developerguide/customizing-the-incoming-request.html).
    - The header's value is the web entry's secret — the Secrets Manager secret
-     `avila-labs/<env>/cdk-platform-infra/waf/origin-verify`, resolved into the ACL through a
+     `avila-labs/<env-slug>/cdk-platform-infra/waf/origin-verify`, resolved into the ACL through a
      `secretsmanager` dynamic reference (ADR-007, decision point 5) — and the web API's authorizers
      validate it.
    - One ACL serves both Amplify apps, so both carry the same value.

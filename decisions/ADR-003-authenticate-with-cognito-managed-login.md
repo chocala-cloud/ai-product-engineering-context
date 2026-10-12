@@ -2,7 +2,7 @@
 type: adr
 scope: system-wide
 section_path: arc42/§9-decisions
-last_updated: 2026-10-08
+last_updated: 2026-10-12
 status: proposed
 authors: []
 tags:
@@ -51,6 +51,8 @@ related_docs:
 > Next.js app; that draft is Alternative A below. Amended on 2026-09-28 with the author's decisions on what
 > the session holds, the stateless login cookie and the organization vocabulary of
 > [ADR-012](ADR-012-organizations-resolved-by-authorizers.md).
+>
+> **Updated on 2026-10-12** from the merged code of `web-subscriptions` AVL-2 to AVL-4 (HEAD `feab636`) and `cdk-platform-infra` AVL-2 (merged) and AVL-3 (branch `feat/AVL-3-cognito-setup`, unmerged, declared the standard by the author): the environment slug `development` / `production` in stack, parameter and secret names, the Amplify alpha L2 rebuild without the `/api/*` proxy, and the moved tests. AI-drafted; verify before relying on it (ADR-015).
 
 ## Overview
 
@@ -93,13 +95,12 @@ the app side at HEAD `e0b3dd3` (2026-09-27):
 
 - **The web side has already been unwound.** The public-client construct of the earlier draft is gone;
   `${AVILA_REPOS_ROOT}/web-subscriptions/infra/lib/stacks/web-stack.ts` creates no Cognito resource and
-  injects no `COGNITO_*` variable, and `${AVILA_REPOS_ROOT}/web-subscriptions/infra/test/web-stack.test.ts`
+  injects no `COGNITO_*` variable, and `${AVILA_REPOS_ROOT}/web-subscriptions/infra/test/stacks/web-stack.test.ts`
   asserts exactly that (no `AWS::Cognito::UserPool`, no `AWS::Cognito::UserPoolClient`, no `COGNITO_` string
-  in the template). The `/api/*` proxy exists as an Amplify Hosting rewrite rule — `/api/<*>` → `<BFF
-url>/<*>` with status `200`, added through `addRewrite()` in
-  `${AVILA_REPOS_ROOT}/web-subscriptions/infra/lib/constructs/amplify-next-app.ts` — behind the
-  `webApi.enabled` flag (off in both environments), which also reads the BFF's URL from SSM and exposes it
-  to the SSR as `WEB_API_URL`; `${AVILA_REPOS_ROOT}/web-subscriptions/apps/subscriptions/src/lib/config/env.ts`
+  in the template). The `/api/*` proxy was written as an Amplify Hosting rewrite rule — `/api/<*>` → `<BFF
+url>/<*>` with status `200` — behind a `webApi.enabled` flag (off in both environments) that also read the
+  BFF's URL from SSM and exposed it to the SSR as `WEB_API_URL`; the AVL-4 rebuild on the Amplify alpha
+  constructs (2026-10-12) did not carry it over, and it returns once `bff-web` publishes its URL; `${AVILA_REPOS_ROOT}/web-subscriptions/apps/subscriptions/src/lib/config/env.ts`
   declares `WEB_API_URL` optional until the BFF exists. The session middleware is **not** written yet.
 - **The BFF repository is `bff-web`** — the web repository names it (its `README.md`, `CLAUDE.md`
   and `${AVILA_REPOS_ROOT}/web-subscriptions/infra/README.md`) and the author confirmed it on 2026-09-24. It
@@ -107,8 +108,8 @@ url>/<*>` with status `200`, added through `addRewrite()` in
   sessions table, no confidential client. It is registered in [`repos.md`](../repos.md) as a planned
   repository.
 - **The web is deployed** in both environments on its custom domains (verified from the accounts on
-  2026-09-27), still with
-  `webApi.enabled` off: no login path exists yet, because nothing on the API side exists.
+  2026-10-12), with no proxy rule: no login path exists yet, although the landing already links Sign in /
+  Sign up to `/api/auth/login` on the subscriptions origin (AVL-3); because nothing on the API side exists.
 - The author's local design note of 2026-09-24 (git-ignored in the web repository) records the rationale
   and the flows this record follows; the session lifecycle below is this record's proposal, amended by the
   author on 2026-09-28. The **organization model** the authorizers resolve against — one organization
@@ -137,12 +138,12 @@ url>/<*>` with status `200`, added through `addRewrite()` in
    store holds login state: nothing to revoke, nothing to expire.
 4. **A confidential client, owned by `bff-web`.** The web's Cognito app client has a secret; the
    secret is an SSM Parameter Store **SecureString** parameter — proposed name
-   `/avila-labs/<env>/bff-web/cognito-client-secret` — read at runtime by `lambda-auth`'s role
+   `/avila-labs/<env-slug>/bff-web/cognito-client-secret` — read at runtime by `lambda-auth`'s role
    (secrets live in Parameter Store, not Secrets Manager —
    [ADR-002](ADR-002-cross-repo-contracts-via-ssm-parameter-store.md)). The client, like `lambda-auth`,
    belongs to the BFF repository — not to `web-subscriptions`, which owns no Cognito resource. The BFF
    registers `app.<zone>/api/auth/callback` and the landing URL on the client by reading the parameters the
-   web publishes, `/avila-labs/<env>/web-subscriptions/subscriptions/url` and `/avila-labs/<env>/web-subscriptions/landing/url`
+   web publishes, `/avila-labs/<env-slug>/web-subscriptions/chocala-web-subscriptions-<env-slug>/url` and `/avila-labs/<env-slug>/web-subscriptions/chocala-web-landing-<env-slug>/url`
    (declared in the web repository's `${AVILA_REPOS_ROOT}/web-subscriptions/infra/README.md`).
 5. **The session holds the identity, the person once it exists, and the refresh token — nothing else.**
    From the token response `lambda-auth` reads the `sub` claim and looks it up in `svc-identity`'s

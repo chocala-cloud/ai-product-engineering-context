@@ -2,7 +2,7 @@
 type: pattern
 scope: repo:web-subscriptions
 section_path: arc42/§8-crosscutting
-last_updated: 2026-09-24
+last_updated: 2026-10-12
 status: needs-review
 tags: [web-subscriptions, errors, AppError, ErrorMapper, user-facing-messages]
 related_docs:
@@ -14,7 +14,7 @@ related_docs:
 
 # Pattern: Typed error hierarchy and user-facing mapping
 
-> `status` is `needs-review`: AI-drafted from the code on 2026-09-24; awaiting a named human's
+> `status` is `needs-review`: AI-drafted from the code on 2026-09-24; test path updated from the merged code for AVL-4 on 2026-10-12; awaiting a named human's
 > curation (ADR-015). Verify every claim below before relying on it.
 
 ## Summary
@@ -55,7 +55,7 @@ domain-specific codes constructs its own `ErrorMapper({ messages: { PLAN_NOT_FOU
 package README shows.
 
 Everything is exported from `${AVILA_REPOS_ROOT}/web-subscriptions/packages/utils/src/index.ts`; tests
-live in `${AVILA_REPOS_ROOT}/web-subscriptions/packages/utils/src/__tests__` and count toward the 80% coverage gate.
+live in `${AVILA_REPOS_ROOT}/web-subscriptions/packages/utils/src/__tests__/errors/errors.test.ts` (tests mirror the source folders since AVL-4) and count toward the 80% coverage gate.
 
 **Where it is used today:** only `createEnv()` throws `ConfigurationError`. No component or route
 handler maps errors yet — the pattern is in place ahead of the first backend integration.
