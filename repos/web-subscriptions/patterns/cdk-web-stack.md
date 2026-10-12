@@ -226,12 +226,11 @@ session middleware in `${AVILA_REPOS_ROOT}/web-subscriptions/apps/subscriptions`
 
 ## Exceptions
 
-- The move from L1 to the alpha L2 (AVL-4) reverses the choice recorded in
-  [ADR-004](../../../decisions/ADR-004-host-frontends-on-amplify-hosting.md), which kept L1 because the
-  L2 module is alpha. The merged code and its README record **what** the alpha requires (the exact pin,
-  the `accessToken` provider, the framework escape hatch, previews off), not **why** it was preferred;
-  `tsx` as the runner remains the author's reported choice (no compile step). Treat both rationales as
-  **reported, not verified**.
+- The alpha L2 constructs are the decided choice
+  ([ADR-004](../../../decisions/ADR-004-host-frontends-on-amplify-hosting.md), confirmed by the author on
+  2026-10-12), replacing the earlier L1 `AmplifyNextApp`; the exact pin, the `accessToken` provider, the
+  framework escape hatch and previews off are part of that decision. `tsx` as the runner remains the
+  author's reported choice (no compile step), **reported, not verified**.
 - `mockMode` is inlined at build time: changing it means editing `environments.ts`, deploying, then
   rebuilding the branch; a value edited in the Amplify console is overwritten by the next `cdk deploy`.
 - `waf` is off in both environments until `cdk-platform-infra` publishes the web ACL; `domain` is on in
@@ -260,8 +259,7 @@ session middleware in `${AVILA_REPOS_ROOT}/web-subscriptions/apps/subscriptions`
   the BFF login; why this stack owns no Cognito client and, once the rule is rebuilt, proxies `/api/*`
   to `bff-web`.
 - [`decisions/ADR-004-host-frontends-on-amplify-hosting.md`](../../../decisions/ADR-004-host-frontends-on-amplify-hosting.md) —
-  Amplify `WEB_COMPUTE` as the hosting target, and the construct-level choice the AVL-4 rebuild
-  reversed.
+  Amplify `WEB_COMPUTE` as the hosting target, and the alpha L2 constructs it is built with.
 - [`decisions/ADR-010-waf-per-entry.md`](../../../decisions/ADR-010-waf-per-entry.md) — the rules the
   associated web ACL applies at the Amplify entry.
 - [`integrations/amazon-cognito.md`](../../../integrations/amazon-cognito.md) — the identity provider

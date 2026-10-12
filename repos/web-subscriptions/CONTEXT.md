@@ -326,9 +326,9 @@ that needs a build script must be approved with `pnpm approve-builds` (it lands 
    on an SSR app — [`risks/amplify-proxy-cookie-passthrough-unverified.md`](../../risks/amplify-proxy-cookie-passthrough-unverified.md).
    Do not rebuild the proxy rule before the echo test.
 5. The stacks, parameters and secrets were read from the AWS accounts on 2026-10-12; the prod deploy
-   role's grant on `/avila-labs/production/web-subscriptions/*` and the GitHub side — the `production`
-   environment's branch and tag policy, the variables, the run logs — were not, and need a signed-in
-   session to confirm.
+   role's grant on `/avila-labs/production/web-subscriptions/*` was updated by the author that day (not
+   read from IAM here). The GitHub side — the `production` environment's branch and tag policy, the
+   variables, the run logs — was not read and needs a signed-in session to confirm.
 6. The repository's `${AVILA_REPOS_ROOT}/web-subscriptions/infra/README.md` still says that parameters and
    secrets read from other repositories "keep their `dev` / `prod` paths", which the AVL-4 commit
    `1ea4057` made untrue (the WAF ACL parameter it reads is
