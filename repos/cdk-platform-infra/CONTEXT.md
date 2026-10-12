@@ -2,7 +2,7 @@
 type: reference
 scope: repo:cdk-platform-infra
 section_path: arc42/§1-§5
-last_updated: 2026-10-08
+last_updated: 2026-10-12
 status: needs-review
 tags:
   [cdk-platform-infra, platform, cdk, python, uv, route53, dns, ssm, context]
@@ -24,7 +24,8 @@ related_docs:
 # CONTEXT.md — cdk-platform-infra
 
 > `status` is `needs-review`: AI-drafted from the code on 2026-09-27, SSM names updated on 2026-10-08 to
-> the producer-repository scheme the author decided that day; awaiting a named human's
+> the producer-repository scheme the author decided that day, and the planned WAF toggles added on
+> 2026-10-12; awaiting a named human's
 > curation (ADR-015). Verify every claim below before relying on it.
 
 Repository root: `${AVILA_REPOS_ROOT}/cdk-platform-infra`.
@@ -59,6 +60,24 @@ a replica in `eu-west-1`, its name published by `Platform-<env>` at
 `/avila-labs/<env>/cdk-platform-infra/waf/origin-verify-secret-name` — decided 2026-10-08), the
 Cognito User Pool with its managed-login domains, a `GithubAccess-<env>` stack with the OIDC deploy role
 — is **planned** in the author's git-ignored design notes and has no code.
+
+**WAF cost toggles (decided 2026-10-12, planned, no code —
+[ADR-010](../../decisions/ADR-010-waf-per-entry.md)).** Two per-environment settings, both off in dev and
+prod to begin with:
+
+- **`waf.enabled`.** On, it creates the Amplify web ACL in `PlatformGlobal-<env>`, with its blocklist IP
+  sets, its per-IP rate limit and the AWS managed rule groups. It also publishes
+  `/avila-labs/<env>/cdk-platform-infra/waf/amplify-web-acl-arn`. Off, nothing WAF-related exists.
+- **The origin-verify mode, `off | insert | enforce`.** It requires `waf.enabled` unless it is `off`.
+  `insert` and `enforce` make the ACL's default Allow action insert `x-amzn-waf-origin-verify` and add the
+  anti-spoofing rule at priority 0. `Platform-<env>` publishes the mode at
+  `/avila-labs/<env>/cdk-platform-infra/waf/origin-verify-mode`, and `bff-web`'s authorizers enforce
+  the header only on `enforce`.
+
+The origin secret and `/avila-labs/<env>/cdk-platform-infra/waf/origin-verify-secret-name` exist whatever
+the toggles say. A deleted Secrets Manager secret keeps its name reserved for 7–30 days, which would
+make re-enabling fail. There is no dev IP allowlist: dev is gated by `web-subscriptions`' Amplify basic
+auth.
 
 ## Commands
 
@@ -127,7 +146,8 @@ newcomer would not guess:
   A refactor is proven by an **empty `make diff-prod`**.
 - **Every published SSM path is pinned by an exact-name assertion** in the stack's test; renaming or
   removing one is a breaking change for its consumers (`/avila-labs/<env>/cdk-platform-infra/waf/amplify-web-acl-arn` is
-  already read by `web-subscriptions`, before it exists here).
+  already read by `web-subscriptions`, before it exists here; once it exists, it is published only
+  while `waf.enabled` is on).
 - **Stateful resources keep `RemovalPolicy.RETAIN` and deletion protection in every environment**; the
   first one will be the User Pool. CloudFront-scope resources (certificates for CloudFront or Cognito
   custom domains, `CLOUDFRONT` web ACLs) go only in the planned `PlatformGlobalStack` (`us-east-1`).
@@ -165,6 +185,12 @@ dev zone delegation` — the organisation convention of [`CONTRIBUTING.md`](../.
   command always carries `--profile avila-labs-prod`.
 - **Never deploy dev before prod on a change that touches the delegation or a DNS-validated
   certificate.**
+- **Never switch `waf.enabled` off while `web-subscriptions` still has its own `waf.enabled` on**. Its
+  association reads the ARN parameter and references the ACL. Switching on goes the other way: the
+  platform first.
+- **Never move the origin-verify mode more than one step at a time** (`off` ↔ `insert` ↔ `enforce`).
+  Never leave `enforce` before `bff-web` has redeployed with `insert`, or every web API request is
+  refused. Never delete the origin secret to save cost.
 - Never commit `.env*`, `dotenvs/` or `docs/` — all git-ignored; `docs/` holds the author's local
   specs and learning notes and is copied into each worktree, never versioned.
 

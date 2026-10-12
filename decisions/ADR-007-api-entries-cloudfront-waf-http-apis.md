@@ -2,7 +2,7 @@
 type: adr
 scope: system-wide
 section_path: arc42/§9-decisions
-last_updated: 2026-10-08
+last_updated: 2026-10-12
 status: proposed
 authors: []
 tags:
@@ -41,14 +41,17 @@ related_docs:
 # ADR-007: Expose the platform API as API Gateway HTTP APIs — the web API reached only through the Amplify apps' `/api/*` proxy, with the origin header inserted by Amplify's WAF, and a CloudFront + WAF public entry `api.<zone>` reserved for the mobile app
 
 **Status:** Proposed
-**Date:** 2026-09-24 (revised 2026-09-29 and 2026-10-08)
+**Date:** 2026-09-24 (revised 2026-09-29, 2026-10-08 and 2026-10-12)
 **Authors:** _to be named before acceptance_
 **Supersedes:** —
 
 > AI-drafted on 2026-09-24 from the architecture views the author supplied that day, and **revised on
 > 2026-09-29** after a design review with the author that removed the `web-api.<zone>` CloudFront
 > distribution (see _Revision of 2026-09-29_ below). **Revised again on 2026-10-08**, when the author
-> decided where the web entry's secret value is stored (open item 7, now closed). A named human must own
+> decided where the web entry's secret value is stored (open item 7, now closed). **Revised on
+> 2026-10-12**, when the author made the web entry's origin verification a cost-driven toggle: an
+> origin-verify mode `off | insert | enforce` published by `cdk-platform-infra`, enforced by the
+> authorizers only in `enforce`, with the secret kept in every environment. A named human must own
 > this record — verify every claim and fill **Authors** — before it is accepted (ADR-015). The file name keeps its original slug so
 > the links to it stay stable.
 
@@ -62,7 +65,10 @@ clients use them:
   `/api/*` server-side to the **HTTP API · web** on its default `execute-api` URL. There is **no
   CloudFront distribution of our own and no custom domain** on this path. Amplify's native WAF sees the
   real user, applies every rule, and **inserts the secret origin header** `x-amzn-waf-origin-verify` on
-  the requests it allows. The API's authorizers validate that header before anything else.
+  the requests it allows. The API's authorizers validate that header before anything else. Since
+  2026-10-12 all of this is switched by `cdk-platform-infra` and starts off: the ACL exists only with
+  `waf.enabled`, and the header is inserted in origin-verify modes `insert` and `enforce`. It is
+  validated only in `enforce` (decision point 5).
 - **The public entry** `api.<zone>`. It is a CloudFront + WAF distribution in front of the **HTTP API ·
   public**, and it is **reserved for the mobile app**. It is not built until the mobile app exists.
   There, CloudFront adds the origin header `x-origin-verify`, and a single Lambda authorizer checks it
@@ -183,8 +189,25 @@ mitigated).
      header starting with `x-amzn-waf-`, following AWS's own advice, so the header cannot be forged
      upstream.
    - **Public entry.** CloudFront adds `x-origin-verify`.
-   - **Who validates it.** The **authorizers**, as their first step: `401` when the header is missing,
-     `403` when its value does not match. No WAF can do it, because AWS WAF cannot be associated with an
+   - **The origin-verify mode** (decided 2026-10-12, [ADR-010](ADR-010-waf-per-entry.md) decision
+     point 7) is `off`, `insert` or `enforce`.
+     - `cdk-platform-infra` publishes it at
+       `/avila-labs/<env>/cdk-platform-infra/waf/origin-verify-mode` from `Platform-<env>`
+       (`eu-west-1`).
+     - In `insert` and `enforce` the Amplify web ACL inserts the header and blocks forged `x-amzn-waf-`
+       headers. In `off` it does neither. Any mode other than `off` requires the platform's
+       `waf.enabled`.
+     - `bff-web`'s authorizers **require and validate the header only when the mode is `enforce`**. In
+       `off` and `insert` they neither require nor reject it.
+     - **Rollout without dropping requests:** `off` → `insert` (and `web-subscriptions` associates the
+       ACL) → `enforce`; disabling runs the same steps in reverse. The authorizers start requiring the
+       header only after the ACL already inserts it, and stop before it no longer does.
+     - SSM values are read at deploy time
+       ([ADR-002](ADR-002-cross-repo-contracts-via-ssm-parameter-store.md)), so `bff-web` redeploys
+       after each move of the mode.
+     - **Initial mode:** `off`.
+   - **Who validates it.** The **authorizers**, as their first step and in `enforce` mode: `401` when the
+     header is missing, `403` when its value does not match. No WAF can do it, because AWS WAF cannot be associated with an
      HTTP API, only with a REST API (verified against the AWS documentation on 2026-09-24, see References).
    - **The web HTTP API has two authorizers, attached per route:**
      - The **origin authorizer** is a header-only Lambda authorizer. Its identity source is the origin
@@ -193,8 +216,8 @@ mitigated).
      - The **session authorizer** checks the header, then turns the `__Host-avl-session` cookie into the
        user context. Its identity sources are the header and the cookie. It guards every route that needs
        a session.
-   - **Why a missing header costs nothing.** Because every route declares the header as an identity
-     source, a request without it is refused by API Gateway **before any Lambda runs**. That behaviour is
+   - **Why a missing header costs nothing.** In `enforce` mode every route declares the header as an
+     identity source, and so a request without it is refused by API Gateway **before any Lambda runs**. That behaviour is
      documented for HTTP API Lambda authorizers.
    - **The public API has one authorizer.** It checks `x-origin-verify`, then validates the JWT and builds
      the context.
@@ -202,21 +225,23 @@ mitigated).
      - Each entry has its **own** secret value.
      - The web entry's value is the Secrets Manager secret
        `avila-labs/<env>/cdk-platform-infra/waf/origin-verify` (decided on 2026-10-08). `cdk-platform-infra`
-       creates it in `PlatformGlobal-<env>` (`us-east-1`) with a generated value and `RemovalPolicy.RETAIN`,
-       and the Amplify web ACL (ADR-010) takes the header value from a `{{resolve:secretsmanager:…}}`
+       creates it in `PlatformGlobal-<env>` (`us-east-1`) with a generated value and `RemovalPolicy.RETAIN`.
+       It exists in every environment whatever `waf.enabled` and the mode say. A deleted secret's name
+       stays reserved for 7–30 days, which would make re-enabling fail (ADR-010, decision point 8). The
+       Amplify web ACL (ADR-010) takes the header value from a `{{resolve:secretsmanager:…}}`
        dynamic reference. CloudFormation cannot resolve an `ssm-secure` reference in
        `AWS::WAFv2::WebACL`, so this is a recorded exception to the Parameter-Store rule of
        [ADR-002](ADR-002-cross-repo-contracts-via-ssm-parameter-store.md).
      - A Secrets Manager **replica in `eu-west-1`** is what the web authorizers read at runtime. They find
        its name at `/avila-labs/<env>/cdk-platform-infra/waf/origin-verify-secret-name`, which
-       `Platform-<env>` (`eu-west-1`) publishes.
+       `Platform-<env>` (`eu-west-1`) always publishes.
      - Rotation is a manual runbook: `put-secret-value`, then redeploy `PlatformGlobal-<env>` pinning the
        new version. During the overlap the authorizers accept both `AWSCURRENT` and `AWSPREVIOUS`.
 6. **The browser reaches the web API only through its own origin's proxy.**
    - The subscriptions app sends `/api/v1/…` and `/api/auth/…` with the session cookie, and no CORS.
    - The landing sends only anonymous `/api/v1/…` reads.
-   - Amplify's WAF applies the IP-aware rules on that hop with the real client IP, and inserts the origin
-     header.
+   - Amplify's WAF, once `waf.enabled` is on, applies the IP-aware rules on that hop with the real
+     client IP. In origin-verify modes `insert` and `enforce` it also inserts the origin header.
 7. **Caching through the Amplify proxy is the API's responsibility.**
    - Proxy responses use the app's Amplify cache policy, with a default TTL of `0`. So nothing is cached
      unless the API says so with `Cache-Control`.
@@ -292,7 +317,8 @@ flowchart LR
 Read left to right:
 
 - **Browser to the web API.** The browser calls only its Amplify origin. The Amplify WAF applies its
-  rules and inserts the origin header on the requests it allows. The Amplify proxy then forwards `/api/*`
+  rules and inserts the origin header on the requests it allows. That is the target with
+  `waf.enabled` on and the mode at `enforce`; both start off (decision point 5). The Amplify proxy then forwards `/api/*`
   to the web HTTP API's default URL.
 - **Inside the web API.** The origin authorizer guards `/auth/*` and the anonymous reads. The session
   authorizer guards everything that needs a session, reading the `sessions` table. `lambda-auth` writes
@@ -396,9 +422,11 @@ Read left to right:
     Gateway throttle, which the whole account shares.
   - Confidentiality: session lookups, and a session response cached for the wrong user.
 - **Risk rating:** MEDIUM until the proxy passthrough of open item 5 is proven and the first deploy
-  shows the authorizers refusing header-less requests.
+  shows the authorizers refusing header-less requests. While the origin-verify mode is not `enforce` —
+  and it starts `off` — the origin header protects nothing.
 - **Mitigation:**
-  - The origin header is an identity source of every web route, so a request without it costs no Lambda.
+  - In `enforce` mode the origin header is an identity source of every web route, so a request without
+    it costs no Lambda.
   - The header is inserted only by the WAF that sees the real user, which also blocks spoofed
     `x-amzn-waf-` headers.
   - One secret per entry; rotation with a bounded overlap (`AWSCURRENT` and `AWSPREVIOUS` accepted).
@@ -432,6 +460,11 @@ Read left to right:
   Lambda runs, but it still spends the API Gateway throttle.
 - The web API has two authorizers to build and test, and every new route must pick one; a route with
   none would be open to anyone who learns the URL.
+- Until the origin-verify mode is `enforce`, nothing ties a request to the Amplify entry. The anonymous
+  routes and `/auth/*` are then open to anyone who learns the `execute-api` URL, and the session routes
+  rest on the session check alone. The mode starts `off`, for cost (decision point 5).
+- Moving the mode is an ordered change across `cdk-platform-infra`, `web-subscriptions` and `bff-web`.
+  `bff-web` must redeploy after each step to read the new value.
 - The web app depends on an endpoint URL it does not own. If `bff-web` replaces the HTTP API, the id
   changes and the web stack must redeploy to pick up the new SSM value.
 
@@ -443,19 +476,24 @@ Read left to right:
 - The web HTTP API is reached **only** through the Amplify apps' `/api/*` proxy, on its default
   `execute-api` URL published in SSM. It gets no custom domain and no CloudFront distribution, and the URL
   is never given to a browser or used as a CORS origin.
-- **Every route of the web HTTP API has an authorizer that validates the origin header before any other
-  work** (`401` missing, `403` mismatch), and declares the header as an identity source:
+- **Every route of the web HTTP API has an authorizer.** When the published origin-verify mode is
+  `enforce`, that authorizer **validates the origin header before any other work** (`401` missing,
+  `403` mismatch), and declares the header as an identity source. In `off` and `insert` it neither
+  requires nor rejects the header. The authorizers are:
   - the origin authorizer for `/auth/*` and the anonymous reads;
   - the session authorizer for everything that needs a session.
 
   No route of the web API is left without an authorizer, and no WAF rule is relied on for the check.
 
-- The origin header of the web entry is inserted by the Amplify web ACL, which also blocks inbound
-  `x-amzn-waf-` headers. The origin header of the public entry is added by its CloudFront distribution.
+- The origin header of the web entry is inserted by the Amplify web ACL in modes `insert` and
+  `enforce`, and in those modes the ACL also blocks inbound `x-amzn-waf-` headers. `bff-web` reads the
+  mode from `/avila-labs/<env>/cdk-platform-infra/waf/origin-verify-mode` and enforces only on
+  `enforce`. The mode moves one step at a time (`off` ↔ `insert` ↔ `enforce`), and `enforce` is never
+  set before the ACL inserts the header. The origin header of the public entry is added by its CloudFront distribution.
   Each entry has its own secret value, rotated with an overlap window.
 - The web entry's secret value lives only in the Secrets Manager secret
   `avila-labs/<env>/cdk-platform-infra/waf/origin-verify` (`us-east-1`, owned by `cdk-platform-infra`)
-  and its `eu-west-1` replica. The web ACL takes it through a `secretsmanager` dynamic reference; the
+  and its `eu-west-1` replica, which exist in every environment whatever the toggles say. The web ACL takes it through a `secretsmanager` dynamic reference; the
   authorizers read the replica at runtime, by the name published at
   `/avila-labs/<env>/cdk-platform-infra/waf/origin-verify-secret-name`, and never copy it elsewhere.
 - Every route under the session authorizer answers `Cache-Control: private, no-store`. Only anonymous
@@ -490,6 +528,10 @@ Settled and removed from this list:
 - **On 2026-10-08.** Open item 7, where the web entry's secret value is stored: in Secrets Manager as
   `avila-labs/<env>/cdk-platform-infra/waf/origin-verify`, with a replica in `eu-west-1` for the
   authorizers and its name published in SSM (decision point 5). It is a recorded exception to ADR-002.
+- **On 2026-10-12.** Origin verification is a cost-driven toggle: the mode `off | insert | enforce`,
+  published by `cdk-platform-infra`, with the authorizers enforcing only in `enforce`. The secret exists
+  in every environment, and the initial mode is `off` (decision point 5,
+  [ADR-010](ADR-010-waf-per-entry.md) decision points 6 to 8).
 
 Still open:
 
@@ -507,13 +549,17 @@ Still open:
    - `X-Forwarded-For`.
 
    See [`risks/amplify-proxy-cookie-passthrough-unverified.md`](../risks/amplify-proxy-cookie-passthrough-unverified.md).
-   If the header does not survive, the fallback is Alternative F; if the cookies do not, it is the
+   The `insert` mode lets the header's passage be observed in place before any authorizer depends on
+   it. If the header does not survive, the fallback is Alternative F; if the cookies do not, it is the
    author's web gateway variant on `api.app.<zone>`, with a `__Secure-` cookie and single-origin CORS.
 
 6. Local development without the Amplify proxy: how a developer signs in from `localhost`. That means a
    `localhost` callback registered on the confidential client, in dev only, and whether the browser
    accepts the `__Host-` cookie on `http://localhost`. It also means how local calls carry the origin
    header.
+7. How the authorizers are configured outside `enforce`. The header can be an identity source only in
+   `enforce`, so the identity sources, and the origin authorizer's caching, change with the mode.
+   `bff-web` decides this when it builds the authorizers.
 
 ## Next Steps
 

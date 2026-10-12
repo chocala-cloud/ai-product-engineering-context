@@ -20,7 +20,10 @@ author's organization note and the design discussion of those days; ADR-015 on 2
 ([ADR-004](../methodology/ADR-004-adrs-immutable.md) applies once accepted). ADR-002, ADR-007 and
 ADR-010 were updated on 2026-10-08 with the author's decisions of that day: SSM names carry the
 publishing repository, the web entry's origin secret is a recorded Secrets Manager exception, and the
-Amplify web ACL's rules are fixed. **ADR-008 was withdrawn on
+Amplify web ACL's rules are fixed. They were updated again on 2026-10-12 with the author's cost-driven
+WAF decisions: no dev IP allowlist (Amplify basic auth gates dev), a `waf.enabled` toggle and an
+origin-verify mode `off | insert | enforce` in `cdk-platform-infra`, and an origin secret kept in every
+environment. **ADR-008 was withdrawn on
 2026-09-25 before acceptance** — it covered native clients, which are out of scope for now — and its
 number is not reused ([ADR-004](../methodology/ADR-004-adrs-immutable.md): identifiers are append-only).
 

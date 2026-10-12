@@ -2,7 +2,7 @@
 type: adr
 scope: system-wide
 section_path: arc42/§9-decisions
-last_updated: 2026-10-08
+last_updated: 2026-10-12
 status: proposed
 authors: []
 tags:
@@ -41,7 +41,7 @@ related_docs:
 # ADR-002: Share infrastructure values between repositories through SSM Parameter Store, and let the repository that controls a resource's lifecycle own it
 
 **Status:** Proposed
-**Date:** 2026-09-24 (revised 2026-10-08)
+**Date:** 2026-09-24 (revised 2026-10-08 and 2026-10-12)
 **Authors:** _to be named before acceptance_
 **Supersedes:** —
 
@@ -49,7 +49,11 @@ related_docs:
 > repository's local learning notes (git-ignored), and **revised on 2026-10-08** with three decisions the
 > author made that day: parameter names carry the producing repository
 > (`/avila-labs/<env>/<producer-repo>/<service-or-area>/<name>`), the web entry's origin secret is a
-> recorded Secrets Manager exception, and the managed-login domain parameter is `cognito/domain`. A named
+> recorded Secrets Manager exception, and the managed-login domain parameter is `cognito/domain`.
+> **Revised on 2026-10-12** with the author's WAF cost toggles: the platform publishes
+> `waf/origin-verify-mode`, publishes `waf/amplify-web-acl-arn` only while its `waf.enabled` is on, and
+> keeps the origin secret in every environment
+> ([ADR-010](ADR-010-waf-per-entry.md)). A named
 > human must own this record — verify every claim and fill **Authors** — before it is accepted (ADR-015).
 
 ## Overview
@@ -134,14 +138,14 @@ repository. `bff-web`, the public-entry repository and the backend services have
   `/avila-labs/dev/web/dev-user-web-username` and `…-password`). Each repository renames them on its
   own branch (`web-subscriptions`: `refactor/AVL-2-ssm-paths-by-repo`):
 
-| Direction                                | Parameter                                                                                                | Owner                |
-| ---------------------------------------- | -------------------------------------------------------------------------------------------------------- | -------------------- |
-| cdk-platform-infra publishes             | `/avila-labs/<env>/cdk-platform-infra/dns/zone-id`, `/avila-labs/<env>/cdk-platform-infra/dns/zone-name` | `cdk-platform-infra` |
-| web-subscriptions reads (`basicAuth` on) | `/avila-labs/dev/web-subscriptions/basic-auth/username`, `…/password` (dev only)                         | created by hand      |
-| web-subscriptions reads (`webApi` on)    | `/avila-labs/<env>/bff-web/api-url` — the BFF's base URL                                                 | `bff-web`            |
-| web-subscriptions reads (`waf` on)       | `/avila-labs/<env>/cdk-platform-infra/waf/amplify-web-acl-arn` — read in `us-east-1`                     | `cdk-platform-infra` |
-| web-subscriptions publishes              | `/avila-labs/<env>/web-subscriptions/<app>/amplify-app-id` (`landing`, `subscriptions`)                  | `web-subscriptions`  |
-| web-subscriptions publishes              | `/avila-labs/<env>/web-subscriptions/<app>/url`                                                          | `web-subscriptions`  |
+| Direction                                | Parameter                                                                                                                                     | Owner                |
+| ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- |
+| cdk-platform-infra publishes             | `/avila-labs/<env>/cdk-platform-infra/dns/zone-id`, `/avila-labs/<env>/cdk-platform-infra/dns/zone-name`                                      | `cdk-platform-infra` |
+| web-subscriptions reads (`basicAuth` on) | `/avila-labs/dev/web-subscriptions/basic-auth/username`, `…/password` (dev only)                                                              | created by hand      |
+| web-subscriptions reads (`webApi` on)    | `/avila-labs/<env>/bff-web/api-url` — the BFF's base URL                                                                                      | `bff-web`            |
+| web-subscriptions reads (`waf` on)       | `/avila-labs/<env>/cdk-platform-infra/waf/amplify-web-acl-arn` — read in `us-east-1`; published only while the platform's `waf.enabled` is on | `cdk-platform-infra` |
+| web-subscriptions publishes              | `/avila-labs/<env>/web-subscriptions/<app>/amplify-app-id` (`landing`, `subscriptions`)                                                       | `web-subscriptions`  |
+| web-subscriptions publishes              | `/avila-labs/<env>/web-subscriptions/<app>/url`                                                                                               | `web-subscriptions`  |
 
 The `webApi` and `waf` reads sit behind flags that are off in both environments today, so the web stack
 deploys with no producer in place for them; a stack fails to deploy if a flag is on and its parameter does
@@ -150,9 +154,19 @@ The Cognito parameters `/avila-labs/<env>/cdk-platform-infra/cognito/*` are no l
 `lambda-auth` in `bff-web`, and the web's earlier `web/cognito/client-id` publication is gone
 with the client. The platform's coming parameters, all under `/avila-labs/<env>/cdk-platform-infra/`,
 are `acm/wildcard-certificate-arn`, `waf/amplify-web-acl-arn`, `waf/origin-verify-secret-name` (§3),
-`cognito/user-pool-id`, `cognito/user-pool-arn`, `cognito/issuer-url` and `cognito/domain`. The author
+`waf/origin-verify-mode`, `cognito/user-pool-id`, `cognito/user-pool-arn`, `cognito/issuer-url` and `cognito/domain`. The author
 fixed `cognito/domain` on 2026-10-08; the `cognito/hosted-ui-domain` this record and
 [`integrations/amazon-cognito.md`](../integrations/amazon-cognito.md) used earlier is dropped.
+
+Two of the WAF parameters follow the platform's cost toggles, decided by the author on 2026-10-12
+([ADR-010](ADR-010-waf-per-entry.md), decision points 6 to 8):
+
+- `waf/amplify-web-acl-arn` is published by `PlatformGlobal-<env>` (`us-east-1`) **only while
+  `waf.enabled` is on** for that environment. Its consumer's flag goes on after it and off before it.
+- `waf/origin-verify-mode` is published by `Platform-<env>` (`eu-west-1`) with the value `off`,
+  `insert` or `enforce`. `bff-web`'s authorizers read it and require the origin header only on
+  `enforce`.
+- `waf/origin-verify-secret-name` is always published, as the secret always exists.
 
 The production release workflow is itself a consumer: it reads `/avila-labs/prod/web-subscriptions/<app>/amplify-app-id`
 to start each Amplify release job ([ADR-005](ADR-005-prod-releases-via-deploy-prod-branch.md)).
@@ -192,7 +206,9 @@ Amplify web ACL inserts as `x-amzn-waf-origin-verify` and `bff-web`'s authorizer
 dynamic reference in `AWS::WAFv2::WebACL`, while `{{resolve:secretsmanager:…}}` works in any property.
 `cdk-platform-infra` creates it in `PlatformGlobal-<env>` (`us-east-1`) with a generated value and
 `RemovalPolicy.RETAIN`, with a Secrets Manager replica in `eu-west-1` that the authorizers read at
-runtime; `Platform-<env>` (`eu-west-1`) publishes its name at
+runtime. It exists in every environment, whatever the WAF toggles say (decided 2026-10-12): a deleted
+secret keeps its name reserved for 7–30 days, which would make re-enabling fail. `Platform-<env>`
+(`eu-west-1`) always publishes its name at
 `/avila-labs/<env>/cdk-platform-infra/waf/origin-verify-secret-name`. Rotation is a manual runbook:
 `put-secret-value`, then redeploy `PlatformGlobal-<env>` pinning the new version, while the authorizers
 accept both `AWSCURRENT` and `AWSPREVIOUS` during the overlap.
@@ -289,13 +305,16 @@ evolve without being blocked by its consumers.
 
 With `webApi` and `waf` off, the web stack deploys with no producer in place for them — and did. Enabling
 `webApi` requires `bff-web` to have published its URL; enabling `waf` requires
-`cdk-platform-infra` to have published the web ACL ARN in `us-east-1` (and the account to be bootstrapped
-there). `cdk-platform-infra` must publish the Cognito parameters (`user-pool-id`, `domain`, …) before
+`cdk-platform-infra` to have switched its own `waf.enabled` on and published the web ACL ARN in
+`us-east-1` (and the account to be bootstrapped there). Disabling runs the other way: the web's flag
+goes off first, then the platform's. `cdk-platform-infra` must publish the Cognito parameters (`user-pool-id`, `domain`, …) before
 `bff-web` can deploy `lambda-auth`, and `bff-web` must hold its client secret as a SecureString parameter
 before its first deploy. The web entry's origin secret
-(`avila-labs/<env>/cdk-platform-infra/waf/origin-verify`) must exist and be inserted by the Amplify web
-ACL, which `cdk-platform-infra` owns, before the web's `waf` flag goes on, and its `eu-west-1` replica
-must be readable by `bff-web`'s authorizers. The rollout order across
+(`avila-labs/<env>/cdk-platform-infra/waf/origin-verify`) exists in every environment, and its
+`eu-west-1` replica must be readable by `bff-web`'s authorizers. The Amplify web ACL, which
+`cdk-platform-infra` owns, inserts it only in origin-verify modes `insert` and `enforce`. `bff-web`
+enforces it only once the published mode is `enforce`, and the mode moves `off` → `insert` →
+`enforce` and back one step at a time. The rollout order across
 the repositories — what is done and what remains — is recorded in
 [`infrastructure/frontend-hosting-amplify.md`](../infrastructure/frontend-hosting-amplify.md). How backend
 Lambdas reach the HTTP APIs is settled in

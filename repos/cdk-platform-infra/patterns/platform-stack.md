@@ -2,7 +2,7 @@
 type: pattern
 scope: repo:cdk-platform-infra
 section_path: arc42/§8-crosscutting
-last_updated: 2026-10-08
+last_updated: 2026-10-12
 status: needs-review
 tags:
   [
@@ -32,7 +32,7 @@ related_docs:
 # Pattern: The `PlatformStack` — how the platform repository turns one configuration into one stack per account
 
 > `status` is `needs-review`: AI-drafted from the code on 2026-09-27 (HEAD `f09e6cf`), SSM names updated
-> to the 2026-10-08 scheme; awaiting a named human's curation (ADR-015). Verify every claim below before relying on it.
+> to the 2026-10-08 scheme, the planned WAF toggles added on 2026-10-12; awaiting a named human's curation (ADR-015). Verify every claim below before relying on it.
 
 ## Summary
 
@@ -119,6 +119,18 @@ it synthesises.
 - A value another repository needs is an SSM `StringParameter` whose path is written inline and pinned
   by an exact-name assertion; the DNS parameters above are the first two.
 - A deployed construct ID is never changed by a refactor; the proof is an unchanged `make diff-prod`.
+- **Planned, decided 2026-10-12, no code yet**
+  ([ADR-010](../../../decisions/ADR-010-waf-per-entry.md)): `waf.enabled` and the origin-verify mode
+  (`off | insert | enforce`) are per-environment fields in `environments.py`.
+  - Under the validation rule above, `__post_init__` should reject a mode other than `off` without
+    `waf.enabled`.
+  - `PlatformGlobal-<env>` creates the Amplify web ACL and publishes
+    `/avila-labs/<env>/cdk-platform-infra/waf/amplify-web-acl-arn` only when `waf.enabled` is on. In
+    `insert` and `enforce` the ACL inserts the origin header and carries the anti-spoofing rule.
+  - The origin secret is created whatever the toggles say.
+  - `Platform-<env>` always publishes `/avila-labs/<env>/cdk-platform-infra/waf/origin-verify-mode` and
+    `/avila-labs/<env>/cdk-platform-infra/waf/origin-verify-secret-name`.
+  - Both toggles start off in dev and prod.
 - Every change ships with an assertion under `${AVILA_REPOS_ROOT}/cdk-platform-infra/tests/infra`,
   built from the factory config, using structured matchers.
 

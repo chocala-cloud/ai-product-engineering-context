@@ -2,7 +2,7 @@
 type: pattern
 scope: repo:web-subscriptions
 section_path: arc42/§8-crosscutting
-last_updated: 2026-10-08
+last_updated: 2026-10-12
 status: needs-review
 tags:
   [
@@ -230,7 +230,9 @@ that redirects to `/api/auth/login` when the `__Host-avl-session` cookie is abse
 - `unsafeUnwrap()` on the GitHub token looks alarming but is safe here: the unwrapped value is the
   dynamic-reference string, not the secret. The test guards it.
 - `webApi` and `waf` are off in both environments until the producing repositories publish their
-  parameter; `domain` is on in both since the hosted zones exist
+  parameter. The platform publishes the web ACL ARN only while its own `waf.enabled` is on, which it
+  switches on before the web's flag and off after it; both start off for cost (decided 2026-10-12,
+  [ADR-010](../../../decisions/ADR-010-waf-per-entry.md)); `domain` is on in both since the hosted zones exist
   ([`infrastructure/dns-hosted-zones.md`](../../../infrastructure/dns-hosted-zones.md)); the remaining
   cross-repository order is described in
   [`infrastructure/frontend-hosting-amplify.md`](../../../infrastructure/frontend-hosting-amplify.md).
@@ -238,8 +240,9 @@ that redirects to `/api/auth/login` when the `__Host-avl-session` cookie is abse
   `AWS::Amplify::Branch` does not accept an `ssm-secure` reference for them, and Amplify returns the
   values through its own API to anyone who can read the app — a recorded exception to the secrets rule
   of [`patterns/cross-repo-infrastructure-contracts.md`](../../../patterns/cross-repo-infrastructure-contracts.md).
-- The WAF association covers **both** apps, while the team's views describe the WAF on the subscriptions
-  app; whether landing is meant to be behind the same ACL is not recorded.
+- The WAF association covers **both** apps; ADR-010 confirms that one ACL serves landing and
+  subscriptions alike. Dev's access control is the basic auth above, not a WAF IP allowlist (ADR-010,
+  revised 2026-10-12).
 - Both stacks are deployed (dev on merge, prod from tags `v0.1.0` and `v0.1.1`) — verified on
   2026-09-27 from CloudFormation, Amplify and CloudTrail in both accounts
   ([`infrastructure/frontend-hosting-amplify.md`](../../../infrastructure/frontend-hosting-amplify.md)).

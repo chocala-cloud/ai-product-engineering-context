@@ -2,7 +2,7 @@
 type: reference
 scope: repo:web-subscriptions
 section_path: arc42/§1-§5
-last_updated: 2026-10-08
+last_updated: 2026-10-12
 status: needs-review
 tags:
   [web-subscriptions, frontend, nextjs, turborepo, pnpm, amplify, cdk, context]
@@ -276,11 +276,14 @@ WebEdgeStack to WebWafStack` (`e0b3dd3`). **Open question:** both differ from th
 - **Stacks are selected by wildcard.** Scripts and workflows pass `'ChocalaWeb*-<env>'` to `cdk`
   (stack IDs `ChocalaWeb-<env>` and `ChocalaWebWaf-<env>`, from the `name: 'chocala-web'` in
   `environments.ts`), so the `us-east-1` WAF stack joins automatically once `waf.enabled` is on — which
-  also requires a CDK bootstrap in `us-east-1` first.
+  also requires a CDK bootstrap in `us-east-1` first, and `cdk-platform-infra`'s own `waf.enabled` on
+  before it (the web's flag goes off first when disabling;
+  [ADR-010](../../decisions/ADR-010-waf-per-entry.md)).
 - **DEV frontends are behind Amplify basic auth** (`basicAuth.enabled`, dev only): the username and
   password are read at deploy time from two plain `String` parameters and set on both branches through
   `enableBasicAuth()` in `${AVILA_REPOS_ROOT}/web-subscriptions/infra/lib/constructs/amplify-next-app.ts`;
-  PROD has no basic auth (a template test asserts both).
+  PROD has no basic auth (a template test asserts both). It is dev's only access control: there is no
+  WAF IP allowlist (ADR-010, revised 2026-10-12).
 - **Custom domains are on in both environments** and the certificate is left to Amplify: `CfnDomain`
   carries no `certificateSettings` (commit `981e6fb` removed them after the first domain deploy).
 - The repository ships two Claude Code skills of its own under
