@@ -69,7 +69,8 @@ first deploy; `web-subscriptions` has since enabled `domain.enabled` in both env
 1. **Both hosted zones are created manually, once**, in the console of their account — `chocala.cloud` in
    prod, `dev.chocala.cloud` in dev — and never by any stack. `cdk-platform-infra` forbids
    `route53.HostedZone` and `route53.PublicHostedZone`
-   (`${AVILA_REPOS_ROOT}/cdk-platform-infra/.claude/rules/cdk-python.md`), and
+   (`${AVILA_REPOS_ROOT}/cdk-platform-infra/.claude/rules/cdk-synth.md`; a zone may be imported as a
+   public zone where SES needs it), and
    `${AVILA_REPOS_ROOT}/cdk-platform-infra/tests/infra/stacks/test_platform_stack.py` asserts zero
    `AWS::Route53::HostedZone` in the template.
 2. **Zones are imported by ID** with `HostedZone.from_hosted_zone_attributes` — not `from_lookup`, so

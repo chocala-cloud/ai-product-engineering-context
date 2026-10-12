@@ -8,7 +8,7 @@ Deployment topology, environments, and runtime services (clusters, databases, qu
 
 ## Documents
 
-- [AWS accounts and environments](aws-accounts-and-environments.md) — the two AWS accounts (dev, prod) in `eu-west-1`, the stacks each repository deploys per account (`ChocalaWeb-<env-slug>`, `Platform-<env-slug>`), SSO profiles and the GitHub environments that map onto them.
+- [AWS accounts and environments](aws-accounts-and-environments.md) — the two AWS accounts (dev, prod) in `eu-west-1`, the stacks each repository deploys per account (`ChocalaWeb-<env-slug>`; `Platform-<env-slug>`, `PlatformGlobal-<env-slug>`, `PlatformAuth-<env-slug>`), SSO profiles and the GitHub environments that map onto them.
 - [DNS: the hosted zones and the dev delegation](dns-hosted-zones.md) — `chocala.cloud` (prod) and `dev.chocala.cloud` (dev), created by hand and imported by `cdk-platform-infra`; the NS delegation, the registrar, which repository writes which record.
 - [Frontend hosting on Amplify](frontend-hosting-amplify.md) — the four Amplify Hosting apps, the build spec and its pnpm hoisting, custom domains (on), DEV basic auth, and the remaining rollout order with `cdk-platform-infra`.
 - [CI/CD with GitHub Actions](ci-cd-github-actions.md) — the three `web-subscriptions` workflows (CI, Deploy DEV, Deploy PROD), OIDC to AWS, the `deploy-prod` branch, the tag ruleset that gates production, and the platform's CI-only workflow with local deploys.

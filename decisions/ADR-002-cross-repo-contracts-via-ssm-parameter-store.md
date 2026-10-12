@@ -52,7 +52,7 @@ related_docs:
 > recorded Secrets Manager exception, and the managed-login domain parameter is `cognito/domain`. A named
 > human must own this record — verify every claim and fill **Authors** — before it is accepted (ADR-015).
 >
-> **Updated on 2026-10-12** from the merged code of `web-subscriptions` AVL-2 to AVL-4 (HEAD `feab636`) and `cdk-platform-infra` AVL-2 (merged) and AVL-3 (branch `feat/AVL-3-cognito-setup`, unmerged, declared the standard by the author): the environment slug `development` / `production` in stack, parameter and secret names, the Amplify alpha L2 rebuild without the `/api/*` proxy, and the moved tests. AI-drafted; verify before relying on it (ADR-015).
+> **Updated on 2026-10-12** from the merged code of `web-subscriptions` AVL-2 to AVL-4 (HEAD `feab636`) and `cdk-platform-infra` AVL-2 to AVL-4 (merged; `main` at `10afadc`): the environment slug `development` / `production` in stack, parameter and secret names, the Amplify alpha L2 rebuild without the `/api/*` proxy, and the moved tests. AI-drafted; verify before relying on it (ADR-015).
 
 ## Overview
 
@@ -155,11 +155,12 @@ not exist. The DNS parameters have no consumer yet (Amplify finds the zone by na
 The Cognito parameters `/avila-labs/<env-slug>/cdk-platform-infra/cognito/*` are no longer read by the web: their consumer is
 `lambda-auth` in `bff-web`, and the web's earlier `web/cognito/client-id` publication is gone
 with the client. `cdk-platform-infra` also publishes `acm/wildcard-certificate-arn` from `PlatformGlobal-<env-slug>` in
-`us-east-1` since AVL-2 (merged 2026-10-09; deployed in both accounts, read on 2026-10-12). The
-platform's coming parameters, all under `/avila-labs/<env-slug>/cdk-platform-infra/`, are
-`waf/amplify-web-acl-arn`, `waf/origin-verify-secret-name` (§3),
-`cognito/user-pool-id`, `cognito/user-pool-arn`, `cognito/issuer-url` and `cognito/domain`. The author
-fixed `cognito/domain` on 2026-10-08; the `cognito/hosted-ui-domain` this record and
+`us-east-1` since AVL-2, `waf/origin-verify-secret-name` (§3) and `waf/origin-verify-mode` (the
+origin header's rollout mode, ADR-010) from `Platform-<env-slug>` since AVL-3, and `cognito/user-pool-id`,
+`cognito/user-pool-arn`, `cognito/issuer-url` and `cognito/domain` from `PlatformAuth-<env-slug>` since
+AVL-4 — all deployed in both accounts and read on 2026-10-12. `waf/amplify-web-acl-arn` is in code but
+published only once the platform's WAF switch is on (off in both environments). The author fixed
+`cognito/domain` on 2026-10-08; the `cognito/hosted-ui-domain` this record and
 [`integrations/amazon-cognito.md`](../integrations/amazon-cognito.md) used earlier is dropped.
 
 The production release workflow is itself a consumer: it reads `/avila-labs/production/web-subscriptions/chocala-web-<app>-production/amplify-app-id`
@@ -200,7 +201,7 @@ Amplify web ACL inserts as `x-amzn-waf-origin-verify` and `bff-web`'s authorizer
 dynamic reference in `AWS::WAFv2::WebACL`, while `{{resolve:secretsmanager:…}}` works in any property.
 `cdk-platform-infra` creates it in `PlatformGlobal-<env-slug>` (`us-east-1`) with a generated value and
 `RemovalPolicy.RETAIN`, with a Secrets Manager replica in `eu-west-1` that the authorizers read at
-runtime; `Platform-<env-slug>` (`eu-west-1`) publishes its name at
+runtime (deployed in both accounts since 2026-10-12); `Platform-<env-slug>` (`eu-west-1`) publishes its name at
 `/avila-labs/<env-slug>/cdk-platform-infra/waf/origin-verify-secret-name`. Rotation is a manual runbook:
 `put-secret-value`, then redeploy `PlatformGlobal-<env-slug>` pinning the new version, while the authorizers
 accept both `AWSCURRENT` and `AWSPREVIOUS` during the overlap.

@@ -53,6 +53,8 @@ related_docs:
 > the links to it stay stable.
 >
 > **Updated on 2026-10-12** from the merged code of `web-subscriptions` AVL-2 to AVL-4 (HEAD `feab636`): the environment slug in names, the Amplify alpha L2 rebuild without the `/api/*` proxy, the moved tests and the release gates GitHub Free allows. AI-drafted; verify before relying on it (ADR-015).
+>
+> **Revised on 2026-10-12** from the merged code of `cdk-platform-infra` AVL-3 (`53ace47`): the Amplify web ACL in code behind a switch (off), an IP blocklist instead of the dev allowlist, new rate limits, and the origin header rolled out in modes `off` / `insert` / `enforce` published at `waf/origin-verify-mode`. AI-drafted; the reasons are an open item (ADR-015).
 
 ## Overview
 
@@ -186,8 +188,14 @@ mitigated).
      header starting with `x-amzn-waf-`, following AWS's own advice, so the header cannot be forged
      upstream.
    - **Public entry.** CloudFront adds `x-origin-verify`.
-   - **Who validates it.** The **authorizers**, as their first step: `401` when the header is missing,
-     `403` when its value does not match. No WAF can do it, because AWS WAF cannot be associated with an
+   - **Rolled out in three modes** (since `cdk-platform-infra` AVL-3): `off` (no header inserted),
+     `insert` (the ACL inserts it and blocks forged ones; the authorizers do not yet require it) and
+     `enforce`. `cdk-platform-infra` publishes the mode at
+     `/avila-labs/<env-slug>/cdk-platform-infra/waf/origin-verify-mode`, and the authorizers apply the
+     checks below only when it says `enforce`. It is `off` in both environments on 2026-10-12, because the
+     Amplify web ACL is not switched on yet ([ADR-010](ADR-010-waf-per-entry.md)).
+   - **Who validates it.** The **authorizers**, as their first step once the mode is `enforce`: `401` when
+     the header is missing, `403` when its value does not match. No WAF can do it, because AWS WAF cannot be associated with an
      HTTP API, only with a REST API (verified against the AWS documentation on 2026-09-24, see References).
    - **The web HTTP API has two authorizers, attached per route:**
      - The **origin authorizer** is a header-only Lambda authorizer. Its identity source is the origin
@@ -197,7 +205,9 @@ mitigated).
        user context. Its identity sources are the header and the cookie. It guards every route that needs
        a session.
    - **Why a missing header costs nothing.** Because every route declares the header as an identity
-     source, a request without it is refused by API Gateway **before any Lambda runs**. That behaviour is
+     source, a request without it is refused by API Gateway **before any Lambda runs** — which only holds
+     with the header declared as an identity source, so in `off` and `insert` how the routes declare their
+     identity sources is for `bff-web` to settle (open). That behaviour is
      documented for HTTP API Lambda authorizers.
    - **The public API has one authorizer.** It checks `x-origin-verify`, then validates the JWT and builds
      the context.
@@ -205,8 +215,8 @@ mitigated).
      - Each entry has its **own** secret value.
      - The web entry's value is the Secrets Manager secret
        `avila-labs/<env-slug>/cdk-platform-infra/waf/origin-verify` (decided on 2026-10-08). `cdk-platform-infra`
-       creates it in `PlatformGlobal-<env-slug>` (`us-east-1`) with a generated value and `RemovalPolicy.RETAIN`,
-       and the Amplify web ACL (ADR-010) takes the header value from a `{{resolve:secretsmanager:…}}`
+       creates it in `PlatformGlobal-<env-slug>` (`us-east-1`) with a generated value and `RemovalPolicy.RETAIN`
+       (deployed since 2026-10-12), and the Amplify web ACL (ADR-010) takes the header value from a `{{resolve:secretsmanager:…}}`
        dynamic reference. CloudFormation cannot resolve an `ssm-secure` reference in
        `AWS::WAFv2::WebACL`, so this is a recorded exception to the Parameter-Store rule of
        [ADR-002](ADR-002-cross-repo-contracts-via-ssm-parameter-store.md).

@@ -52,7 +52,7 @@ related_docs:
 > the session holds, the stateless login cookie and the organization vocabulary of
 > [ADR-012](ADR-012-organizations-resolved-by-authorizers.md).
 >
-> **Updated on 2026-10-12** from the merged code of `web-subscriptions` AVL-2 to AVL-4 (HEAD `feab636`) and `cdk-platform-infra` AVL-2 (merged) and AVL-3 (branch `feat/AVL-3-cognito-setup`, unmerged, declared the standard by the author): the environment slug `development` / `production` in stack, parameter and secret names, the Amplify alpha L2 rebuild without the `/api/*` proxy, and the moved tests. AI-drafted; verify before relying on it (ADR-015).
+> **Updated on 2026-10-12** from the merged code of `web-subscriptions` AVL-2 to AVL-4 (HEAD `feab636`) and `cdk-platform-infra` AVL-2 to AVL-4 (merged; `main` at `10afadc`): the environment slug `development` / `production` in stack, parameter and secret names, the Amplify alpha L2 rebuild without the `/api/*` proxy, and the moved tests. AI-drafted; verify before relying on it (ADR-015).
 
 ## Overview
 
@@ -110,6 +110,10 @@ url>/<*>` with status `200` — behind a `webApi.enabled` flag (off in both envi
 - **The web is deployed** in both environments on its custom domains (verified from the accounts on
   2026-10-12), with no proxy rule: no login path exists yet, although the landing already links Sign in /
   Sign up to `/api/auth/login` on the subscriptions origin (AVL-3); because nothing on the API side exists.
+- **The User Pool and managed login exist** since 2026-10-12 (`cdk-platform-infra` AVL-4,
+  `${AVILA_REPOS_ROOT}/cdk-platform-infra/infra/stacks/platform_auth_stack.py`): one pool per account
+  with managed login at `auth.<zone>`, self sign-up, email confirmed by link, optional TOTP MFA, and no
+  app client yet — the confidential client is `bff-web`'s ([`integrations/amazon-cognito.md`](../integrations/amazon-cognito.md)).
 - The author's local design note of 2026-09-24 (git-ignored in the web repository) records the rationale
   and the flows this record follows; the session lifecycle below is this record's proposal, amended by the
   author on 2026-09-28. The **organization model** the authorizers resolve against — one organization
