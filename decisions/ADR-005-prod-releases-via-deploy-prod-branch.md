@@ -2,7 +2,7 @@
 type: adr
 scope: system-wide
 section_path: arc42/§9-decisions
-last_updated: 2026-10-08
+last_updated: 2026-10-12
 status: proposed
 authors: []
 tags:
@@ -30,7 +30,7 @@ related_docs:
   ]
 ---
 
-# ADR-005: Dev auto-builds `main`; production releases from a dedicated `deploy-prod` branch, driven by a `v*` tag that a ruleset restricts — no approval step
+# ADR-005: Dev auto-builds `main`; production releases from a dedicated `deploy-prod` branch, driven by a `v*` tag — no approval step and no tag ruleset
 
 **Status:** Proposed
 **Date:** 2026-09-24
@@ -41,6 +41,8 @@ related_docs:
 > repository's local learning notes (git-ignored); updated 2026-09-27 for the tag-only gate (commit
 > `f723a44`) after the first releases. A named human must own this record — verify every claim and fill
 > **Authors** — before it is accepted (ADR-015).
+>
+> **Updated on 2026-10-12** from the merged code of `web-subscriptions` AVL-2 to AVL-4 (HEAD `feab636`): the environment slug in names, the Amplify alpha L2 rebuild without the `/api/*` proxy, the moved tests and the release gates GitHub Free allows. AI-drafted; verify before relying on it (ADR-015).
 
 ## Overview
 
@@ -49,7 +51,8 @@ redeploys when infrastructure files change. **Production** never follows `main`.
 tag (or a manual run from `main`) that re-runs the full CI, moves a dedicated `deploy-prod` branch to the
 tagged commit, deploys the prod stack and then asks Amplify to build that branch. **There is no approval
 step**: GitHub's required reviewers on an environment need GitHub Enterprise for a private repository, so
-the release decision is the tag itself, and a repository ruleset restricts who can create one. The branch
+the release decision is the tag itself — and since rulesets also need a paid plan (GitHub Pro or Team) for
+a private repository, anyone with write access can create one. The branch
 exists because an Amplify release job can only build the latest commit of a branch, never an arbitrary
 commit.
 
@@ -62,7 +65,10 @@ commit. If prod tracked `main`, releasing tag `v1.0.0` could build commits merge
 
 The original draft placed a human approval on the `production` environment. Configuring it showed that
 **required reviewers are an Enterprise feature for private repositories**; the author replaced the gate
-with a tag ruleset and documented it (commit `f723a44`). All three workflows have since run against
+with a tag ruleset and documented it (commit `f723a44`); on 2026-10-12 (commit `feab636`) the author
+recorded that the ruleset cannot exist either — the organisation is on GitHub Free and the API answers
+"Upgrade to GitHub Pro or make this repository public" — so the gates are write access and the
+`production` environment's branch and tag policy. All three workflows have since run against
 AWS: dev deploys on every merge, and `v0.1.0` and `v0.1.1` released production — CloudTrail on
 2026-09-27 shows the two prod change sets executed from GitHub runners and the four `StartJob` calls
 under the prod deploy role's `GitHubActions` session
@@ -94,10 +100,10 @@ manual dispatch from `main` (optionally one app only):
    asked between the tag and the deploy.
 3. **Move `deploy-prod`** — the workflow force-pushes the tagged commit to `refs/heads/deploy-prod`, the
    branch the prod Amplify apps track (auto-build **off**).
-4. **Deploy infrastructure** — `cdk deploy 'ChocalaWeb*-prod'` with OIDC credentials for the prod account
+4. **Deploy infrastructure** — `cdk deploy 'ChocalaWeb*-production'` with OIDC credentials for the prod account
    ([ADR-006](ADR-006-github-actions-oidc-to-aws.md)); a no-op when nothing changed.
 5. **Release the frontends** — for each app, read its Amplify app ID from SSM
-   (`/avila-labs/prod/web-subscriptions/<app>/amplify-app-id`) and start a `RELEASE` job on `deploy-prod`; poll every
+   (`/avila-labs/production/web-subscriptions/chocala-web-<app>-production/amplify-app-id`) and start a `RELEASE` job on `deploy-prod`; poll every
    20 s until every job reaches `SUCCEED`, failing the workflow on `FAILED` or `CANCELLED`.
 
 The branch is named `deploy-prod`, not `deploy/prod`, because the branch name is the subdomain of the
@@ -105,9 +111,12 @@ default Amplify URL and a `/` is not valid there.
 
 ### The gate: who can tag
 
-Pushing a `v*` tag **is** the release decision. A repository ruleset, `release-tags`, targets tags `v*`
-and restricts their creation, update and deletion, with a bypass for repository administrators only.
-The trade-off — no second person in the loop — is recorded and accepted in
+Pushing a `v*` tag **is** the release decision, and **anyone with write access can push one**: on GitHub
+Free a private repository can have neither rulesets nor branch protection. The only gates are who holds
+write access and the `production` environment's deployment policy (tags `v*.*.*`, branch `main` for manual
+runs). A `release-tags` ruleset (tags `v*`, restrict creations, updates and deletions, bypass for
+repository admins) is kept on record for a plan upgrade. The trade-off — no second person in the loop,
+no restriction on who tags — is recorded and accepted in
 [`risks/prod-release-gate-is-the-tag-ruleset.md`](../risks/prod-release-gate-is-the-tag-ruleset.md).
 Because the workflow shows no `cdk diff` before deploying, the person tagging runs
 `pnpm --filter @repo/infra diff:prod --profile avila-labs-prod` first.
@@ -118,9 +127,9 @@ Because the workflow shows no `cdk diff` before deploying, the person tagging ru
 author accepted leaving the branch without a GitHub ruleset: a stray push publishes nothing on its own
 (prod auto-build is off), a `RELEASE` job needs prod AWS credentials, and the next tagged release
 force-pushes the branch back to a verified commit
-([`risks/deploy-prod-branch-unprotected.md`](../risks/deploy-prod-branch-unprotected.md)). `main` should
-require the CI checks before merge; the repository's infra README recommends it and this record does not
-confirm it as set.
+([`risks/deploy-prod-branch-unprotected.md`](../risks/deploy-prod-branch-unprotected.md)). `main` is not
+protected either — branch protection needs the same paid plan; on an upgrade it should require the four
+blocking CI checks (`Lint, format & types`, `Unit tests & coverage`, `Build`, `E2E (Playwright)`).
 
 ## Alternatives Considered
 
@@ -163,11 +172,11 @@ confirm it as set.
 
 ### Negative
 
-- No second person between the tag and production; the gate is the ruleset's bypass list
+- No second person between the tag and production, and no restriction on who tags beyond write access
   ([`risks/prod-release-gate-is-the-tag-ruleset.md`](../risks/prod-release-gate-is-the-tag-ruleset.md)).
-- Relies on GitHub settings (rulesets, environment deployment rules, branch protection) that live outside
-  the repository and cannot be verified by its tests; the `deploy-prod` branch itself has no ruleset
-  (accepted).
+- Relies on GitHub settings (the environment's deployment rules, the write-access list) that live outside
+  the repository and cannot be verified by its tests; no ruleset or branch protection exists on the
+  current plan (accepted).
 - The force-push to `deploy-prod` needs `contents: write` on the deploy job.
 - Rolling back is "release an older tag", which rebuilds; there is no instant switch.
 - A prod `cdk diff` is not shown by the workflow before deploying; it is run locally by hand.
@@ -179,7 +188,8 @@ confirm it as set.
 - The prod stack is deployed only by a job running in the `production` GitHub environment, from a `v*.*.*`
   tag or a manual run from `main`.
 - A `v*` tag is never pushed as a test or a placeholder; creating one is releasing.
-- The `release-tags` ruleset stays in place with a minimal bypass list.
+- Write access to the repository is kept to the people who may release production; the `production`
+  environment keeps its deployment policy to `v*.*.*` tags and `main`.
 - Prod Amplify apps keep auto-build **off**; dev apps keep it **on**.
 - Release identifiers are `vX.Y.Z` tags on `main`.
 
@@ -190,10 +200,11 @@ rebuilds. Infrastructure rollback is the same `cdk deploy` of the older commit.
 
 ## Next Steps
 
-- Confirm the `main` branch protection (see
-  [`infrastructure/ci-cd-github-actions.md`](../infrastructure/ci-cd-github-actions.md)).
-- Add required reviewers on `production` — and reconsider a `deploy-prod` ruleset — if the organisation's
-  GitHub plan or the collaborator list changes.
+- On a move to GitHub Pro or Team: add the `release-tags` ruleset and the `main` branch protection (see
+  [`infrastructure/ci-cd-github-actions.md`](../infrastructure/ci-cd-github-actions.md)), and reconsider
+  a `deploy-prod` ruleset.
+- Add required reviewers on `production` if the organisation moves to Enterprise or the repository
+  becomes public.
 - Add a prod `cdk diff` step to the workflow, visible before the deploy step runs.
 
 ## References

@@ -28,7 +28,7 @@ number is not reused ([ADR-004](../methodology/ADR-004-adrs-immutable.md): ident
 - [ADR-002: Share infrastructure values between repositories through SSM Parameter Store, and let the repository that controls a resource's lifecycle own it](ADR-002-cross-repo-contracts-via-ssm-parameter-store.md)
 - [ADR-003: Authenticate web subscribers through a BFF: Cognito managed login completed by `lambda-auth` with a confidential client, session stored in DynamoDB, `__Host-avl-session` cookie](ADR-003-authenticate-with-cognito-managed-login.md)
 - [ADR-004: Host the Next.js frontends on AWS Amplify Hosting (SSR, WEB_COMPUTE), pinned to the Next.js major Amplify supports](ADR-004-host-frontends-on-amplify-hosting.md)
-- [ADR-005: Dev auto-builds main; production releases from a dedicated deploy-prod branch, driven by a `v*` tag that a ruleset restricts — no approval step](ADR-005-prod-releases-via-deploy-prod-branch.md)
+- [ADR-005: Dev auto-builds main; production releases from a dedicated deploy-prod branch, driven by a `v*` tag — no approval step and no tag ruleset](ADR-005-prod-releases-via-deploy-prod-branch.md)
 - [ADR-006: GitHub Actions authenticates to AWS through OIDC-federated roles; no long-lived credentials anywhere](ADR-006-github-actions-oidc-to-aws.md)
 - [ADR-007: Expose the platform API as API Gateway HTTP APIs — the web API reached only through the Amplify apps' `/api/*` proxy, with the origin header inserted by Amplify's WAF, and a CloudFront + WAF public entry `api.<zone>` reserved for the mobile app](ADR-007-api-entries-cloudfront-waf-http-apis.md)
 - ADR-008 — withdrawn 2026-09-25 (native clients, out of scope for now); number reserved.

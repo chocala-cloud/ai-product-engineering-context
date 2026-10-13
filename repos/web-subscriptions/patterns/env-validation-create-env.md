@@ -2,7 +2,7 @@
 type: pattern
 scope: repo:web-subscriptions
 section_path: arc42/§8-crosscutting
-last_updated: 2026-10-08
+last_updated: 2026-10-12
 status: needs-review
 tags:
   [
@@ -28,7 +28,7 @@ related_docs:
 
 # Pattern: Environment validation with `createEnv()`
 
-> `status` is `needs-review`: AI-drafted from the code on 2026-09-24; SSM names updated on 2026-10-08 to the producer-repository scheme the author decided that day (the code at HEAD `e0b3dd3` still carries the earlier names; the web renames them on its branch `refactor/AVL-2-ssm-paths-by-repo`); awaiting a named human's
+> `status` is `needs-review`: AI-drafted from the code on 2026-09-24; SSM names updated on 2026-10-08 to the producer-repository scheme the author decided that day; AI-drafted again from the merged code for AVL-3 and AVL-4 on 2026-10-12 (HEAD `feab636`: `NEXT_PUBLIC_MOCK_MODE`, the proxy and `WEB_API_URL` no longer set by infrastructure); awaiting a named human's
 > curation (ADR-015). Verify every claim below before relying on it.
 
 ## Summary
@@ -44,13 +44,16 @@ else.
 ## How It Works Here
 
 **One schema per app.** `${AVILA_REPOS_ROOT}/web-subscriptions/apps/landing/src/lib/env.ts` declares
-`NEXT_PUBLIC_SUBSCRIPTIONS_URL` (required URL) and `NEXT_PUBLIC_CDN_BASE_URL` (optional).
+`NEXT_PUBLIC_SUBSCRIPTIONS_URL` (required URL), `NEXT_PUBLIC_CDN_BASE_URL` (optional) and
+`NEXT_PUBLIC_MOCK_MODE`.
 `${AVILA_REPOS_ROOT}/web-subscriptions/apps/subscriptions/src/lib/config/env.ts` declares `NODE_ENV`,
-`NEXT_PUBLIC_LANDING_URL`, `COOKIE_PREFIX` (default `avl-`) and `WEB_API_URL` — the base URL of the web
+`NEXT_PUBLIC_LANDING_URL`, `COOKIE_PREFIX` (default `avl-`), `NEXT_PUBLIC_MOCK_MODE` and `WEB_API_URL` — the base URL of the web
 API entry of `bff-web`, used only by server-side code (the browser calls `/api/*` on its own
 origin). `WEB_API_URL` is **optional for now** — a `TODO` in that file says to make it required once
-`bff-web` exists. There is no `COGNITO_*` variable: the app never talks to Cognito itself
-(base commit `fe564da`; unchanged at HEAD `e0b3dd3`, 2026-09-27).
+`bff-web` exists. `NEXT_PUBLIC_MOCK_MODE` (AVL-3) is parsed with `z.stringbool()` and defaults to
+`false`; when `true` the apps skip `/api/*` — the landing's Sign in / Sign up links point at the
+subscriptions root instead of the BFF login. There is no `COGNITO_*` variable: the app never talks to
+Cognito itself (base commit `fe564da`; unchanged at HEAD `feab636`, 2026-10-12).
 
 **`createEnv()`** (`${AVILA_REPOS_ROOT}/web-subscriptions/packages/utils/src/env/create-env.ts`) takes
 the schema and a `runtimeEnv` object, runs `safeParse`, and on failure throws a `ConfigurationError`
@@ -76,9 +79,10 @@ in one build, not one per retry ([`error-hierarchy-and-mapper.md`](error-hierarc
   `${AVILA_REPOS_ROOT}/web-subscriptions/.github/workflows/ci.yml` so `pnpm build` passes validation.
 - In Amplify: the CDK stack (`${AVILA_REPOS_ROOT}/web-subscriptions/infra/lib/stacks/web-stack.ts`)
   sets the branch environment variables with exactly these names — landing gets
-  `NEXT_PUBLIC_SUBSCRIPTIONS_URL`; subscriptions gets `NEXT_PUBLIC_LANDING_URL`, `COOKIE_PREFIX` and,
-  only when `webApi.enabled` is on, `WEB_API_URL` (the same value read from SSM
-  `/avila-labs/<env>/bff-web/api-url` that the `/api/*` proxy rule targets). Then
+  `NEXT_PUBLIC_SUBSCRIPTIONS_URL`; subscriptions gets `NEXT_PUBLIC_LANDING_URL` and `COOKIE_PREFIX`; both get
+  `NEXT_PUBLIC_MOCK_MODE` when the environment's `mockMode` is set (DEV `false`, PROD unset). Since the
+  AVL-4 rebuild infrastructure no longer sets `WEB_API_URL`; it returns with the `/api/*` proxy rule,
+  from SSM `/avila-labs/<env-slug>/bff-web/api-url`, once `bff-web` publishes it. Then
   `${AVILA_REPOS_ROOT}/web-subscriptions/amplify.yml` appends every variable matching
   `NEXT_PUBLIC_|APP_|COOKIE_|WEB_API_` to the app's `.env.production` before `next build`, because
   Amplify exposes branch variables at build time but the SSR server does not see them at runtime
@@ -102,19 +106,23 @@ in one build, not one per retry ([`error-hierarchy-and-mapper.md`](error-hierarc
 
 ## Exceptions
 
-- `WEB_API_URL` is optional until `bff-web` publishes its URL and the proxy flag is switched
-  on; server-side code must not assume it is present yet.
-- `NODE_ENV` defaults to `development` in the subscriptions schema; it is the only variable with a
-  non-empty default besides `COOKIE_PREFIX`.
-- The CDK test that pins the branch variables (`${AVILA_REPOS_ROOT}/web-subscriptions/infra/test/web-stack.test.ts`)
-  matches them **in insertion order** — reordering `addEnvironment()` calls breaks the test even when
-  the set is unchanged (a code comment records this).
+- `WEB_API_URL` is optional until `bff-web` publishes its URL and the proxy is rebuilt;
+  server-side code must not assume it is present yet.
+- `NEXT_PUBLIC_MOCK_MODE` is inlined at build: changing it in the Amplify console has no effect until the
+  next build and is overwritten by the next `cdk deploy`; change `mockMode` in
+  `${AVILA_REPOS_ROOT}/web-subscriptions/infra/lib/config/environments.ts`, deploy, then rebuild.
+- `NODE_ENV` defaults to `development` in the subscriptions schema; besides it, only `COOKIE_PREFIX`
+  (`avl-`) and `NEXT_PUBLIC_MOCK_MODE` (`false`) have defaults.
+- The CDK test that pins the branch variables
+  (`${AVILA_REPOS_ROOT}/web-subscriptions/infra/test/stacks/web-stack.test.ts`) matches them as a set
+  (`arrayContaining` / `toContainEqual`) since AVL-4, so reordering the `addEnvironment()` calls no
+  longer breaks it.
 
 ## Related Decisions
 
 - [`decisions/ADR-004-host-frontends-on-amplify-hosting.md`](../../../decisions/ADR-004-host-frontends-on-amplify-hosting.md) —
   Amplify's build-time/runtime variable split is why `.env.production` is written during the build.
 - [`patterns/cross-repo-infrastructure-contracts.md`](../../../patterns/cross-repo-infrastructure-contracts.md) —
-  the `WEB_API_URL` value originates in an SSM parameter owned by `bff-web`.
+  the `WEB_API_URL` value will originate in an SSM parameter owned by `bff-web`.
 - [`decisions/ADR-003-authenticate-with-cognito-managed-login.md`](../../../decisions/ADR-003-authenticate-with-cognito-managed-login.md) —
   why the app has no Cognito configuration: the login is completed by `lambda-auth` behind the proxy.

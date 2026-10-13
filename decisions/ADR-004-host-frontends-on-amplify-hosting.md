@@ -2,7 +2,7 @@
 type: adr
 scope: system-wide
 section_path: arc42/§9-decisions
-last_updated: 2026-10-08
+last_updated: 2026-10-12
 status: proposed
 authors: []
 tags:
@@ -44,6 +44,8 @@ related_docs:
 > AI-drafted on 2026-09-24 from the `web-subscriptions` code and the rationale its author recorded in the
 > repository's local learning notes (git-ignored). A named human must own this record — verify every claim
 > and fill **Authors** — before it is accepted (ADR-015).
+>
+> **Updated on 2026-10-12** from the merged code of `web-subscriptions` AVL-2 to AVL-4 (HEAD `feab636`): the environment slug in names, the Amplify alpha L2 rebuild without the `/api/*` proxy, the moved tests and the release gates GitHub Free allows. AI-drafted; verify before relying on it (ADR-015).
 
 ## Overview
 
@@ -69,9 +71,17 @@ between the base and HEAD `e0b3dd3` are what the first real builds taught — po
 ## Decision
 
 1. **Amplify Hosting, `WEB_COMPUTE` platform, one app per frontend per account** — four apps in total
-   (`landing-dev`, `subscriptions-dev`, `landing-prod`, `subscriptions-prod`), each created by the
-   `AmplifyNextApp` construct in `${AVILA_REPOS_ROOT}/web-subscriptions/infra/lib/constructs/amplify-next-app.ts`
-   as L1 `CfnApp` + `CfnBranch` resources. The L2 Amplify module was not used because it is alpha.
+   (`chocala-web-landing-development`, `chocala-web-subscriptions-development`,
+   `chocala-web-landing-production`, `chocala-web-subscriptions-production`), created in
+   `${AVILA_REPOS_ROOT}/web-subscriptions/infra/lib/stacks/web-stack.ts` with the **L2 constructs of
+   `@aws-cdk/aws-amplify-alpha`**, pinned to the exact version that matches `aws-cdk-lib`
+   (`2.270.0-alpha.0` with `2.270.0` on 2026-10-12) and upgraded together with it. The author confirmed
+   the alpha as the decision on 2026-10-12 (AVL-4), replacing the L1 `CfnApp` + `CfnBranch` resources of
+   the former `AmplifyNextApp` construct (Alternative D). Three workarounds come with it and are part of
+   the decision: a custom `GitHubAppSourceCodeProvider` sends the token as `accessToken` (the alpha's
+   GitHub provider only sends the legacy `oauthToken`); `Next.js - SSR` is set on the underlying
+   `CfnBranch` through an escape hatch (the alpha has no `framework` property); PR previews are turned
+   off explicitly (the alpha enables them by default).
 2. **Monorepo build spec.** `${AVILA_REPOS_ROOT}/web-subscriptions/amplify.yml` declares one application
    block per app root; each Amplify app carries `AMPLIFY_MONOREPO_APP_ROOT` (mandatory when the app is created
    through CloudFormation) so Amplify picks the right block. The build installs Node from `.node-version`
@@ -113,12 +123,12 @@ between the base and HEAD `e0b3dd3` are what the first real builds taught — po
    optimisation output capped — features the apps must not rely on while hosted here.
 9. **DEV frontends behind Amplify basic auth; PROD public.** Behind `basicAuth.enabled` (dev `true`, prod
    `false`), both dev branches get a `BasicAuthConfig` whose username and password are read at deploy
-   time from two plain `String` parameters (`/avila-labs/dev/web-subscriptions/basic-auth/username`, `…/password`),
+   time from two plain `String` parameters (`/avila-labs/development/web-subscriptions/basic-auth/username`, `…/password`),
    created by hand (commit `e8a814c`). Not `SecureString`: `AWS::Amplify::Branch` does not accept that
    reference, and Amplify returns the credentials through its own API to anyone who can read the app —
    a recorded exception to [ADR-002](ADR-002-cross-repo-contracts-via-ssm-parameter-store.md).
-10. **Stack names carry the product, not the repository:** `ChocalaWeb-<env>` and `ChocalaWebWaf-<env>`
-    (from `name: 'chocala-web'` in the configuration), selected everywhere as `ChocalaWeb*-<env>`; the
+10. **Stack names carry the product, not the repository:** `ChocalaWeb-<env-slug>` and `ChocalaWebWaf-<env-slug>`
+    (from `name: 'chocala-web'` in the configuration), selected everywhere as `ChocalaWeb*-<env-slug>`; the
     base commit's `WebSubscriptions*` names were replaced before the first deploy.
 
 ## Alternatives Considered
@@ -154,6 +164,17 @@ between the base and HEAD `e0b3dd3` are what the first real builds taught — po
 - **Rejected because:** [ADR-003](ADR-003-authenticate-with-cognito-managed-login.md) requires server
   code in the subscriptions app.
 
+### Alternative D: Amplify L1 constructs (`CfnApp`, `CfnBranch`, `CfnDomain`)
+
+- **Description:** Build the Amplify resources from the stable CloudFormation-level constructs, wrapped in
+  an in-repository `AmplifyNextApp` construct — what the stack did until AVL-4.
+- **Pros:** Stable API with no version pinning against `aws-cdk-lib`; every CloudFormation property
+  reachable without escape hatches.
+- **Cons:** More hand-written code (lazy environment variables, custom rules, domain wiring) that the L2
+  constructs provide.
+- **Rejected on 2026-10-12** by the author in favour of the alpha L2 constructs; the reason beyond the
+  code it removes is not recorded (see _Next Steps_).
+
 ## Consequences
 
 ### Positive
@@ -165,6 +186,10 @@ between the base and HEAD `e0b3dd3` are what the first real builds taught — po
 - Domains, callbacks and published URLs are derived from one place and switch together.
 
 ### Negative
+
+- `@aws-cdk/aws-amplify-alpha` carries no API stability guarantee: it is pinned to the exact version
+  matching `aws-cdk-lib`, every CDK upgrade moves both together, and a breaking alpha change can force a
+  rewrite of the stack; the three workarounds above must be re-checked on each upgrade.
 
 - The Next.js and TypeScript majors are dictated by Amplify's support matrix
   ([`risks/next-version-pinned-by-amplify.md`](../risks/next-version-pinned-by-amplify.md)).
@@ -180,8 +205,11 @@ between the base and HEAD `e0b3dd3` are what the first real builds taught — po
 
 ### Constraints Introduced
 
-- Every frontend of this platform is an `AmplifyNextApp` in `web-subscriptions`'s CDK, one Amplify app per
-  frontend per account, `WEB_COMPUTE` platform, in a stack named `ChocalaWeb<Suffix>-<env>`.
+- Every frontend of this platform is an Amplify app in `web-subscriptions`'s CDK, built with the
+  `@aws-cdk/aws-amplify-alpha` L2 constructs pinned to the exact version matching `aws-cdk-lib` and
+  upgraded together with it, one app per
+  frontend per account named `chocala-web-<app>-<env-slug>`, `WEB_COMPUTE` platform, no PR previews, in a
+  stack named `ChocalaWeb<Suffix>-<env-slug>`.
 - The Next.js major follows Amplify Hosting's documented support; an upgrade beyond it is a decision, not a
   dependency bump.
 - No secret is placed in an Amplify environment variable; server-side secrets go through an SSR compute
@@ -196,10 +224,12 @@ between the base and HEAD `e0b3dd3` are what the first real builds taught — po
 
 ## Testing
 
-`${AVILA_REPOS_ROOT}/web-subscriptions/infra/test/web-stack.test.ts` asserts two `WEB_COMPUTE` apps with
-their monorepo roots, the dynamic-reference token, the branch variables, basic auth on every dev branch
-and on no prod branch, and — with the domain flag toggled in the test — the domain associations without
-`CertificateSettings`, the `www` redirect rule and the URL switch in the SSM parameters. The CI job runs
+`${AVILA_REPOS_ROOT}/web-subscriptions/infra/test/stacks/web-stack.test.ts` asserts one `WEB_COMPUTE` app per frontend
+with its monorepo root, the dynamic-reference token sent as `accessToken`, the `Next.js - SSR` branches
+without PR previews, the branch variables (including `NEXT_PUBLIC_MOCK_MODE`), basic auth on every dev
+branch and on no prod branch, the domain associations with the certificate left to Amplify, the `www`
+redirect rule in prod, and — with the domain flag toggled off in the test — the fallback to the Amplify
+default URLs. The CI job runs
 `pnpm build` and `pnpm synth` on every pull request.
 
 ## Next Steps
@@ -207,6 +237,8 @@ and on no prod branch, and — with the domain flag toggled in the test — the 
 - Revisit Alternative A's note on CloudFront ownership — settled by
   [ADR-007](ADR-007-api-entries-cloudfront-waf-http-apis.md): CloudFront fronts the API entries, not Amplify.
 - Lift the Next.js pin when Amplify supports the next major.
+- Before acceptance, the author writes down the reason for choosing the alpha over the L1 constructs
+  (Alternative D); the decision itself was confirmed on 2026-10-12.
 
 ## References
 

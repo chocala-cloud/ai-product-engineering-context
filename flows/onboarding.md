@@ -2,7 +2,7 @@
 type: flow
 scope: system-wide
 section_path: arc42/§6-runtime
-last_updated: 2026-10-05
+last_updated: 2026-10-12
 status: needs-review
 tags:
   [
@@ -42,6 +42,8 @@ related_docs:
 > [ADR-013](../decisions/ADR-013-onboarding-user-driven-free-tier.md)); no repository implements it yet.
 > The folder's rule that a flow follows implementation still applies — this document exists so that the
 > implementation has one description to match, and it will be re-verified against code at that point.
+>
+> Updated on 2026-10-12 from the merged code of `web-subscriptions` AVL-2 to AVL-4 (HEAD `feab636`) and `cdk-platform-infra` AVL-2 to AVL-4 (`main` at `10afadc`): environment-slug names, the Amplify alpha L2 rebuild without the `/api/*` proxy, the wildcard certificate, the GitHub Free release gates; deployed state read from both accounts that day. AI-drafted; verify before relying on it (ADR-015).
 
 ## Summary
 
@@ -74,7 +76,7 @@ join. Every step is a request the person makes; what the app shows next is deriv
 
 The User Pool and `auth.<zone>` exist; `bff-web` is deployed with its confidential client, KMS key and
 `sessions` table; the three services are deployed and have published their table and function ARNs to
-SSM; the web's `webApi.enabled` flag is on so `/api/*` reaches the web HTTP API's `execute-api` URL, and the
+SSM; the web's `/api/*` proxy rule (to be rebuilt in `web-subscriptions`; it was `webApi.enabled` before AVL-4) reaches the web HTTP API's `execute-api` URL, and the
 platform's Amplify web ACL is associated and inserts the origin header.
 
 ## Step-by-Step Flow

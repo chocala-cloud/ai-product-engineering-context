@@ -2,7 +2,7 @@
 type: adr
 scope: system-wide
 section_path: arc42/§9-decisions
-last_updated: 2026-10-08
+last_updated: 2026-10-12
 status: proposed
 authors: []
 tags:
@@ -55,7 +55,7 @@ down: the delegation record in the prod zone would have to follow the dev zone's
 
 State on 2026-09-27, verified against `cdk-platform-infra` at HEAD `f09e6cf`: the decision is implemented
 in `${AVILA_REPOS_ROOT}/cdk-platform-infra/infra/stacks/platform_stack.py` and
-`${AVILA_REPOS_ROOT}/cdk-platform-infra/infra/config/environments.py`, and both `Platform-<env>` stacks
+`${AVILA_REPOS_ROOT}/cdk-platform-infra/infra/config/environments.py`, and both `Platform-<env-slug>` stacks
 are deployed — verified from the accounts the same day: one hosted zone per account with the configured
 ID, the NS record for `dev.chocala.cloud` in the prod zone with the four dev name servers and a
 two-day TTL, public resolvers returning the prod zone's name servers for `chocala.cloud` (the registrar
@@ -69,7 +69,8 @@ first deploy; `web-subscriptions` has since enabled `domain.enabled` in both env
 1. **Both hosted zones are created manually, once**, in the console of their account — `chocala.cloud` in
    prod, `dev.chocala.cloud` in dev — and never by any stack. `cdk-platform-infra` forbids
    `route53.HostedZone` and `route53.PublicHostedZone`
-   (`${AVILA_REPOS_ROOT}/cdk-platform-infra/.claude/rules/cdk-python.md`), and
+   (`${AVILA_REPOS_ROOT}/cdk-platform-infra/.claude/rules/cdk-synth.md`; a zone may be imported as a
+   public zone where SES needs it), and
    `${AVILA_REPOS_ROOT}/cdk-platform-infra/tests/infra/stacks/test_platform_stack.py` asserts zero
    `AWS::Route53::HostedZone` in the template.
 2. **Zones are imported by ID** with `HostedZone.from_hosted_zone_attributes` — not `from_lookup`, so
@@ -88,8 +89,8 @@ first deploy; `web-subscriptions` has since enabled `domain.enabled` in both env
    the code — CDK does not use them.
 6. **Deploy order is prod, then dev**: the delegation lives in the prod stack, and anything in the dev
    zone that validates through public DNS (the planned dev wildcard certificate) needs it first.
-7. **Zone ID and name are published** to SSM as `/avila-labs/<env>/cdk-platform-infra/dns/zone-id` and
-   `/avila-labs/<env>/cdk-platform-infra/dns/zone-name` for consumers that need to create records or validate certificates
+7. **Zone ID and name are published** to SSM as `/avila-labs/<env-slug>/cdk-platform-infra/dns/zone-id` and
+   `/avila-labs/<env-slug>/cdk-platform-infra/dns/zone-name` for consumers that need to create records or validate certificates
    in the zone ([ADR-002](ADR-002-cross-repo-contracts-via-ssm-parameter-store.md)).
 
 ## Alternatives Considered
@@ -147,7 +148,7 @@ first deploy; `web-subscriptions` has since enabled `domain.enabled` in both env
 ### Constraints Introduced
 
 - No stack in any repository creates a Route 53 hosted zone; a zone is imported by ID from the
-  `environments.py` of `cdk-platform-infra`, or read from `/avila-labs/<env>/cdk-platform-infra/dns/zone-id` by a consumer.
+  `environments.py` of `cdk-platform-infra`, or read from `/avila-labs/<env-slug>/cdk-platform-infra/dns/zone-id` by a consumer.
 - Every DNS record inside the zones is created by code, in the repository that owns the host, never by
   hand — the only manual objects are the two zones and the registrar's name-server setting.
 - The delegation of a child zone is a static NS record in the parent's configuration, validated for

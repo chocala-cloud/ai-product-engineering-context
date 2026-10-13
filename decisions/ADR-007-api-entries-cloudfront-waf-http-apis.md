@@ -2,7 +2,7 @@
 type: adr
 scope: system-wide
 section_path: arc42/§9-decisions
-last_updated: 2026-10-08
+last_updated: 2026-10-12
 status: proposed
 authors: []
 tags:
@@ -51,6 +51,10 @@ related_docs:
 > decided where the web entry's secret value is stored (open item 7, now closed). A named human must own
 > this record — verify every claim and fill **Authors** — before it is accepted (ADR-015). The file name keeps its original slug so
 > the links to it stay stable.
+>
+> **Updated on 2026-10-12** from the merged code of `web-subscriptions` AVL-2 to AVL-4 (HEAD `feab636`): the environment slug in names, the Amplify alpha L2 rebuild without the `/api/*` proxy, the moved tests and the release gates GitHub Free allows. AI-drafted; verify before relying on it (ADR-015).
+>
+> **Revised on 2026-10-12** from the merged code of `cdk-platform-infra` AVL-3 (`53ace47`): the Amplify web ACL in code behind a switch (off), an IP blocklist instead of the dev allowlist, new rate limits, and the origin header rolled out in modes `off` / `insert` / `enforce` published at `waf/origin-verify-mode`. AI-drafted; the reasons are an open item (ADR-015).
 
 ## Overview
 
@@ -134,9 +138,10 @@ The same review settled three more facts:
 
 **On the API side none of this exists as code** on 2026-09-29: `bff-web` is an empty directory, there is
 no backend-services repository and no Lambda. On the web side, `web-subscriptions` has the subscriptions
-app's `/api/<*>` proxy as an Amplify Hosting rewrite rule behind the `webApi.enabled` flag. The WAF
-association is a separate `us-east-1` stack (`ChocalaWebWaf-<env>`) behind `waf.enabled`. Both flags are
-off in both environments, and no `CLOUDFRONT`-scope web ACL exists yet, as verified from the accounts on
+app's `/api/<*>` proxy as an Amplify Hosting rewrite rule behind the `webApi.enabled` flag (removed by
+the AVL-4 rebuild on 2026-10-12, to return once `bff-web` publishes its URL). The WAF association is a
+separate `us-east-1` stack (`ChocalaWebWaf-<env-slug>`) behind `waf.enabled`. Both were off in both
+environments, and no `CLOUDFRONT`-scope web ACL exists yet, as verified from the accounts on
 2026-09-27 ([`risks/aws-pipeline-never-executed.md`](../risks/aws-pipeline-never-executed.md),
 mitigated).
 
@@ -159,9 +164,9 @@ mitigated).
      their authorizers, never the routes.
 3. **The web entry is the Amplify proxy, with no CloudFront of our own.**
    - Both Amplify apps own an Amplify Hosting rewrite rule `/api/<*>` → `<web API URL>/<*>`, with status
-     `200`. The subscriptions app's rule is in
-     `${AVILA_REPOS_ROOT}/web-subscriptions/infra/lib/stacks/web-stack.ts`, behind `webApi.enabled`; the
-     landing's rule is target.
+     `200`. The subscriptions app's rule was in
+     `${AVILA_REPOS_ROOT}/web-subscriptions/infra/lib/stacks/web-stack.ts` behind `webApi.enabled` until the
+     AVL-4 rebuild (2026-10-12) dropped it; both rules are target today.
    - `<web API URL>` is the HTTP API's **default `execute-api` endpoint**, published by `bff-web` in SSM
      ([ADR-002](ADR-002-cross-repo-contracts-via-ssm-parameter-store.md)) and read by the web stack at
      deploy time. It is never a custom domain.
@@ -183,8 +188,14 @@ mitigated).
      header starting with `x-amzn-waf-`, following AWS's own advice, so the header cannot be forged
      upstream.
    - **Public entry.** CloudFront adds `x-origin-verify`.
-   - **Who validates it.** The **authorizers**, as their first step: `401` when the header is missing,
-     `403` when its value does not match. No WAF can do it, because AWS WAF cannot be associated with an
+   - **Rolled out in three modes** (since `cdk-platform-infra` AVL-3): `off` (no header inserted),
+     `insert` (the ACL inserts it and blocks forged ones; the authorizers do not yet require it) and
+     `enforce`. `cdk-platform-infra` publishes the mode at
+     `/avila-labs/<env-slug>/cdk-platform-infra/waf/origin-verify-mode`, and the authorizers apply the
+     checks below only when it says `enforce`. It is `off` in both environments on 2026-10-12, because the
+     Amplify web ACL is not switched on yet ([ADR-010](ADR-010-waf-per-entry.md)).
+   - **Who validates it.** The **authorizers**, as their first step once the mode is `enforce`: `401` when
+     the header is missing, `403` when its value does not match. No WAF can do it, because AWS WAF cannot be associated with an
      HTTP API, only with a REST API (verified against the AWS documentation on 2026-09-24, see References).
    - **The web HTTP API has two authorizers, attached per route:**
      - The **origin authorizer** is a header-only Lambda authorizer. Its identity source is the origin
@@ -194,23 +205,25 @@ mitigated).
        user context. Its identity sources are the header and the cookie. It guards every route that needs
        a session.
    - **Why a missing header costs nothing.** Because every route declares the header as an identity
-     source, a request without it is refused by API Gateway **before any Lambda runs**. That behaviour is
+     source, a request without it is refused by API Gateway **before any Lambda runs** — which only holds
+     with the header declared as an identity source, so in `off` and `insert` how the routes declare their
+     identity sources is for `bff-web` to settle (open). That behaviour is
      documented for HTTP API Lambda authorizers.
    - **The public API has one authorizer.** It checks `x-origin-verify`, then validates the JWT and builds
      the context.
    - **The secret values.**
      - Each entry has its **own** secret value.
      - The web entry's value is the Secrets Manager secret
-       `avila-labs/<env>/cdk-platform-infra/waf/origin-verify` (decided on 2026-10-08). `cdk-platform-infra`
-       creates it in `PlatformGlobal-<env>` (`us-east-1`) with a generated value and `RemovalPolicy.RETAIN`,
-       and the Amplify web ACL (ADR-010) takes the header value from a `{{resolve:secretsmanager:…}}`
+       `avila-labs/<env-slug>/cdk-platform-infra/waf/origin-verify` (decided on 2026-10-08). `cdk-platform-infra`
+       creates it in `PlatformGlobal-<env-slug>` (`us-east-1`) with a generated value and `RemovalPolicy.RETAIN`
+       (deployed since 2026-10-12), and the Amplify web ACL (ADR-010) takes the header value from a `{{resolve:secretsmanager:…}}`
        dynamic reference. CloudFormation cannot resolve an `ssm-secure` reference in
        `AWS::WAFv2::WebACL`, so this is a recorded exception to the Parameter-Store rule of
        [ADR-002](ADR-002-cross-repo-contracts-via-ssm-parameter-store.md).
      - A Secrets Manager **replica in `eu-west-1`** is what the web authorizers read at runtime. They find
-       its name at `/avila-labs/<env>/cdk-platform-infra/waf/origin-verify-secret-name`, which
-       `Platform-<env>` (`eu-west-1`) publishes.
-     - Rotation is a manual runbook: `put-secret-value`, then redeploy `PlatformGlobal-<env>` pinning the
+       its name at `/avila-labs/<env-slug>/cdk-platform-infra/waf/origin-verify-secret-name`, which
+       `Platform-<env-slug>` (`eu-west-1`) publishes.
+     - Rotation is a manual runbook: `put-secret-value`, then redeploy `PlatformGlobal-<env-slug>` pinning the
        new version. During the overlap the authorizers accept both `AWSCURRENT` and `AWSPREVIOUS`.
 6. **The browser reaches the web API only through its own origin's proxy.**
    - The subscriptions app sends `/api/v1/…` and `/api/auth/…` with the session cookie, and no CORS.
@@ -454,10 +467,10 @@ Read left to right:
   `x-amzn-waf-` headers. The origin header of the public entry is added by its CloudFront distribution.
   Each entry has its own secret value, rotated with an overlap window.
 - The web entry's secret value lives only in the Secrets Manager secret
-  `avila-labs/<env>/cdk-platform-infra/waf/origin-verify` (`us-east-1`, owned by `cdk-platform-infra`)
+  `avila-labs/<env-slug>/cdk-platform-infra/waf/origin-verify` (`us-east-1`, owned by `cdk-platform-infra`)
   and its `eu-west-1` replica. The web ACL takes it through a `secretsmanager` dynamic reference; the
   authorizers read the replica at runtime, by the name published at
-  `/avila-labs/<env>/cdk-platform-infra/waf/origin-verify-secret-name`, and never copy it elsewhere.
+  `/avila-labs/<env-slug>/cdk-platform-infra/waf/origin-verify-secret-name`, and never copy it elsewhere.
 - Every route under the session authorizer answers `Cache-Control: private, no-store`. Only anonymous
   reads may be cacheable, and an app that caches without cookies in the key serves no session route.
 - The APIs stay **HTTP APIs**; a move to REST is a new decision, justified only by a requirement that HTTP
@@ -488,7 +501,7 @@ Settled and removed from this list:
     ([CloudFront flat-rate plans](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/flat-rate-pricing-plan.html)).
     That choice is now only relevant to the mobile entry.
 - **On 2026-10-08.** Open item 7, where the web entry's secret value is stored: in Secrets Manager as
-  `avila-labs/<env>/cdk-platform-infra/waf/origin-verify`, with a replica in `eu-west-1` for the
+  `avila-labs/<env-slug>/cdk-platform-infra/waf/origin-verify`, with a replica in `eu-west-1` for the
   authorizers and its name published in SSM (decision point 5). It is a recorded exception to ADR-002.
 
 Still open:

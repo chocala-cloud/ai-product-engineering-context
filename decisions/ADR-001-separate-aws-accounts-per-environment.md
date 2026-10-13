@@ -2,7 +2,7 @@
 type: adr
 scope: system-wide
 section_path: arc42/§9-decisions
-last_updated: 2026-09-27
+last_updated: 2026-10-12
 status: proposed
 authors: []
 tags: [aws, accounts, environments, dev, prod, cdk, isolation, sso]
@@ -32,6 +32,8 @@ related_docs:
 > AI-drafted on 2026-09-24 from the `web-subscriptions` code and the rationale its author recorded in the
 > repository's local learning notes (git-ignored). A named human must own this record — verify every claim
 > and fill **Authors** — before it is accepted (ADR-015).
+>
+> **Updated on 2026-10-12** from the merged code of `web-subscriptions` AVL-2 to AVL-4 (HEAD `feab636`) and `cdk-platform-infra` AVL-2 to AVL-4 (merged; `main` at `10afadc`): the environment slug `development` / `production` in stack, parameter and secret names, the Amplify alpha L2 rebuild without the `/api/*` proxy, and the moved tests. AI-drafted; verify before relying on it (ADR-015).
 
 ## Overview
 
@@ -48,8 +50,8 @@ a failure domain: a `cdk destroy`, a broad IAM permission or a wrong parameter i
 reach the second.
 
 The design was implemented in code first and, by 2026-09-27, **deployed in both accounts by two
-repositories** — `web-subscriptions` (`ChocalaWeb-<env>`, through GitHub Actions) and `cdk-platform-infra`
-(`Platform-<env>`, from the platform owner's workstation) — verified from both accounts on 2026-09-27:
+repositories** — `web-subscriptions` (`ChocalaWeb-<env-slug>`, through GitHub Actions) and `cdk-platform-infra`
+(`Platform-<env-slug>`, from the platform owner's workstation) — verified from both accounts on 2026-09-27:
 four stacks, termination protection on the two prod ones, CloudTrail attributing the web change sets
 to GitHub runners and the platform ones to a workstation session
 ([`risks/aws-pipeline-never-executed.md`](../risks/aws-pipeline-never-executed.md), mitigated).
@@ -61,10 +63,13 @@ The business motivation for two environments (rather than one, or more) is not r
    `eu-west-1`. The account identifiers are configuration, held only in each repository's environment
    file — `${AVILA_REPOS_ROOT}/web-subscriptions/infra/lib/config/environments.ts` and
    `${AVILA_REPOS_ROOT}/cdk-platform-infra/infra/config/environments.py` (referenced, never copied here).
-2. **One stack per account, from identical code.** `${AVILA_REPOS_ROOT}/web-subscriptions/infra/bin/app.ts`
-   iterates the environment map and instantiates one `WebStack` per entry — `ChocalaWeb-dev` and
-   `ChocalaWeb-prod`; `${AVILA_REPOS_ROOT}/cdk-platform-infra/app.py` does the same for `Platform-dev` and
-   `Platform-prod`. Every value that differs between environments (account, region, Amplify branch and
+2. **One stack per account, from identical code.** `${AVILA_REPOS_ROOT}/web-subscriptions/infra/bin/web.ts`
+   iterates the environment map and instantiates one `WebStack` per entry — `ChocalaWeb-development` and
+   `ChocalaWeb-production`; `${AVILA_REPOS_ROOT}/cdk-platform-infra/app.py` does the same for
+   `Platform-development` / `PlatformGlobal-development` and `Platform-production` /
+   `PlatformGlobal-production`. Each environment is named `DEVELOPMENT` or `PRODUCTION`, and its lowercase
+   **slug** (`development`, `production`) names the stacks, the SSM parameters and the secrets — adopted on
+   2026-10-12, replacing `dev` / `prod` ([ADR-002](ADR-002-cross-repo-contracts-via-ssm-parameter-store.md)). Every value that differs between environments (account, region, Amplify branch and
    auto-build, SSM parameter names, DNS zone and its ID, delegations, `www` redirect, basic auth, cookie
    prefix) lives in that repository's single configuration file and nowhere else.
 3. **Stacks are pinned to their account and region** through the CDK `env` property, so the CLI refuses to
@@ -82,7 +87,7 @@ The business motivation for two environments (rather than one, or more) is not r
    needs from another are read within the same account through the SSM contract
    ([ADR-002](ADR-002-cross-repo-contracts-via-ssm-parameter-store.md)). The one deliberate cross-account
    link is DNS: the `dev.chocala.cloud` hosted zone in the dev account is delegated by a **static** NS
-   record that `Platform-prod` writes into the `chocala.cloud` zone in the prod account — values from
+   record that `Platform-production` writes into the `chocala.cloud` zone in the prod account — values from
    configuration, no cross-account role — and both zones are imported, not created, by `cdk-platform-infra`
    ([ADR-011](ADR-011-hosted-zones-created-by-hand-imported-by-id.md)).
 
@@ -138,10 +143,12 @@ The business motivation for two environments (rather than one, or more) is not r
 
 ## Testing
 
-`${AVILA_REPOS_ROOT}/web-subscriptions/infra/test/web-stack.test.ts` synthesizes both stacks from their
-configuration and asserts the per-environment differences (branch, auto-build, stage, basic auth in dev
-only). `${AVILA_REPOS_ROOT}/cdk-platform-infra/tests/infra/test_app.py` asserts the real platform app
-produces `Platform-dev` and `Platform-prod` in their accounts with termination protection on prod only.
+`${AVILA_REPOS_ROOT}/web-subscriptions/infra/test/stacks/web-stack.test.ts` synthesizes both stacks from their
+configuration and asserts the per-environment differences (branch, auto-build, stage, basic auth and mock
+mode in dev only). `${AVILA_REPOS_ROOT}/cdk-platform-infra/tests/infra/test_app.py` asserts the real platform
+app produces its stacks per environment in their accounts with termination protection on prod only, and
+`${AVILA_REPOS_ROOT}/cdk-platform-infra/tests/infra/config/test_environments.py` that each slug is the
+lowercase of its environment name.
 `pnpm synth` and `make synth` run in CI without AWS credentials.
 
 ## Rollback Plan
