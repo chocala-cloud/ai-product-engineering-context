@@ -2,7 +2,7 @@
 type: pattern
 scope: repo:cdk-platform-infra
 section_path: arc42/§8-crosscutting
-last_updated: 2026-10-12
+last_updated: 2026-10-18
 status: needs-review
 tags:
   [
@@ -92,7 +92,7 @@ development, 600 per 60 s in production, no blocked addresses), Cognito prefixes
 **`PlatformStack`** (`${AVILA_REPOS_ROOT}/cdk-platform-infra/infra/stacks/platform_stack.py`), top to
 bottom: the imported zone; one `NsRecord` per delegation (TTL two days, prod only); four SSM parameters —
 `/avila-labs/<env-slug>/cdk-platform-infra/dns/zone-id` and `…/dns/zone-name`,
-`…/waf/origin-verify-secret-name` (the name of the origin-verify secret, for `bff-web`'s authorizers)
+`…/waf/origin-verify-secret-name` (the name of the origin-verify secret, for `cdk-bff-subscriptions`'s authorizers)
 and `…/waf/origin-verify-mode` (the configured mode; the authorizers require the header only when it
 says `enforce`); the three tags.
 
@@ -144,7 +144,7 @@ flowchart TB
   app --> plat["Platform-&lt;env-slug&gt; (eu-west-1)<br/>NS delegation (prod) · SSM dns/* · waf/origin-verify-*"]
   app --> auth["PlatformAuth-&lt;env-slug&gt; (eu-west-1)<br/>User Pool · prefix domain · auth.&lt;zone&gt; · SES identity · SSM cognito/*"]
   global -- certificate (cross-region reference) --> auth
-  global -. replica .-> secretR["origin-verify secret replica (eu-west-1)<br/>read by bff-web"]
+  global -. replica .-> secretR["origin-verify secret replica (eu-west-1)<br/>read by cdk-bff-subscriptions"]
   zone["Route 53 zone of the account<br/>(created by hand)"] -. imported by ID .-> global
   zone -. imported by ID .-> plat
   zone -. imported as public zone .-> auth

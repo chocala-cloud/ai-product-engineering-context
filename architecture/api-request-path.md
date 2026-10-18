@@ -2,7 +2,7 @@
 type: reference
 scope: system-wide
 section_path: arc42/§5-building-blocks
-last_updated: 2026-10-12
+last_updated: 2026-10-18
 status: needs-review
 tags:
   [
@@ -64,12 +64,12 @@ One row per box in the diagram; the owning repository is the lane the box sits i
 | **Browser**                                     | A BFF client: it holds the opaque `__Host-avl-session` cookie and nothing else — never a token.                                                                                                                                                                                         | —                                           | —                                                                                              |
 | **Amplify WAF** (native, one ACL for both apps) | Sees the user's real IP and runs every IP-aware rule. On the requests it allows, it **inserts the origin header** `x-amzn-waf-origin-verify`, and it blocks inbound `x-amzn-waf-` headers, once its origin-verify mode leaves `off` ([ADR-010](../decisions/ADR-010-waf-per-entry.md)). | in code, switched off (ACL and association) | ACL: `cdk-platform-infra`; association: `web-subscriptions`                                    |
 | **Amplify · landing** `chocala.cloud`           | The public site. In the target it proxies `/api/<*>` to the web API for anonymous reads, such as plans.                                                                                                                                                                                 | current (proxy target)                      | `web-subscriptions` — `${AVILA_REPOS_ROOT}/web-subscriptions/apps/landing`                     |
-| **Amplify · subscriptions** `app.chocala.cloud` | The authenticated area: Next.js SSR, and the **proxy rule** `/api/<*>` → `<web API URL>/<*>`. The rule is an Amplify Hosting rewrite with status `200`; the L1 stack had it behind `webApi.enabled` (off), and the AVL-4 rebuild dropped it until `bff-web` exists.                     | current (proxy target)                      | `web-subscriptions` — `${AVILA_REPOS_ROOT}/web-subscriptions/infra/lib/stacks/web-stack.ts`    |
-| **HTTP API · web**                              | API Gateway HTTP API on its **default `execute-api` URL**, published in SSM, with no custom domain and no CloudFront. `/auth/*` and anonymous `/v1/*` go through the origin authorizer; `/v1/*` with a session goes through the session authorizer.                                     | target                                      | `bff-web` (registered; no code)                                                                |
-| **authorizer** (origin)                         | Header-only Lambda authorizer: validates `x-amzn-waf-origin-verify`, with its decisions cached, and returns no principal. Guards `/auth/*` and the anonymous reads.                                                                                                                     | target                                      | `bff-web`                                                                                      |
-| **authorizer** (session)                        | Validates the origin header first. Then it turns the cookie into a session read from DynamoDB and checks the caller's membership in the organization named by `X-Org-Id` (both cached), building the user context `{ identityId, personId?, orgId?, role?, via? }`.                     | target                                      | `bff-web`                                                                                      |
-| **lambda-auth**                                 | Completes OAuth 2.0 Authorization Code + PKCE with the web's **confidential** Cognito client; writes the session; issues, refreshes and ends the cookie.                                                                                                                                | target                                      | `bff-web`                                                                                      |
-| **DynamoDB · sessions**                         | The server-side session store: tokens the browser never sees.                                                                                                                                                                                                                           | target                                      | `bff-web`                                                                                      |
+| **Amplify · subscriptions** `app.chocala.cloud` | The authenticated area: Next.js SSR, and the **proxy rule** `/api/<*>` → `<web API URL>/<*>`. The rule is an Amplify Hosting rewrite with status `200`; the L1 stack had it behind `webApi.enabled` (off), and the AVL-4 rebuild dropped it until `cdk-bff-subscriptions` exists.       | current (proxy target)                      | `web-subscriptions` — `${AVILA_REPOS_ROOT}/web-subscriptions/infra/lib/stacks/web-stack.ts`    |
+| **HTTP API · web**                              | API Gateway HTTP API on its **default `execute-api` URL**, published in SSM, with no custom domain and no CloudFront. `/auth/*` and anonymous `/v1/*` go through the origin authorizer; `/v1/*` with a session goes through the session authorizer.                                     | target                                      | `cdk-bff-subscriptions` (registered; no code)                                                  |
+| **authorizer** (origin)                         | Header-only Lambda authorizer: validates `x-amzn-waf-origin-verify`, with its decisions cached, and returns no principal. Guards `/auth/*` and the anonymous reads.                                                                                                                     | target                                      | `cdk-bff-subscriptions`                                                                        |
+| **authorizer** (session)                        | Validates the origin header first. Then it turns the cookie into a session read from DynamoDB and checks the caller's membership in the organization named by `X-Org-Id` (both cached), building the user context `{ identityId, personId?, orgId?, role?, via? }`.                     | target                                      | `cdk-bff-subscriptions`                                                                        |
+| **lambda-auth**                                 | Completes OAuth 2.0 Authorization Code + PKCE with the web's **confidential** Cognito client; writes the session; issues, rotates (after the person is created) and ends the cookie.                                                                                                    | target                                      | `cdk-bff-subscriptions`                                                                        |
+| **DynamoDB · sessions**                         | The server-side session store: tokens the browser never sees.                                                                                                                                                                                                                           | target                                      | `cdk-bff-subscriptions`                                                                        |
 | **Lambdas** `/v1/*`                             | The business API. Each service registers its own routes, in the web API now and in the public API once it exists, and receives the user context from the authorizer.                                                                                                                    | target                                      | backend services (repositories pending)                                                        |
 | **Cedar**                                       | Permissions, evaluated in-process by the Cedar library inside each Lambda.                                                                                                                                                                                                              | target                                      | backend services (repositories pending)                                                        |
 | **DynamoDB · data**                             | Domain data.                                                                                                                                                                                                                                                                            | target                                      | backend services (repositories pending)                                                        |
@@ -108,7 +108,7 @@ Prose first ([ADR-006](../methodology/ADR-006-writing-conventions.md)); the diag
   - checks the membership in the named organization ([ADR-012](../decisions/ADR-012-organizations-resolved-by-authorizers.md));
   - builds the **user context**, which the HTTP API passes to the Lambdas.
 
-  Session routes answer `Cache-Control: private, no-store`, so the Amplify-managed cache never keeps them. Once an hour the API answers `401` (revalidation) and the web calls `/api/auth/refresh`.
+  Session routes answer `Cache-Control: private, no-store`, so the Amplify-managed cache never keeps them. Once an hour the session authorizer revalidates the session with Cognito inline, with no change to the cookie and no action from the web ([ADR-003](../decisions/ADR-003-authenticate-with-cognito-managed-login.md) decision 7).
 
 - **Anonymous reads from the landing.** `/api/v1/plans` and similar go through the landing's proxy and the origin authorizer. They may answer `Cache-Control: public, max-age=<n>`, which the Amplify-managed CloudFront honours.
 - **The mobile entry (deferred).** `api.<zone>`: its distribution adds `x-origin-verify` towards the HTTP API · public, and the public authorizer checks it before validating a Bearer token, producing the same context.
@@ -138,7 +138,7 @@ flowchart LR
     subs["Amplify · subscriptions<br/>app.chocala.cloud<br/>Next.js SSR · proxy /api/*"]
   end
 
-  subgraph bff["bff-web · web entry (no CloudFront, no custom domain)"]
+  subgraph bff["cdk-bff-subscriptions · web entry (no CloudFront, no custom domain)"]
     direction TB
     apiweb["HTTP API · web<br/>default execute-api URL"]:::target
     oauth["origin authorizer<br/>header only · cached"]:::target
@@ -147,7 +147,7 @@ flowchart LR
     sessions[("DynamoDB<br/>sessions")]:::target
   end
 
-  subgraph backend["backend services (repositories pending)"]
+  subgraph backend["domain services (cdk-svc-core-subscriptions, not created yet)"]
     direction TB
     lambdas["Lambdas<br/>routes /v1/*"]:::target
     cedar["Cedar<br/>permissions · in-process library"]:::target
@@ -196,11 +196,11 @@ flowchart LR
   The WAF association is in the web code behind `waf.enabled`, off. The subscriptions app's `/api/<*>` proxy rule was in code behind `webApi.enabled` until the AVL-4 rebuild of 2026-10-12 and is target again; the landing's proxy rule and the session middleware are not written.
 
 - **Target (no code, decisions `proposed`):**
-  - everything in the `bff-web` and backend-services lanes;
+  - everything in the `cdk-bff-subscriptions` and backend-services lanes;
   - the Amplify ACL switched on, and its header insertion moved from `off` to `insert`, then `enforce`
     (in code in `cdk-platform-infra` since AVL-3, off in both environments).
 
-  The public-entry lane is **deferred** until the mobile app. Its repository and the backend-services repositories are not yet named; `bff-web` is registered in [`repos.md`](../repos.md) as an empty directory.
+  The public-entry lane is **deferred** until the mobile app. Its repository and the backend-services repositories are not yet named; `cdk-bff-subscriptions` is registered in [`repos.md`](../repos.md), with no code committed yet (named `bff-web` until 2026-10-18).
 
 - **Open items** live in the decisions:
   - [ADR-003](../decisions/ADR-003-authenticate-with-cognito-managed-login.md): user context, session standard, local sign-in.

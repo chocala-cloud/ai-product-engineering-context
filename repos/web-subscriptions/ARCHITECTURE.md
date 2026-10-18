@@ -2,7 +2,7 @@
 type: reference
 scope: repo:web-subscriptions
 section_path: arc42/§5-building-blocks
-last_updated: 2026-10-12
+last_updated: 2026-10-18
 status: needs-review
 tags:
   [
@@ -114,9 +114,9 @@ rewrite rule** on the subscriptions app (`/api/<*>` → the web API URL read fro
 `us-east-1` (behind `waf.enabled`; named `WebEdgeStack` until commit `e0b3dd3`) associating the
 platform-owned WAF web ACL with both apps. The AVL-4 rebuild on the alpha L2 constructs (2026-10-12)
 kept the WAF stack but **dropped the proxy rule, `WEB_API_URL` and the `webApi` flag**; they return,
-rewritten on the alpha, once `bff-web` publishes its URL. The former `WebAuthClient` construct, its
+rewritten on the alpha, once `cdk-bff-subscriptions` publishes its URL. The former `WebAuthClient` construct, its
 `web/cognito/client-id` output and every `COGNITO_*` variable are gone — the web's Cognito client is a
-confidential client owned by `bff-web`, and a template test asserts the stack has no Cognito
+confidential client owned by `cdk-bff-subscriptions`, and a template test asserts the stack has no Cognito
 resource. The six commits that followed (to HEAD `e0b3dd3`, 2026-09-27) touched only the CDK workspace,
 `amplify.yml`, `.npmrc` and the workflows: custom domains on in both environments, basic auth on the
 DEV branches, the hoisted pnpm layout for Amplify builds, and the tag-only production release. AVL-3

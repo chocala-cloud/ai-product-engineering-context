@@ -2,7 +2,7 @@
 type: adr
 scope: system-wide
 section_path: arc42/§9-decisions
-last_updated: 2026-10-05
+last_updated: 2026-10-18
 status: proposed
 authors: []
 tags:
@@ -68,7 +68,7 @@ related_docs:
 The kudos capability of [BDR-001](../business-decisions/BDR-001-kudos-recognition-rules.md) — kudos
 tied to company values, a cap on active values, a quota per member and period, likes, high fives that
 count as kudos, comments and rankings per period — is realised by one domain service, **`svc-kudos`**, in
-its own stack and repository, with **ten DynamoDB tables** designed from the access patterns under the
+its own stack in the domain-services repository (`cdk-svc-core-subscriptions`), with **ten DynamoDB tables** designed from the access patterns under the
 platform rules of [`patterns/dynamodb-table-per-entity.md`](../patterns/dynamodb-table-per-entity.md).
 Three choices carry the design: every business rule (uniqueness, quota, cap on active values, who may
 high-five, the undo window) is a **condition of the write itself**, inside one `TransactWriteItems`,
@@ -105,8 +105,9 @@ and 2026-10-04, and BDR-001 records them.
 
 ## Decision
 
-1. **`svc-kudos` is a domain service with its own repository and CDK stack** (working name; the platform
-   is one repository per stack — [ADR-012](ADR-012-organizations-resolved-by-authorizers.md)), with one
+1. **`svc-kudos` is a domain service with its own CDK stack**, a package of the domain-services
+   repository (working name `svc-kudos`; repository `cdk-svc-core-subscriptions`; one repository for the domain services, one stack
+   per service — [ADR-012](ADR-012-organizations-resolved-by-authorizers.md) decision 12), with one
    Lambda per use case: `send-kudos`, `list-feed`, `list-received`, `list-given`, `get-kudo`,
    `like-kudo`, `unlike-kudo`, `high-five`, `undo-high-five`, `list-likers`, `list-high-fivers`,
    `comment-kudo`, `edit-comment`, `delete-comment`, `list-comments`, `create-value`, `activate-value`,

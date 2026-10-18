@@ -2,7 +2,7 @@
 type: reference
 scope: repo:web-subscriptions
 section_path: arc42/§1-§5
-last_updated: 2026-10-12
+last_updated: 2026-10-18
 status: needs-review
 tags:
   [web-subscriptions, frontend, nextjs, turborepo, pnpm, amplify, cdk, context]
@@ -36,7 +36,7 @@ Turborepo + pnpm workspaces holding two Next.js 15.5 apps (`${AVILA_REPOS_ROOT}/
 public; `${AVILA_REPOS_ROOT}/web-subscriptions/apps/subscriptions`, authenticated area), five shared
 `@repo/*` packages, and the AWS CDK workspace under `${AVILA_REPOS_ROOT}/web-subscriptions/infra` that hosts
 both apps on Amplify Hosting and, behind a flag, associates the platform's WAF (the `/api/*` proxy to
-`bff-web` is target, not rebuilt since AVL-4). Only the non-inferable is recorded here
+`cdk-bff-subscriptions` is target, not rebuilt since AVL-4). Only the non-inferable is recorded here
 (ADR-009); the repository's own `${AVILA_REPOS_ROOT}/web-subscriptions/README.md` and
 `${AVILA_REPOS_ROOT}/web-subscriptions/CLAUDE.md` are the first sources for anything else. Where the
 parts live is [`ARCHITECTURE.md`](ARCHITECTURE.md); the mechanisms are under
@@ -55,10 +55,10 @@ documented the release gates GitHub Free allows. **Deployed (read from both AWS 
 both environments** (`dev.chocala.cloud` / `app.dev.chocala.cloud`, `chocala.cloud` / `app.chocala.cloud`)
 and DEV behind Amplify basic auth; no `ChocalaWebWaf-*` stack exists. The web is the **browser side of a
 backend-for-frontend**: it owns no Cognito resource and completes no login itself — that is
-`lambda-auth` in `bff-web`, reached through the Amplify `/api/*` proxy rule. On the infrastructure side
+`lambda-auth` in `cdk-bff-subscriptions`, reached through the Amplify `/api/*` proxy rule. On the infrastructure side
 the WAF-association stack is in code behind `waf.enabled` (off); the proxy rule and the `WEB_API_URL`
 variable, which the L1 version had behind `webApi.enabled`, were **not rebuilt** on the alpha and return
-once `bff-web` publishes `/avila-labs/<env-slug>/bff-web/api-url`. The landing already links Sign in /
+once `cdk-bff-subscriptions` publishes `/avila-labs/<env-slug>/cdk-bff-subscriptions/api-url`. The landing already links Sign in /
 Sign up to `/api/auth/login` (and `?screen=signup`) on the subscriptions origin through `buildAuthUrls()`
 in `${AVILA_REPOS_ROOT}/web-subscriptions/packages/utils/src/auth/auth-urls.ts`; with
 `NEXT_PUBLIC_MOCK_MODE=true` both links point at the subscriptions root instead, skipping `/api/*`.
@@ -172,7 +172,7 @@ that needs a build script must be approved with `pnpm approve-builds` (it lands 
   complete the OAuth 2.0 flow: its session middleware (`middleware.ts` at the app's source root — Next 15
   name; `proxy.ts` is Next 16's — **not written yet**) redirects an unauthenticated request to
   `/api/auth/login` on the same origin; the Amplify `/api/*` rule (target; not rebuilt since AVL-4)
-  delivers `/api/auth/*` to `lambda-auth` in `bff-web`, which runs the code + PKCE exchange with
+  delivers `/api/auth/*` to `lambda-auth` in `cdk-bff-subscriptions`, which runs the code + PKCE exchange with
   a **confidential** client, keeps the session (identity + encrypted refresh token) in the DynamoDB
   sessions table and sets the session cookie.
   Every `/api/v1/*` call from the browser is same-origin (no CORS) and is authorised by the session
@@ -212,7 +212,7 @@ that needs a build script must be approved with `pnpm approve-builds` (it lands 
   are git-ignored; the repository's Claude Code settings additionally deny reading them.
 - **Never run `pnpm build` while `pnpm dev` is running** — both write to each app's `.next/`.
 - **Never create a Cognito resource in this repository** — no User Pool, no app client, no `COGNITO_*`
-  variable. The web's client is a confidential client owned by `bff-web`; a template test asserts
+  variable. The web's client is a confidential client owned by `cdk-bff-subscriptions`; a template test asserts
   zero `AWS::Cognito::UserPool` and `AWS::Cognito::UserPoolClient` resources and no `COGNITO_` string. Never
   reintroduce a client or a client secret in this stack.
 - **Never create a WAF web ACL here** — the WAF stack only _associates_ the ACL that `cdk-platform-infra`
@@ -221,7 +221,7 @@ that needs a build script must be approved with `pnpm approve-builds` (it lands 
   origin and the Amplify rule forwards them (target, once the proxy is rebuilt); only SSR code will use
   `WEB_API_URL` directly.
 - **Never add a Next.js route under `/api`** — that prefix is the Amplify proxy's, delivered to
-  `bff-web`; a route handler there would shadow the BFF (the repository's `CLAUDE.md` states
+  `cdk-bff-subscriptions`; a route handler there would shadow the BFF (the repository's `CLAUDE.md` states
   "Next has no routes under `/api`").
 - **Never share values across repositories through CloudFormation exports** — cross-repo contracts go
   through SSM Parameter Store, named `/avila-labs/<env-slug>/<producer-repo>/<service-or-area>/<name>` (the producer is the exact name of
@@ -319,7 +319,7 @@ that needs a build script must be approved with `pnpm approve-builds` (it lands 
 2. `@repo/types` is declared, aliased and listed in `transpilePackages`, but no app depends on it. Keep,
    wire, or drop.
 3. The rationale behind several choices (the move from L1 to the alpha L2 constructs, `tsx`, the BFF with a confidential client in
-   `bff-web`, `deploy-prod` branch) is written in the author's **local, unversioned** learning
+   `cdk-bff-subscriptions`, `deploy-prod` branch) is written in the author's **local, unversioned** learning
    notes inside the repository's git-ignored `docs/` folder. The proposed ADRs in
    [`decisions/README.md`](../../decisions/README.md) now carry it; accept them before those notes are lost.
 4. The Amplify reverse proxy has not been proven to carry `Cookie`, `Set-Cookie` and `X-Forwarded-For`

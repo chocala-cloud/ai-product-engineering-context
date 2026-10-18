@@ -2,7 +2,7 @@
 type: flow
 scope: system-wide
 section_path: arc42/§6-runtime
-last_updated: 2026-10-05
+last_updated: 2026-10-18
 status: needs-review
 tags: [flow, kudos, like, high-five, comment, quota, transaction, target]
 related_docs:
@@ -45,11 +45,11 @@ change together or not at all; rankings follow within seconds.
 
 ## Repositories Involved
 
-| Repository            | Role in this flow                                                  |
-| --------------------- | ------------------------------------------------------------------ |
-| `web-subscriptions`   | The feed and its reaction buttons; calls through `/api/*`          |
-| `bff-web`             | The web entry and session authorizer (`{ personId, orgId, role }`) |
-| `svc-kudos` (planned) | The reaction Lambdas, the tables, `update-stats`                   |
+| Repository              | Role in this flow                                                  |
+| ----------------------- | ------------------------------------------------------------------ |
+| `web-subscriptions`     | The feed and its reaction buttons; calls through `/api/*`          |
+| `cdk-bff-subscriptions` | The web entry and session authorizer (`{ personId, orgId, role }`) |
+| `svc-kudos` (planned)   | The reaction Lambdas, the tables, `update-stats`                   |
 
 ## Preconditions
 

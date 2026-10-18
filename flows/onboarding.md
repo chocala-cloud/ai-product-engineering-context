@@ -2,7 +2,7 @@
 type: flow
 scope: system-wide
 section_path: arc42/§6-runtime
-last_updated: 2026-10-12
+last_updated: 2026-10-18
 status: needs-review
 tags:
   [
@@ -57,24 +57,24 @@ join. Every step is a request the person makes; what the app shows next is deriv
 - **Person** — the human in the browser (first the founder, then an invited colleague).
 - **Amazon Cognito managed login** — renders sign-up and sign-in; issues the `sub`.
 - **`subscriptions` web app** (`web-subscriptions`) — Next.js middleware and screens; proxies `/api/*`.
-- **`lambda-auth` and the session authorizer** (`bff-web`).
+- **`lambda-auth` and the session authorizer** (`cdk-bff-subscriptions`).
 - **`svc-identity`**, **`svc-person`**, **`svc-organizations`** — the owners of identities, persons, and
   organizations / memberships / invitations.
 
 ## Repositories Involved
 
-| Repository           | Role in this flow                                                                                         |
-| -------------------- | --------------------------------------------------------------------------------------------------------- |
-| `web-subscriptions`  | Middleware redirects to login; screens for person, organization, invitations; derives the next step       |
-| `bff-web`            | `lambda-auth` (login, callback, refresh, logout, `GET /auth/session`), the session authorizer, `sessions` |
-| `svc-identity`       | `identities`; `Register` invoked by `lambda-auth`; consumes `person.created`                              |
-| `svc-person`         | `persons`; `POST /v1/me`; emits `person.created`                                                          |
-| `svc-organizations`  | `organizations`, `memberships`, `invitations`; creates the organization, invites, accepts                 |
-| `cdk-platform-infra` | The User Pool and managed-login domain; the event bus                                                     |
+| Repository              | Role in this flow                                                                                         |
+| ----------------------- | --------------------------------------------------------------------------------------------------------- |
+| `web-subscriptions`     | Middleware redirects to login; screens for person, organization, invitations; derives the next step       |
+| `cdk-bff-subscriptions` | `lambda-auth` (login, callback, refresh, logout, `GET /auth/session`), the session authorizer, `sessions` |
+| `svc-identity`          | `identities`; `Register` invoked by `lambda-auth`; consumes `person.created`                              |
+| `svc-person`            | `persons`; `POST /v1/me`; emits `person.created`                                                          |
+| `svc-organizations`     | `organizations`, `memberships`, `invitations`; creates the organization, invites, accepts                 |
+| `cdk-platform-infra`    | The User Pool and managed-login domain; the event bus                                                     |
 
 ## Preconditions
 
-The User Pool and `auth.<zone>` exist; `bff-web` is deployed with its confidential client, KMS key and
+The User Pool and `auth.<zone>` exist; `cdk-bff-subscriptions` is deployed with its confidential client, KMS key and
 `sessions` table; the three services are deployed and have published their table and function ARNs to
 SSM; the web's `/api/*` proxy rule (to be rebuilt in `web-subscriptions`; it was `webApi.enabled` before AVL-4) reaches the web HTTP API's `execute-api` URL, and the
 platform's Amplify web ACL is associated and inserts the origin header.
@@ -106,7 +106,7 @@ platform's Amplify web ACL is associated and inserts the origin header.
 
 **Derive the next step**
 
-7. The app calls `GET /api/auth/session` (`bff-web`, reads its own table) → `{ identityId, personId | null }`.
+7. The app calls `GET /api/auth/session` (`cdk-bff-subscriptions`, reads its own table) → `{ identityId, personId | null }`.
    With a `personId`, it calls `GET /api/v1/me/memberships` (`svc-organizations`, person-scoped: cookie,
    no `X-Org-Id`) → the person's memberships. The rule of
    [ADR-013](../decisions/ADR-013-onboarding-user-driven-free-tier.md) decides: no person → step 8; person
@@ -152,9 +152,10 @@ scope: self, status: active }` in one `TransactWriteItems`, emits `organization.
 
 **Keep the session alive; leave**
 
-15. Once an hour the authorizer answers `401` with a machine-readable code; the app calls
-    `POST /api/auth/refresh`; `lambda-auth` exchanges the refresh token at Cognito, updates `updatedAt`
-    and rotates the session id. A refused refresh deletes the session and returns the person to step 1.
+15. Once an hour the session authorizer revalidates the session inline: it exchanges the refresh
+    token at Cognito and updates `updatedAt`, without rotating the session id. The app takes no part. A
+    refused refresh deletes the session; the next call gets `401`/`403`, and the app returns the person to
+    step 1 ([ADR-003](../decisions/ADR-003-authenticate-with-cognito-managed-login.md) decision 7).
 16. `POST /api/auth/logout` deletes the session, expires the cookie and redirects to Cognito's `/logout`,
     then to the landing site.
 
@@ -164,7 +165,7 @@ scope: self, status: active }` in one `TransactWriteItems`, emits `organization.
 | ---- | -------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- | ------------------------------------------ |
 | 2–4  | Cognito `/oauth2/authorize`, `/oauth2/token` ([`integrations/amazon-cognito.md`](../integrations/amazon-cognito.md)) | authorization code, tokens (read once)                      | client secret + PKCE                       |
 | 5    | `svc-identity` `Register` (Lambda invoke)                                                                            | `sub`, claims → `identityId`                                | `lambda-auth`'s role                       |
-| 7    | `GET /auth/session` (`bff-web`), `GET /v1/me/memberships`                                                            | identity, person presence; memberships                      | session cookie                             |
+| 7    | `GET /auth/session` (`cdk-bff-subscriptions`), `GET /v1/me/memberships`                                              | identity, person presence; memberships                      | session cookie                             |
 | 8    | `POST /v1/me`                                                                                                        | name → `personId`; event `person.created`                   | cookie; context `{ identityId }`           |
 | 10   | `POST /v1/organizations`                                                                                             | name, time zone → `orgId`; company admin membership; events | cookie; context `{ identityId, personId }` |
 | 12   | `POST /v1/organizations/{orgId}/invitations`                                                                         | channel, address, role → invitation; email sent             | cookie + `X-Org-Id`; owner role            |

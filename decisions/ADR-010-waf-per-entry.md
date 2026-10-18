@@ -2,7 +2,7 @@
 type: adr
 scope: system-wide
 section_path: arc42/§9-decisions
-last_updated: 2026-10-12
+last_updated: 2026-10-18
 status: proposed
 authors: []
 tags:
@@ -113,7 +113,7 @@ web's `waf.enabled` flag is off too. The author fixed the Amplify ACL's rules on
    configuration's `origin_verify` is `off` (no insertion, no anti-spoofing rule), `insert` (both on; the
    authorizers do not yet require the header) or `enforce` (both on; the authorizers reject a request
    without the right value). `cdk-platform-infra` publishes the mode at
-   `/avila-labs/<env-slug>/cdk-platform-infra/waf/origin-verify-mode` for `bff-web`, so the API follows the
+   `/avila-labs/<env-slug>/cdk-platform-infra/waf/origin-verify-mode` for `cdk-bff-subscriptions`, so the API follows the
    producer's switch; the mode can only leave `off` with the ACL enabled. It is `off` in both environments
    on 2026-10-12.
    - The ACL's default Allow action carries the custom request header `origin-verify`, which AWS WAF
@@ -214,7 +214,7 @@ web's `waf.enabled` flag is off too. The author fixed the Amplify ACL's rules on
 
 ### Negative
 
-- The Amplify ACL now holds a secret, so a change to it touches `cdk-platform-infra` and `bff-web`
+- The Amplify ACL now holds a secret, so a change to it touches `cdk-platform-infra` and `cdk-bff-subscriptions`
   together (ADR-007, decision point 5: a Secrets Manager secret in `us-east-1`, replicated to
   `eu-west-1`, rotated by a manual runbook).
 - Two ACLs to keep coherent once the mobile entry exists, in a region (`us-east-1`) different from the

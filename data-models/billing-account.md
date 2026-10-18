@@ -2,7 +2,7 @@
 type: data-model
 scope: system-wide
 section_path: arc42/§5-building-blocks
-last_updated: 2026-10-05
+last_updated: 2026-10-18
 status: needs-review
 tags: [data-model, billing, payments, external-engine, subscriptions]
 related_docs:
@@ -69,7 +69,7 @@ Created `active` by the first `POST /v1/billing/checkout` of an organization. Cl
 
 ## Where It Lives
 
-Owned by `svc-billing` (its own stack and repository, created with the first paid plan), in the DynamoDB
+Owned by `svc-billing` (its own stack in the domain-services repository `cdk-svc-core-subscriptions`, created with the first paid plan), in the DynamoDB
 table `billing` (partition key `billingId`, GSI `byOrg`, GSI `byExternalId`), following
 [`patterns/dynamodb-table-per-entity.md`](../patterns/dynamodb-table-per-entity.md). Written by the
 checkout and webhook use cases; the engine's API key and webhook secret are SSM `SecureString` parameters
