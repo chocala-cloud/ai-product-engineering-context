@@ -2,7 +2,7 @@
 type: data-model
 scope: system-wide
 section_path: arc42/§5-building-blocks
-last_updated: 2026-09-29
+last_updated: 2026-10-18
 status: needs-review
 tags: [data-model, identity, cognito, sub, person, authentication, registration]
 related_docs:
@@ -77,5 +77,5 @@ Disabling or removing an identity is not decided.
 Owned by `svc-identity` (its own stack and repository, not yet created), in the DynamoDB table `identities`
 (partition key `providerSubject`, value `cognito#<poolId>#<sub>`; GSI `byIdentityId`), following
 [`patterns/dynamodb-table-per-entity.md`](../patterns/dynamodb-table-per-entity.md). Read at every login by
-`lambda-auth` (`bff-web`) and by the public entry's JWT authorizer to turn a `sub` into an identity and
+`lambda-auth` (`cdk-bff-subscriptions`) and by the public entry's JWT authorizer to turn a `sub` into an identity and
 person; written by `Register` (invoked by `lambda-auth`) and by the `person.created` consumer.

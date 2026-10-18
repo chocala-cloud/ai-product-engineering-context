@@ -2,7 +2,7 @@
 type: flow
 scope: system-wide
 section_path: arc42/§6-runtime
-last_updated: 2026-10-05
+last_updated: 2026-10-18
 status: needs-review
 tags: [flow, kudos, send, quota, transaction, rankings, target]
 related_docs:
@@ -46,7 +46,7 @@ organization's feed at once; the rankings of people reflect them a few seconds l
 | Repository                    | Role in this flow                                                                  |
 | ----------------------------- | ---------------------------------------------------------------------------------- |
 | `web-subscriptions`           | The sending screen; calls the web API through its `/api/*` proxy                   |
-| `bff-web`                     | The web entry and its session authorizer, which yields `{ personId, orgId, role }` |
+| `cdk-bff-subscriptions`       | The web entry and its session authorizer, which yields `{ personId, orgId, role }` |
 | `svc-kudos` (planned)         | `send-kudos`, the tables, `update-stats`                                           |
 | `svc-organizations` (planned) | Owns `memberships`, read to validate recipients                                    |
 

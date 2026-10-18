@@ -2,7 +2,7 @@
 type: adr
 scope: system-wide
 section_path: arc42/§9-decisions
-last_updated: 2026-10-05
+last_updated: 2026-10-18
 status: proposed
 authors: []
 tags:
@@ -103,7 +103,7 @@ the billing integration starts at the plan picker, not at sign-up.
    `org_admin` ([BDR-002](../business-decisions/BDR-002-roles-and-paying-entity.md)); an organization starts on the free tier; defaults are defaults. Ask only what only the user
    knows: their name, the company's name, whom to invite, which plan.
 5. **The next onboarding step is derived, never stored.** The web derives it from two reads —
-   `GET /api/auth/session` (`bff-web`: `identityId`, `personId` or null) and `GET /api/v1/me/memberships`
+   `GET /api/auth/session` (`cdk-bff-subscriptions`: `identityId`, `personId` or null) and `GET /api/v1/me/memberships`
    (`svc-organizations`) — and from whether the login's `returnTo` carries an invitation token:
 
    | `personId` | memberships | invitation token in `returnTo` | Next step                                                    |
@@ -209,7 +209,7 @@ the billing integration starts at the plan picker, not at sign-up.
 ## Open items before acceptance
 
 1. Whether the person and organization screens are one request through a small orchestration in
-   `bff-web` (one `POST /api/onboarding`) rather than two client calls — a convenience for future clients,
+   `cdk-bff-subscriptions` (one `POST /api/onboarding`) rather than two client calls — a convenience for future clients,
    not a change of ownership.
 2. The exact list of profile fields collected after onboarding, and when.
 

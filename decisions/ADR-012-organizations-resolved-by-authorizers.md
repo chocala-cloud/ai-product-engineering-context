@@ -2,7 +2,7 @@
 type: adr
 scope: system-wide
 section_path: arc42/§9-decisions
-last_updated: 2026-10-05
+last_updated: 2026-10-18
 status: proposed
 authors: []
 tags:
@@ -76,7 +76,7 @@ word **tenant** is retired: it meant "brand" in the web code and "customer" in t
 [ADR-003](ADR-003-authenticate-with-cognito-managed-login.md), [ADR-007](ADR-007-api-entries-cloudfront-waf-http-apis.md)
 and [ADR-009](ADR-009-authorization-with-cedar-policies.md) fixed that the authorizers resolve the customer
 into the user context and that Cedar policies compare it, but left open **what** the customer is, **how**
-it is resolved and **what** the context carries — the items that block `bff-web` and the first business
+it is resolved and **what** the context carries — the items that block `cdk-bff-subscriptions` and the first business
 Lambda. The author's note of 2026-09-26 compared the two patterns the industry uses — the organization
 **in the credential** (Auth0 Organizations, WorkOS, Clerk, AWS's SaaS guidance with `custom:tenant_id`)
 versus the organization **in the request, validated against memberships** (GitHub `/orgs/{org}`, Stripe
@@ -92,7 +92,7 @@ key, and the person's data would have ended up in Cognito attributes. The author
 its own service, and fixed that a person is created only when the human provides their data — never as a
 side effect of a login ([ADR-013](ADR-013-onboarding-user-driven-free-tier.md)).
 
-Nothing of this exists as code on 2026-09-29: `bff-web`, `svc-identity`, `svc-person` and
+Nothing of this exists as code on 2026-09-29: `cdk-bff-subscriptions`, `svc-identity`, `svc-person` and
 `svc-organizations` have no repository content; the web app has no organization-scoped routes.
 
 ## Decision
@@ -161,10 +161,15 @@ Nothing of this exists as code on 2026-09-29: `bff-web`, `svc-identity`, `svc-pe
    7. Context `{ identityId, personId, orgId, role, via }` — the single shape both authorizers produce
       ([ADR-009](ADR-009-authorization-with-cedar-policies.md)).
 
-   The authorizer cache is keyed by the cookie (or token) **and** `X-Org-Id`, so a cached result for
-   organization A never serves organization B; revocation takes up to the cache TTL (about 5 minutes).
-   Because the session id is rotated on every refresh ([ADR-003](ADR-003-authenticate-with-cognito-managed-login.md)),
-   a state change the web wants seen at once — the person just created — is one refresh away.
+   The authorizer cache is keyed by the cookie (or token), the route **and** `X-Org-Id`, so a cached
+   result for organization A never serves organization B. On the web entry, organization-scoped routes
+   use their own authorizer, whose identity sources include `X-Org-Id`
+   ([ADR-007](ADR-007-api-entries-cloudfront-waf-http-apis.md), decision 5). Revocation takes up to the
+   cache TTL (about 5 minutes).
+
+   The session id is rotated on every explicit refresh, never on the hourly revalidation
+   ([ADR-003](ADR-003-authenticate-with-cognito-managed-login.md), decision 7). So a state change the
+   web wants seen at once (the person just created) is one `POST /api/auth/refresh` away.
 
 7. **Isolation rule.** A service takes `orgId` **only** from the authorizer context — never from the body,
    the query or a path segment it parses itself — and every organization-scoped table uses `orgId` as its
@@ -196,7 +201,7 @@ Nothing of this exists as code on 2026-09-29: `bff-web`, `svc-identity`, `svc-pe
     the membership and marks the invitation `accepted` in one `TransactWriteItems`. No person is
     pre-created for an invitee; `invitedPersonId` for inviting an existing person is a later option.
 12. **Repositories, stacks and Lambdas.** One repository per stack (`svc-identity`, `svc-person`,
-    `svc-organizations`; `bff-web` for the web entry; [`repos.md`](../repos.md)), chosen by the author on
+    `svc-organizations`; `cdk-bff-subscriptions` for the web entry; [`repos.md`](../repos.md)), chosen by the author on
     2026-09-29 so that the separations stay visible; one Lambda per **use case** (a route or an event
     consumer), each with IAM grants for the tables it touches and nothing more — not one Lambda per
     table, not one router Lambda per stack.

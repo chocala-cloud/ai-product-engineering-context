@@ -2,7 +2,7 @@
 type: pattern
 scope: repo:web-subscriptions
 section_path: arc42/§8-crosscutting
-last_updated: 2026-10-12
+last_updated: 2026-10-18
 status: needs-review
 tags:
   [
@@ -48,9 +48,9 @@ else.
 `NEXT_PUBLIC_MOCK_MODE`.
 `${AVILA_REPOS_ROOT}/web-subscriptions/apps/subscriptions/src/lib/config/env.ts` declares `NODE_ENV`,
 `NEXT_PUBLIC_LANDING_URL`, `COOKIE_PREFIX` (default `avl-`), `NEXT_PUBLIC_MOCK_MODE` and `WEB_API_URL` — the base URL of the web
-API entry of `bff-web`, used only by server-side code (the browser calls `/api/*` on its own
+API entry of `cdk-bff-subscriptions`, used only by server-side code (the browser calls `/api/*` on its own
 origin). `WEB_API_URL` is **optional for now** — a `TODO` in that file says to make it required once
-`bff-web` exists. `NEXT_PUBLIC_MOCK_MODE` (AVL-3) is parsed with `z.stringbool()` and defaults to
+`cdk-bff-subscriptions` exists. `NEXT_PUBLIC_MOCK_MODE` (AVL-3) is parsed with `z.stringbool()` and defaults to
 `false`; when `true` the apps skip `/api/*` — the landing's Sign in / Sign up links point at the
 subscriptions root instead of the BFF login. There is no `COGNITO_*` variable: the app never talks to
 Cognito itself (base commit `fe564da`; unchanged at HEAD `feab636`, 2026-10-12).
@@ -82,7 +82,7 @@ in one build, not one per retry ([`error-hierarchy-and-mapper.md`](error-hierarc
   `NEXT_PUBLIC_SUBSCRIPTIONS_URL`; subscriptions gets `NEXT_PUBLIC_LANDING_URL` and `COOKIE_PREFIX`; both get
   `NEXT_PUBLIC_MOCK_MODE` when the environment's `mockMode` is set (DEV `false`, PROD unset). Since the
   AVL-4 rebuild infrastructure no longer sets `WEB_API_URL`; it returns with the `/api/*` proxy rule,
-  from SSM `/avila-labs/<env-slug>/bff-web/api-url`, once `bff-web` publishes it. Then
+  from SSM `/avila-labs/<env-slug>/cdk-bff-subscriptions/api-url`, once `cdk-bff-subscriptions` publishes it. Then
   `${AVILA_REPOS_ROOT}/web-subscriptions/amplify.yml` appends every variable matching
   `NEXT_PUBLIC_|APP_|COOKIE_|WEB_API_` to the app's `.env.production` before `next build`, because
   Amplify exposes branch variables at build time but the SSR server does not see them at runtime
@@ -106,7 +106,7 @@ in one build, not one per retry ([`error-hierarchy-and-mapper.md`](error-hierarc
 
 ## Exceptions
 
-- `WEB_API_URL` is optional until `bff-web` publishes its URL and the proxy is rebuilt;
+- `WEB_API_URL` is optional until `cdk-bff-subscriptions` publishes its URL and the proxy is rebuilt;
   server-side code must not assume it is present yet.
 - `NEXT_PUBLIC_MOCK_MODE` is inlined at build: changing it in the Amplify console has no effect until the
   next build and is overwritten by the next `cdk deploy`; change `mockMode` in
@@ -123,6 +123,6 @@ in one build, not one per retry ([`error-hierarchy-and-mapper.md`](error-hierarc
 - [`decisions/ADR-004-host-frontends-on-amplify-hosting.md`](../../../decisions/ADR-004-host-frontends-on-amplify-hosting.md) —
   Amplify's build-time/runtime variable split is why `.env.production` is written during the build.
 - [`patterns/cross-repo-infrastructure-contracts.md`](../../../patterns/cross-repo-infrastructure-contracts.md) —
-  the `WEB_API_URL` value will originate in an SSM parameter owned by `bff-web`.
+  the `WEB_API_URL` value will originate in an SSM parameter owned by `cdk-bff-subscriptions`.
 - [`decisions/ADR-003-authenticate-with-cognito-managed-login.md`](../../../decisions/ADR-003-authenticate-with-cognito-managed-login.md) —
   why the app has no Cognito configuration: the login is completed by `lambda-auth` behind the proxy.

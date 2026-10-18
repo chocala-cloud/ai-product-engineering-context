@@ -2,7 +2,7 @@
 type: pattern
 scope: repo:web-subscriptions
 section_path: arc42/§8-crosscutting
-last_updated: 2026-10-12
+last_updated: 2026-10-18
 status: needs-review
 tags:
   [
@@ -56,7 +56,7 @@ only) and the WAF association (**off** until `cdk-platform-infra` publishes the 
 (`ChocalaWebWaf-<env-slug>`) appears only when the WAF flag is on. The `/api/*` reverse proxy to the web
 API, which the L1 version had behind a `webApi` flag, was **not rebuilt** on the alpha. The stack
 publishes what other repositories need to SSM and reads what it needs from SSM. It owns **no Cognito
-resource**: the web's sign-in is a backend-for-frontend in `bff-web`
+resource**: the web's sign-in is a backend-for-frontend in `cdk-bff-subscriptions`
 ([ADR-003](../../../decisions/ADR-003-authenticate-with-cognito-managed-login.md)). This document is the
 **mechanism**; the resulting topology — accounts, environments, domains, release flow — is described in
 [`infrastructure/`](../../../infrastructure/frontend-hosting-amplify.md).
@@ -131,7 +131,7 @@ creates no web ACL of its own; the ACL and its rules belong to `cdk-platform-inf
 `target: <web API URL>/<*>` with `status: 200` — an Amplify Hosting reverse-proxy rewrite — and exposed
 the same URL to SSR code as `WEB_API_URL`. The rebuild dropped the flag, the rule and the variable; the
 repository's `${AVILA_REPOS_ROOT}/web-subscriptions/infra/README.md` records that they come back once
-`bff-web` publishes `/avila-labs/<env-slug>/bff-web/api-url`. The design they implement is unchanged
+`cdk-bff-subscriptions` publishes `/avila-labs/<env-slug>/cdk-bff-subscriptions/api-url`. The design they implement is unchanged
 ([ADR-003](../../../decisions/ADR-003-authenticate-with-cognito-managed-login.md)).
 
 **The stack** assembles the pieces in this order: two Amplify apps (`chocala-web-landing-<env-slug>` at
@@ -144,7 +144,7 @@ ID and URL under the app's full name
 (`/avila-labs/<env-slug>/web-subscriptions/chocala-web-<app>-<env-slug>/amplify-app-id` and `…/url` —
 four parameters, e.g. `/avila-labs/production/web-subscriptions/chocala-web-landing-production/amplify-app-id`)
 plus `CfnOutput`s; and tags `Project=chocala-web`, `Environment=DEVELOPMENT|PRODUCTION`,
-`ManagedBy=cdk` on everything. No `COGNITO_*` variable and no Cognito resource: `bff-web` reads the
+`ManagedBy=cdk` on everything. No `COGNITO_*` variable and no Cognito resource: `cdk-bff-subscriptions` reads the
 published subscriptions URL to configure its own Cognito client's callback and logout URLs.
 
 **Why there is no circular dependency** although landing needs the subscriptions URL and vice versa:
@@ -192,7 +192,7 @@ web stack, and takes the app ARNs from the `eu-west-1` stack across regions.
 **What changed and what is still to come.** The base commit (`fe564da`) applied the target architecture
 on the infrastructure side: the former `WebAuthClient` construct (a public Cognito client) and the
 `/avila-labs/<env>/web/cognito/client-id` output are **gone** — the web's Cognito client is a confidential
-client owned by `bff-web`. The six commits to `e0b3dd3` (2026-09-27) came from the first real deploys.
+client owned by `cdk-bff-subscriptions`. The six commits to `e0b3dd3` (2026-09-27) came from the first real deploys.
 AVL-2 renamed the SSM parameters and the token secret by producer repository; AVL-3 added `mockMode`;
 AVL-4 replaced the L1 `AmplifyNextApp` construct with the alpha L2, introduced the environment slug and
 dropped the proxy. Still **not** in code: the proxy rule and `WEB_API_URL`, and on the app side the
@@ -257,7 +257,7 @@ session middleware in `${AVILA_REPOS_ROOT}/web-subscriptions/apps/subscriptions`
   why the web API URL and the web ACL ARN are read from SSM and the outputs are published there.
 - [`decisions/ADR-003-authenticate-with-cognito-managed-login.md`](../../../decisions/ADR-003-authenticate-with-cognito-managed-login.md) —
   the BFF login; why this stack owns no Cognito client and, once the rule is rebuilt, proxies `/api/*`
-  to `bff-web`.
+  to `cdk-bff-subscriptions`.
 - [`decisions/ADR-004-host-frontends-on-amplify-hosting.md`](../../../decisions/ADR-004-host-frontends-on-amplify-hosting.md) —
   Amplify `WEB_COMPUTE` as the hosting target, and the alpha L2 constructs it is built with.
 - [`decisions/ADR-010-waf-per-entry.md`](../../../decisions/ADR-010-waf-per-entry.md) — the rules the
