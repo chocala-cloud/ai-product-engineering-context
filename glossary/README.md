@@ -2,7 +2,7 @@
 type: reference
 scope: system-wide
 section_path: arc42/§12-glossary
-last_updated: 2026-10-04
+last_updated: 2026-10-18
 status: needs-review
 tags:
   [
@@ -44,9 +44,9 @@ domain accountability ([ADR-014](../methodology/ADR-014-ownership.md)).
 
 | Bounded context | Glossary file                          | Owned by (repository)                                                                                                                                                                                                                       | Owner  |
 | --------------- | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
-| subscriptions   | [`subscriptions.md`](subscriptions.md) | _no backend service yet_ — `svc-subscriptions` and `svc-billing`, created with the first paid plan (repositories pending); the vocabulary appears today in `web-subscriptions`' shared types package                                        | _@TBD_ |
+| subscriptions   | [`subscriptions.md`](subscriptions.md) | _no backend service yet_ — `svc-subscriptions` and `svc-billing`, created with the first paid plan (in `cdk-domain-services`, not created yet); the vocabulary appears today in `web-subscriptions`' shared types package                   | _@TBD_ |
 | organizations   | [`organizations.md`](organizations.md) | _no service yet_ — `svc-identity` (`identities`), `svc-person` (`persons`) and `svc-organizations` (`organizations`, `memberships`, `invitations`), one stack and repository each, pending; both API entries' authorizers consume the terms | _@TBD_ |
-| kudos           | [`kudos.md`](kudos.md)                 | _no service yet_ — `svc-kudos` (repository pending; [ADR-015](../decisions/ADR-015-kudos-service-and-tables.md))                                                                                                                            | _@TBD_ |
+| kudos           | [`kudos.md`](kudos.md)                 | _no service yet_ — `svc-kudos` (in `cdk-domain-services`, not created yet; [ADR-015](../decisions/ADR-015-kudos-service-and-tables.md))                                                                                                     | _@TBD_ |
 
 Add a row per context as its glossary file lands.
 

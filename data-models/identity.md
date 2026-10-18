@@ -74,7 +74,7 @@ Disabling or removing an identity is not decided.
 
 ## Where It Lives
 
-Owned by `svc-identity` (its own stack and repository, not yet created), in the DynamoDB table `identities`
+Owned by `svc-identity` (its own stack in the domain-services repository `cdk-domain-services`, not yet created), in the DynamoDB table `identities`
 (partition key `providerSubject`, value `cognito#<poolId>#<sub>`; GSI `byIdentityId`), following
 [`patterns/dynamodb-table-per-entity.md`](../patterns/dynamodb-table-per-entity.md). Read at every login by
 `lambda-auth` (`cdk-bff-subscriptions`) and by the public entry's JWT authorizer to turn a `sub` into an identity and

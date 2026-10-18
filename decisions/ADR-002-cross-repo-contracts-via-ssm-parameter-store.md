@@ -251,8 +251,10 @@ evolve without being blocked by its consumers.
 - **Cons:** Infrastructure changes lose proximity to the application they serve; every service change
   waits on one repository's pipeline; the frontend and the platform end up with one blast radius.
 - **Rejected because:** The author's notes favour keeping infrastructure next to the application that
-  changes with it, and one repository per service (not per Lambda) as the unit of ownership — a judgement
-  call they mark as such.
+  changes with it, and the service (not the Lambda) as the unit of ownership — a judgement call they
+  mark as such. Since 2026-10-18 the domain services share one repository, each its own stack
+  ([ADR-012](ADR-012-organizations-resolved-by-authorizers.md) decision 12); the platform, the web and
+  the API entries keep repositories of their own.
 
 ### Alternative C: Create the User Pool in the web repository
 

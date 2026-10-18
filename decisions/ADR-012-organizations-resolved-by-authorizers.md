@@ -44,7 +44,7 @@ related_docs:
 # ADR-012: Customers are organizations — several per person, named on every request (`X-Org-Id`) and resolved by the API authorizers from memberships; identity, person and organization are separate services
 
 **Status:** Proposed
-**Date:** 2026-09-28 (revised 2026-10-05)
+**Date:** 2026-09-28 (revised 2026-10-05 and 2026-10-18)
 **Authors:** _to be named before acceptance_
 **Supersedes:** —
 
@@ -53,6 +53,11 @@ related_docs:
 > human must own this record — verify every claim and fill **Authors** — before it is accepted (ADR-015).
 > Revised in place on 2026-10-05 (still `proposed`): the role vocabulary is decided
 > ([BDR-002](../business-decisions/BDR-002-roles-and-paying-entity.md)), decision 14.
+>
+> **Revised on 2026-10-18** (still `proposed`): the author replaced "one repository per stack" with
+> **one repository for all the domain services, one stack per service** (decision 12, Alternative G).
+> The web entry, `cdk-bff-subscriptions`, keeps its own repository. AI-drafted; verify before relying on
+> it (ADR-015).
 
 ## Overview
 
@@ -65,7 +70,8 @@ request** (`X-Org-Id`); the API authorizers — the session authorizer for the w
 the public entry — check the caller's membership in it against DynamoDB, the source of truth, and hand
 every Lambda one user context: `{ identityId, personId?, orgId?, role?, via? }`. Cognito answers only
 "who authenticated"; nothing about persons or organizations lives in Cognito groups, attributes or tokens.
-Identity, person and organizations are **three services in three stacks and three repositories**
+Identity, person and organizations are **three services in three stacks**, side by side in the
+domain-services repository (working name `cdk-domain-services`)
 (`svc-identity`, `svc-person`, `svc-organizations`); organizations can be grouped under a **holding**
 (two levels at most) and platform staff act through a separate back-office — both in a later phase. The
 word **tenant** is retired: it meant "brand" in the web code and "customer" in the notes
@@ -200,11 +206,27 @@ Nothing of this exists as code on 2026-09-29: `cdk-bff-subscriptions`, `svc-iden
     identity's claim, verified by Cognito or by the federated provider) equals `address`, then creates
     the membership and marks the invitation `accepted` in one `TransactWriteItems`. No person is
     pre-created for an invitee; `invitedPersonId` for inviting an existing person is a later option.
-12. **Repositories, stacks and Lambdas.** One repository per stack (`svc-identity`, `svc-person`,
-    `svc-organizations`; `cdk-bff-subscriptions` for the web entry; [`repos.md`](../repos.md)), chosen by the author on
-    2026-09-29 so that the separations stay visible; one Lambda per **use case** (a route or an event
-    consumer), each with IAM grants for the tables it touches and nothing more — not one Lambda per
-    table, not one router Lambda per stack.
+12. **Repositories, stacks and Lambdas** (revised 2026-10-18).
+    - **Repositories.** The domain services (`svc-identity`, `svc-person`, `svc-organizations`, and
+      later `svc-subscriptions`, `svc-billing`, `svc-kudos` and every business domain) live in **one
+      repository**, working name `cdk-domain-services`. It is a `uv` workspace with one package per service and one
+      shared package. The entries keep repositories of their own: `cdk-bff-subscriptions` for the web,
+      the public-entry repository for the mobile app, and `cdk-platform-infra` for the platform base
+      ([`repos.md`](../repos.md)).
+    - **One CDK stack per service**, deployed independently (`SvcIdentity-<env-slug>`,
+      `SvcPerson-<env-slug>`, …). The separation the author wanted visible on 2026-09-29 is kept by
+      everything except the repository boundary:
+      - each service its own stack and tables;
+      - no write to another service's table;
+      - contracts only through SSM, function ARNs and events, never by importing another service's code;
+      - an import-linter `independence` contract between the service packages, checked in CI.
+    - **Why one repository.** The base every Python repository carries (tooling, test pyramid, rules,
+      CI) is paid once instead of once per service. Shared code (the `WebApiRoute` construct of
+      [ADR-007](ADR-007-api-entries-cloudfront-waf-http-apis.md), the Lambda runtime setup, the test
+      support) is a workspace package instead of a published library. A service can still be extracted
+      to its own repository later, at the cost of moving one package.
+    - **Lambdas.** One Lambda per **use case** (a route or an event consumer), each with IAM grants for
+      the tables it touches and nothing more: not one Lambda per table, not one router Lambda per stack.
 13. **Phases.** v1: identity → person → organization with memberships and invitations, `X-Org-Id` on
     organization-scoped routes, `orgId` only from the context, `orgId` as partition key, the shared
     context contract, linking in Cognito on request. Later: holdings and the organization selector; the
@@ -283,6 +305,20 @@ Nothing of this exists as code on 2026-09-29: `cdk-bff-subscriptions`, `svc-iden
   their mandatory data; the "identity without person" state is simply the first onboarding step
   ([ADR-013](ADR-013-onboarding-user-driven-free-tier.md)).
 
+### Alternative G: One repository per service stack (the choice of 2026-09-29)
+
+- **Description:** Every domain service in a repository of its own (`svc-identity`, `svc-person`,
+  `svc-organizations`, …), each repeating the Python CDK base.
+- **Pros:** The repository boundary makes the separation impossible to blur; each repository has its
+  own pipeline and history.
+- **Cons:** Seven or more copies of the same base (tooling, test pyramid, rules, CI), which drift apart;
+  shared code needs a published package; a feature that touches two services (identity and person
+  during onboarding) spans two pull requests.
+- **Rejected because (2026-10-18):** for one developer building every service, the fixed cost per
+  repository outweighs the gain. The separation is kept by stacks, tables, IAM, contracts and an
+  import-linter `independence` contract instead. It remains the way out if a service needs its own team
+  or release cadence.
+
 ## Risk Assessment — ITsec
 
 - **Information impacted:** every organization's data behind `/v1/*`; the memberships table; the
@@ -343,7 +379,10 @@ Nothing of this exists as code on 2026-09-29: `cdk-bff-subscriptions`, `svc-iden
   memberships in customer organizations; "act as" is explicit, bounded in time and carries `actorId`.
 - Organization, person, identity and invitation identifiers are never sequential; no provider is named
   in an attribute or table.
-- One repository per stack; one Lambda per use case with least-privilege grants.
+- The domain services share one repository (working name `cdk-domain-services`), each its own package and its own
+  CDK stack, deployed independently; no service package imports another (an import-linter
+  `independence` contract). The API entries and the platform base keep repositories of their own.
+- One Lambda per use case with least-privilege grants.
 - A membership's `role` is one of `org_admin`, `member_admin`, `member`; no write leaves an
   organization without an `org_admin`, enforced by `orgAdminCount` in the same transaction.
 

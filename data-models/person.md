@@ -2,7 +2,7 @@
 type: data-model
 scope: system-wide
 section_path: arc42/§5-building-blocks
-last_updated: 2026-09-29
+last_updated: 2026-10-18
 status: needs-review
 tags: [data-model, person, identity, organizations, profile]
 related_docs:
@@ -76,7 +76,7 @@ state. Suspension, deletion and data-retention rules are not decided.
 
 ## Where It Lives
 
-Owned by `svc-person` (its own stack and repository, not yet created), in the DynamoDB table `persons`
+Owned by `svc-person` (its own stack in the domain-services repository `cdk-domain-services`, not yet created), in the DynamoDB table `persons`
 (partition key `personId`), following [`patterns/dynamodb-table-per-entity.md`](../patterns/dynamodb-table-per-entity.md).
 Created and updated through `POST /v1/me` / `PATCH /v1/me` (identity-only and person-scoped routes); read
 by `/v1/me`.
