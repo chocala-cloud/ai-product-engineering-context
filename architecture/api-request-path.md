@@ -147,7 +147,7 @@ flowchart LR
     sessions[("DynamoDB<br/>sessions")]:::target
   end
 
-  subgraph backend["domain services (cdk-domain-services, not created yet)"]
+  subgraph backend["domain services (cdk-svc-core-subscriptions, not created yet)"]
     direction TB
     lambdas["Lambdas<br/>routes /v1/*"]:::target
     cedar["Cedar<br/>permissions · in-process library"]:::target

@@ -77,7 +77,7 @@ decided.
 
 ## Where It Lives
 
-Owned by `svc-organizations` (its own stack in the domain-services repository `cdk-domain-services`, not yet created), in the DynamoDB table
+Owned by `svc-organizations` (its own stack in the domain-services repository `cdk-svc-core-subscriptions`, not yet created), in the DynamoDB table
 `organizations` (partition key `orgId`, GSI `byParent`), following
 [`patterns/dynamodb-table-per-entity.md`](../patterns/dynamodb-table-per-entity.md). Created by
 `POST /v1/organizations`; read by both API authorizers to resolve holdings.

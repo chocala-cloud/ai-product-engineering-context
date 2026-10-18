@@ -77,7 +77,7 @@ role change and removal exist as needs but their states and who may perform them
 
 ## Where It Lives
 
-Owned by `svc-organizations` (its own stack in the domain-services repository `cdk-domain-services`, not yet created), in the DynamoDB table
+Owned by `svc-organizations` (its own stack in the domain-services repository `cdk-svc-core-subscriptions`, not yet created), in the DynamoDB table
 `memberships` (partition key `personId`, sort key `orgId` — a person's memberships in one partition; GSI
 `byOrg` for the members of an organization), following
 [`patterns/dynamodb-table-per-entity.md`](../patterns/dynamodb-table-per-entity.md). Read by both API

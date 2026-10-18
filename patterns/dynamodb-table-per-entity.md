@@ -45,8 +45,7 @@ related_docs:
 
 ## Summary
 
-Every domain service of the platform is its own CDK stack (a package of the domain-services repository,
-working name `cdk-domain-services`), keeps its data in
+Every domain service of the platform is its own CDK stack (a package of the domain-services repository, `cdk-svc-core-subscriptions`), keeps its data in
 DynamoDB **one table per entity**, and exposes its behaviour as **one Lambda per use case** (a route or an
 event consumer) with IAM grants for exactly the tables that use case touches. A table is written only by
 its owner; other repositories may read it through an SSM-published ARN and a read-only grant, because a

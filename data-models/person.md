@@ -76,7 +76,7 @@ state. Suspension, deletion and data-retention rules are not decided.
 
 ## Where It Lives
 
-Owned by `svc-person` (its own stack in the domain-services repository `cdk-domain-services`, not yet created), in the DynamoDB table `persons`
+Owned by `svc-person` (its own stack in the domain-services repository `cdk-svc-core-subscriptions`, not yet created), in the DynamoDB table `persons`
 (partition key `personId`), following [`patterns/dynamodb-table-per-entity.md`](../patterns/dynamodb-table-per-entity.md).
 Created and updated through `POST /v1/me` / `PATCH /v1/me` (identity-only and person-scoped routes); read
 by `/v1/me`.

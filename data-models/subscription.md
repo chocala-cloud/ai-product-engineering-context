@@ -85,7 +85,7 @@ one under `orgId`.
 
 ## Where It Lives
 
-Owned by `svc-subscriptions` (its own stack in the domain-services repository `cdk-domain-services`; exists from the first organization, since it
+Owned by `svc-subscriptions` (its own stack in the domain-services repository `cdk-svc-core-subscriptions`; exists from the first organization, since it
 provisions `free`), in the DynamoDB table `subscriptions` (partition key `orgId`), following
 [`patterns/dynamodb-table-per-entity.md`](../patterns/dynamodb-table-per-entity.md). Written by the
 `organization.created` consumer and by the `billing.*` consumers; read by `GET /v1/subscription` and by

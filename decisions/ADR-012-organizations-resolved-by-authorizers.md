@@ -71,7 +71,7 @@ the public entry — check the caller's membership in it against DynamoDB, the s
 every Lambda one user context: `{ identityId, personId?, orgId?, role?, via? }`. Cognito answers only
 "who authenticated"; nothing about persons or organizations lives in Cognito groups, attributes or tokens.
 Identity, person and organizations are **three services in three stacks**, side by side in the
-domain-services repository (working name `cdk-domain-services`)
+domain-services repository (`cdk-svc-core-subscriptions`)
 (`svc-identity`, `svc-person`, `svc-organizations`); organizations can be grouped under a **holding**
 (two levels at most) and platform staff act through a separate back-office — both in a later phase. The
 word **tenant** is retired: it meant "brand" in the web code and "customer" in the notes
@@ -209,7 +209,7 @@ Nothing of this exists as code on 2026-09-29: `cdk-bff-subscriptions`, `svc-iden
 12. **Repositories, stacks and Lambdas** (revised 2026-10-18).
     - **Repositories.** The domain services (`svc-identity`, `svc-person`, `svc-organizations`, and
       later `svc-subscriptions`, `svc-billing`, `svc-kudos` and every business domain) live in **one
-      repository**, working name `cdk-domain-services`. It is a `uv` workspace with one package per service and one
+      repository**, `cdk-svc-core-subscriptions`. It is a `uv` workspace with one package per service and one
       shared package. The entries keep repositories of their own: `cdk-bff-subscriptions` for the web,
       the public-entry repository for the mobile app, and `cdk-platform-infra` for the platform base
       ([`repos.md`](../repos.md)).
@@ -379,7 +379,7 @@ Nothing of this exists as code on 2026-09-29: `cdk-bff-subscriptions`, `svc-iden
   memberships in customer organizations; "act as" is explicit, bounded in time and carries `actorId`.
 - Organization, person, identity and invitation identifiers are never sequential; no provider is named
   in an attribute or table.
-- The domain services share one repository (working name `cdk-domain-services`), each its own package and its own
+- The domain services share one repository (`cdk-svc-core-subscriptions`), each its own package and its own
   CDK stack, deployed independently; no service package imports another (an import-linter
   `independence` contract). The API entries and the platform base keep repositories of their own.
 - One Lambda per use case with least-privilege grants.
