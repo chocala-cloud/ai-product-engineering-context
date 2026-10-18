@@ -92,7 +92,9 @@ is SSM Parameter Store, and each resource is owned by the repository that contro
     2026-10-18 `cdk-bff-subscriptions`, the name the author gave the repository on GitHub.
   - **No code yet.** The GitHub repository `avila-labs-dev/cdk-bff-subscriptions` exists and is empty
     (created 2026-10-17); the local checkout holds only an uncommitted `cdk init` scaffold.
-  - **Planned shape.** AWS CDK in **Python 3.13** with `uv`, on the base of `cdk-platform-infra`. A
+  - **Planned shape.** AWS CDK in **Python 3.14** with `uv`, on the base of `cdk-platform-infra`. The
+    Lambda runtime is 3.14 too: the author chose it on 2026-10-18 and will move `cdk-platform-infra`
+    (3.13) to it later. A
     stateful `BffSubscriptionsData-<env-slug>` stack (`sessions`, the KMS key) and a stateless
     `BffSubscriptions-<env-slug>` stack (the API, the authorizers, `lambda-auth`, the app client).
     Lambda code in the package `bff_subscriptions`, hexagonal. Taken from the author's base handoff,
