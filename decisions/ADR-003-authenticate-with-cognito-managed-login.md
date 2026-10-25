@@ -2,7 +2,7 @@
 type: adr
 scope: system-wide
 section_path: arc42/§9-decisions
-last_updated: 2026-10-18
+last_updated: 2026-10-25
 status: proposed
 authors: []
 tags:
@@ -65,6 +65,13 @@ related_docs:
 > - **Open item 4, closed.** The BFF reference is RFC 10017, published in August 2026.
 >
 > AI-drafted from the AWS documentation and the RFC; nothing is in code yet (ADR-015).
+>
+> **Revised on 2026-10-25**: `lambda-auth` is no longer one function routing every `/auth/*` path. It is
+> the name of the BFF's authentication component: **five Lambdas, one per use case** (`login`,
+> `callback`, `session`, `refresh`, `logout`), each with only the grants its use case needs (decision
+> 3). This resolves the contradiction with the "one Lambda per use case" constraint of
+> [ADR-012](ADR-012-organizations-resolved-by-authorizers.md). AI-drafted; verify before relying on it
+> (ADR-015).
 
 ## Overview
 
@@ -145,16 +152,33 @@ url>/<*>` with status `200` — behind a `webApi.enabled` flag (off in both envi
    `${AVILA_REPOS_ROOT}/web-subscriptions/infra/lib/stacks/web-stack.ts` — proxies the request to the web
    entry of the platform API (the web HTTP API's `execute-api` URL, published in SSM by `cdk-bff-subscriptions`). Next.js has **no routes under `/api`**; no route handler
    implements authentication.
-3. **`lambda-auth` completes the flow, with a stateless login cookie.** Behind the web entry, `/auth/*` is
-   served by `lambda-auth` (`cdk-bff-subscriptions`). On `/auth/login` it generates the PKCE
-   `code_verifier`/`code_challenge` and the `state`, seals `{ state, codeVerifier, returnTo }` into a
-   short-lived cookie **`__Host-avl-login`** (encrypted and authenticated with the BFF's KMS key; ten
-   minutes) and redirects the browser to Cognito managed login. Cognito returns to
-   `app.<zone>/api/auth/callback?code=…&state=…`, which the proxy delivers to `lambda-auth`; it opens the
-   cookie, checks that `state` matches — which binds the response to the browser that started the flow,
-   the login-CSRF defence the OAuth security BCP asks for — exchanges the code at the token endpoint with
-   `client_id`, the **client secret** and the `code_verifier`, and deletes the login cookie. No server-side
-   store holds login state: nothing to revoke, nothing to expire.
+3. **`lambda-auth` completes the flow, with a stateless login cookie.**
+   - **One Lambda per use case** (revised 2026-10-25). `lambda-auth` names the five functions that serve the
+     `/auth/*` routes, each on its own route of the web HTTP API behind the origin authorizer. They
+     share one code artifact and differ in their handler and their IAM grants:
+
+     | Lambda     | Route                | What it may touch                                                                                                                      |
+     | ---------- | -------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+     | `login`    | `GET /auth/login`    | KMS `Encrypt` (seals the login cookie); never the `sessions` table                                                                     |
+     | `callback` | `GET /auth/callback` | KMS `Decrypt` and `Encrypt`, the client secret, Cognito's token endpoint, `identities` (read), `Register` (invoke), `sessions` (write) |
+     | `session`  | `GET /auth/session`  | `sessions` (read, and delete an expired item)                                                                                          |
+     | `refresh`  | `POST /auth/refresh` | `sessions` (read, write, delete), KMS `Decrypt` and `Encrypt`, the client secret, Cognito, `identities` (read)                         |
+     | `logout`   | `POST /auth/logout`  | `sessions` (delete); KMS and the client secret only if it revokes the refresh token                                                    |
+
+     One router function would give the most exposed route (`GET /auth/session`, called on every app
+     load) the union of these permissions, including the right to create identities.
+
+   - **The flow.** Behind the web entry, `/auth/*` is
+     served by `lambda-auth` (`cdk-bff-subscriptions`). On `/auth/login` it generates the PKCE
+     `code_verifier`/`code_challenge` and the `state`, seals `{ state, codeVerifier, returnTo }` into a
+     short-lived cookie **`__Host-avl-login`** (encrypted and authenticated with the BFF's KMS key; ten
+     minutes) and redirects the browser to Cognito managed login. Cognito returns to
+     `app.<zone>/api/auth/callback?code=…&state=…`, which the proxy delivers to `lambda-auth`; it opens the
+     cookie, checks that `state` matches — which binds the response to the browser that started the flow,
+     the login-CSRF defence the OAuth security BCP asks for — exchanges the code at the token endpoint with
+     `client_id`, the **client secret** and the `code_verifier`, and deletes the login cookie. No server-side
+     store holds login state: nothing to revoke, nothing to expire.
+
 4. **A confidential client, owned by `cdk-bff-subscriptions`.** The web's Cognito app client has a
    secret, kept in the **Secrets Manager** secret
    `avila-labs/<env-slug>/cdk-bff-subscriptions/cognito/client-secret` (decided 2026-10-18).
@@ -406,6 +430,8 @@ Path=/; Max-Age=600`, holding `{ state, codeVerifier, returnTo, issuedAt }` encr
 - Login state lives in the sealed `__Host-avl-login` cookie, never in a store.
 - Every Cognito app client disables password-based auth flows; PKCE is mandatory on every Authorization
   Code client, confidential or public.
+- `lambda-auth` is one Lambda per use case (`login`, `callback`, `session`, `refresh`, `logout`), each on its
+  own route and with only the IAM grants its use case needs; no router Lambda serves `/auth/*`.
 - On the web origin, `/api/*` is a proxy to the web HTTP API's `execute-api` URL — never a Next.js route handler for
   authentication or for API calls.
 - Session lookup happens only in the session authorizer of the web HTTP API; Lambdas receive a user

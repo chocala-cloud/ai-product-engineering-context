@@ -2,7 +2,7 @@
 type: reference
 scope: system-wide
 section_path: arc42/§5-building-blocks
-last_updated: 2026-10-18
+last_updated: 2026-10-25
 status: needs-review
 tags:
   [
@@ -68,7 +68,7 @@ One row per box in the diagram; the owning repository is the lane the box sits i
 | **HTTP API · web**                              | API Gateway HTTP API on its **default `execute-api` URL**, published in SSM, with no custom domain and no CloudFront. `/auth/*` and anonymous `/v1/*` go through the origin authorizer; `/v1/*` with a session goes through the session authorizer.                                     | target                                      | `cdk-bff-subscriptions` (registered; no code)                                                  |
 | **authorizer** (origin)                         | Header-only Lambda authorizer: validates `x-amzn-waf-origin-verify`, with its decisions cached, and returns no principal. Guards `/auth/*` and the anonymous reads.                                                                                                                     | target                                      | `cdk-bff-subscriptions`                                                                        |
 | **authorizer** (session)                        | Validates the origin header first. Then it turns the cookie into a session read from DynamoDB and checks the caller's membership in the organization named by `X-Org-Id` (both cached), building the user context `{ identityId, personId?, orgId?, role?, via? }`.                     | target                                      | `cdk-bff-subscriptions`                                                                        |
-| **lambda-auth**                                 | Completes OAuth 2.0 Authorization Code + PKCE with the web's **confidential** Cognito client; writes the session; issues, rotates (after the person is created) and ends the cookie.                                                                                                    | target                                      | `cdk-bff-subscriptions`                                                                        |
+| **lambda-auth**                                 | Five Lambdas, one per use case (`login`, `callback`, `session`, `refresh`, `logout`): complete OAuth 2.0 Authorization Code + PKCE with the web's **confidential** Cognito client; write the session; issue, rotate (after the person is created) and end the cookie.                   | target                                      | `cdk-bff-subscriptions`                                                                        |
 | **DynamoDB · sessions**                         | The server-side session store: tokens the browser never sees.                                                                                                                                                                                                                           | target                                      | `cdk-bff-subscriptions`                                                                        |
 | **Lambdas** `/v1/*`                             | The business API. Each service registers its own routes, in the web API now and in the public API once it exists, and receives the user context from the authorizer.                                                                                                                    | target                                      | backend services (repositories pending)                                                        |
 | **Cedar**                                       | Permissions, evaluated in-process by the Cedar library inside each Lambda.                                                                                                                                                                                                              | target                                      | backend services (repositories pending)                                                        |
@@ -143,7 +143,7 @@ flowchart LR
     apiweb["HTTP API · web<br/>default execute-api URL"]:::target
     oauth["origin authorizer<br/>header only · cached"]:::target
     sauth["session authorizer<br/>header · cookie → session"]:::target
-    lauth["lambda-auth<br/>OAuth 2.0 · confidential client"]:::target
+    lauth["lambda-auth<br/>5 Lambdas, one per use case<br/>OAuth 2.0 · confidential client"]:::target
     sessions[("DynamoDB<br/>sessions")]:::target
   end
 

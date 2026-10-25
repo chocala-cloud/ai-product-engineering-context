@@ -2,7 +2,7 @@
 type: reference
 scope: system-wide
 section_path: arc42/§1-§5
-last_updated: 2026-10-18
+last_updated: 2026-10-25
 status: needs-review
 tags: [repositories, services, system-map, registry]
 related_docs:
@@ -71,7 +71,9 @@ is SSM Parameter Store, and each resource is owned by the repository that contro
   - the **origin authorizer**, which validates the origin header the Amplify WAF inserts and guards
     `/auth/*` and the anonymous reads;
   - **`lambda-auth`**, which completes the OAuth 2.0 code + PKCE flow against Cognito managed login
-    with the web's **confidential** client and issues the session;
+    with the web's **confidential** client and issues the session. It is five Lambdas, one per use
+    case (`login`, `callback`, `session`, `refresh`, `logout`), each with only its own grants
+    ([ADR-003](decisions/ADR-003-authenticate-with-cognito-managed-login.md) decision 3);
   - the **session authorizer**, which validates the origin header, turns the `__Host-avl-session`
     cookie into the user context `{ identityId, personId?, orgId?, role?, via? }` (resolving the
     organization named by `X-Org-Id`, [ADR-012](decisions/ADR-012-organizations-resolved-by-authorizers.md))
@@ -108,8 +110,8 @@ is SSM Parameter Store, and each resource is owned by the repository that contro
   - Every route has an authorizer that rejects a request without the origin header inserted by the
     Amplify WAF, before any Lambda runs ([ADR-007](decisions/ADR-007-api-entries-cloudfront-waf-http-apis.md)).
 - **Contract:**
-  - **Routes it serves itself:** `/auth/*` (login, callback, session, refresh, logout), all handled
-    by `lambda-auth`.
+  - **Routes it serves itself:** `/auth/login`, `/auth/callback`, `/auth/session`, `/auth/refresh` and
+    `/auth/logout`, one `lambda-auth` function per route.
   - **Routes it does not create:** `/v1/*`. Each backend service creates its own routes in its own
     stack against the imported API and one of this repository's authorizers
     ([ADR-007](decisions/ADR-007-api-entries-cloudfront-waf-http-apis.md), decision 2).

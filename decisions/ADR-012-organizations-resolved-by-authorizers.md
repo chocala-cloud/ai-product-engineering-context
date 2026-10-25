@@ -2,7 +2,7 @@
 type: adr
 scope: system-wide
 section_path: arc42/§9-decisions
-last_updated: 2026-10-18
+last_updated: 2026-10-25
 status: proposed
 authors: []
 tags:
@@ -227,6 +227,9 @@ Nothing of this exists as code on 2026-09-29: `cdk-bff-subscriptions`, `svc-iden
       to its own repository later, at the cost of moving one package.
     - **Lambdas.** One Lambda per **use case** (a route or an event consumer), each with IAM grants for
       the tables it touches and nothing more: not one Lambda per table, not one router Lambda per stack.
+      The rule holds for the API entries too: the web entry's `lambda-auth` is one Lambda per
+      authentication use case ([ADR-003](ADR-003-authenticate-with-cognito-managed-login.md) decision 3,
+      revised 2026-10-25).
 13. **Phases.** v1: identity → person → organization with memberships and invitations, `X-Org-Id` on
     organization-scoped routes, `orgId` only from the context, `orgId` as partition key, the shared
     context contract, linking in Cognito on request. Later: holdings and the organization selector; the
@@ -382,7 +385,7 @@ Nothing of this exists as code on 2026-09-29: `cdk-bff-subscriptions`, `svc-iden
 - The domain services share one repository (`cdk-svc-core-subscriptions`), each its own package and its own
   CDK stack, deployed independently; no service package imports another (an import-linter
   `independence` contract). The API entries and the platform base keep repositories of their own.
-- One Lambda per use case with least-privilege grants.
+- One Lambda per use case with least-privilege grants, in the domain services and in the API entries alike.
 - A membership's `role` is one of `org_admin`, `member_admin`, `member`; no write leaves an
   organization without an `org_admin`, enforced by `orgAdminCount` in the same transaction.
 
