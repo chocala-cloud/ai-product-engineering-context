@@ -2,7 +2,7 @@
 type: integration
 scope: system-wide
 section_path: arc42/§3-context
-last_updated: 2026-10-18
+last_updated: 2026-11-06
 status: needs-review
 tags:
   [
@@ -111,7 +111,7 @@ Not applicable. No user data is synchronised from Cognito into a platform store;
 
 ## Known Limitations
 
-- **One Cognito user per person; a second provider is linked on request.** A person's second way of signing in (Google, Apple, a phone) is linked to their existing Cognito user with `AdminLinkProviderForUser`, only when the signed-in person asks for it, so that every provider yields the same `sub` and Cognito's `identities` attribute lists the linked providers ([ADR-012](../decisions/ADR-012-organizations-resolved-by-authorizers.md), decision 8). Never automatic, never by email match. The on-request sequence (let Cognito create the federated user, delete it, link) must be verified on a real pool before a second provider is offered — Cognito documents linking from the `PreSignUp` trigger, with a known first-sign-in quirk.
+- **One Cognito user per person; a second provider is linked on request.** A person's second way of signing in (Google or Apple; email and phone are aliases of the user itself and need no linking) is linked to their existing Cognito user with `AdminLinkProviderForUser`, only when the signed-in person asks for it, so that every provider yields the same `sub` and Cognito's `identities` attribute lists the linked providers ([ADR-012](../decisions/ADR-012-organizations-resolved-by-authorizers.md), decision 8). Never automatic, never by email match. The on-request sequence (let Cognito create the federated user, delete it, link) must be verified on a real pool before a second provider is offered — Cognito documents linking from the `PreSignUp` trigger, with a known first-sign-in quirk.
 - **Custom domain prerequisites.** `auth.<zone>` requires an ACM certificate in `us-east-1` (Cognito serves managed login through CloudFront) even though the pool lives in `eu-west-1` — the platform's wildcard certificate, passed across regions — and the **parent** domain (`dev.chocala.cloud` / `chocala.cloud`) must already resolve with an A record, created by the landing app's Amplify domain association in `web-subscriptions`. Both were in place, and the custom domain is on in both environments since 2026-10-12 ([`infrastructure/frontend-hosting-amplify.md`](../infrastructure/frontend-hosting-amplify.md)).
 - **Switching domains.** `cognito/domain` publishes the custom domain when it is on, the prefix domain otherwise, and the prefix domain always stays; because consumers read the parameter at deploy time, a switch requires redeploying them.
 - **Minimum TLS 1.2** on the managed-login domain, and no application sets cookies on the `auth` subdomain (the web's cookie lives on `app.<zone>`).

@@ -2,7 +2,7 @@
 type: flow
 scope: system-wide
 section_path: arc42/§6-runtime
-last_updated: 2026-10-18
+last_updated: 2026-11-06
 status: needs-review
 tags:
   [
@@ -97,9 +97,10 @@ platform's Amplify web ACL is associated and inserts the origin header.
 4. `lambda-auth /auth/callback` opens the cookie, checks `state`, exchanges the code at Cognito's token
    endpoint (client id + secret + verifier) and reads `sub`, `email`, `name` from the ID token.
 5. `lambda-auth` reads `identities[cognito#<pool>#<sub>]` (read-only grant, ARN from SSM).
-   - Found → `identityId`, `personId` (may be null).
+   - Found → `identityId`, and `personId` if the identity is already linked.
    - Not found → **first registration**: `lambda-auth` invokes `svc-identity`'s `Register(sub, claims)`
-     (function ARN from SSM), which writes the identity with `personId: null` and returns `identityId`.
+     (function ARN from SSM), which writes the identity without a `personId` attribute and returns
+     `identityId`.
 6. `lambda-auth` creates the session — `sessions[sha256(sessionId)] = { identityId, personId, refreshToken
 (encrypted), createdAt, updatedAt, lastSeenAt, expiresAt, ttl }` — sets `__Host-avl-session`, deletes
    the login cookie and answers `302` to `returnTo` (auth context from here: session cookie).
@@ -116,8 +117,10 @@ platform's Amplify web ACL is associated and inserts the origin header.
 **Create the person and the organization (one screen, two requests)**
 
 8. `POST /api/v1/me { name }` — identity-only route (cookie; context `{ identityId }`, no person yet).
-   `svc-person` writes `persons[personId]` and emits **`person.created { personId, identityId }`** on the
-   platform bus.
+   `svc-person` derives `personId` from `identityId` and writes `persons[personId]` (with `identityId`) only
+   if that key does not exist yet; a repeated request returns the existing person. The insert emits
+   **`person.created { personId, identityId }`** on the platform bus, from the table's stream. The app
+   keeps the `personId` it receives for step 9.
 9. `svc-identity` consumes the event (rule → SQS → Lambda, retries, DLQ) and sets `identities.personId`
    with a conditional update (only if empty). The app calls `POST /api/auth/refresh`: `lambda-auth`
    re-reads the identity (GSI `byIdentityId`), stores `personId` in the session and **rotates the session
@@ -179,10 +182,15 @@ once they exist; nothing is copied here.
 - **Registration retried** (step 5): `Register` is idempotent by `sub`; a second call returns the same
   `identityId`.
 - **Person created but the link not yet applied** (steps 8–9): `GET /auth/session` still reports
-  `personId: null` until the refresh; the app calls refresh after step 8 and shows "preparing your
-  account" if it must wait — milliseconds in practice; the event's retries and DLQ cover the rare failure.
-- **Second person for the same identity** (a duplicate `POST /v1/me`): the conditional update in step 9
-  links only the first; `svc-person` refuses the second when the context already carries a `personId`.
+  `personId: null` until the refresh. The link crosses two asynchronous hops — the event pipeline, then
+  the `byIdentityId` index — so the app keeps the `personId` step 8 returned and retries the refresh,
+  showing "preparing your account", until the session carries it; it never sends the person back to the
+  first onboarding screen. Seconds at most in practice; the event's retries and DLQ cover the rare failure.
+- **Second person for the same identity** (a double click, a retry after a timeout, two tabs): impossible
+  by construction. Every attempt computes the same derived `personId`, so the second write fails its
+  condition and the request returns the person the first one created
+  ([ADR-012](../decisions/ADR-012-organizations-resolved-by-authorizers.md), decision 3). This also holds
+  while the session still reports no person, before step 9 has run.
 - **Organization created, membership write failed**: impossible by construction — one transaction.
 - **Invitation expired, already used, or the accepter's verified email differs**: `svc-organizations`
   answers a clear error; the person may ask for a new invitation. No person is created by an invitation.

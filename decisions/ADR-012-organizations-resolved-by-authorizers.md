@@ -2,7 +2,7 @@
 type: adr
 scope: system-wide
 section_path: arc42/§9-decisions
-last_updated: 2026-10-18
+last_updated: 2026-11-06
 status: proposed
 authors: []
 tags:
@@ -58,13 +58,28 @@ related_docs:
 > **one repository for all the domain services, one stack per service** (decision 12, Alternative G).
 > The web entry, `cdk-bff-subscriptions`, keeps its own repository. AI-drafted; verify before relying on
 > it (ADR-015).
+>
+> **Revised on 2026-11-06** (still `proposed`) after a review of the `identities` and `persons` tables
+> against the platform's DynamoDB modelling method:
+>
+> - **One person per identity is enforced by a key.** `svc-person` derives `personId` from `identityId`
+>   and creates the person with a conditional put, so a repeated `POST /v1/me` returns the same person
+>   instead of creating a second one (decisions 3 and 5). Until then the only guard was the conditional
+>   link in `svc-identity`, applied after the fact by event.
+> - **`identities` loses `type` and `lastLoginAt`.** A person signs in through one Cognito user, so the
+>   methods belong to Cognito (decision 8); and nothing could write `lastLoginAt`, because `lambda-auth`
+>   only reads the table.
+> - **`personId` is absent until linked**, not `null`, so the link's `attribute_not_exists` condition holds.
+>
+> AI-drafted from the author's decisions of that day; verify before relying on it (ADR-015).
 
 ## Overview
 
 The customer of the platform is an **organization**: the company whose employees use the subscriptions
 area. A human is a **person** of the domain — with their own `personId`, contact data and profile, kept in
-the platform's tables, never in Cognito — reached through one or more **identities** (the Cognito `sub`
-each way of signing in produces) and belonging to **several organizations** from day one through
+the platform's tables, never in Cognito — reached through an **identity** (their Cognito user: one `sub`,
+whichever way they sign in with; several only under the fallback of open item 3) and belonging to
+**several organizations** from day one through
 **memberships**. The organization a request acts on is **named explicitly on every organization-scoped
 request** (`X-Org-Id`); the API authorizers — the session authorizer for the web, the JWT authorizer for
 the public entry — check the caller's membership in it against DynamoDB, the source of truth, and hand
@@ -120,11 +135,18 @@ Nothing of this exists as code on 2026-09-29: `cdk-bff-subscriptions`, `svc-iden
    table of `svc-identity`, keyed by the composite provider subject so that one `sub` maps to one identity
    only. **Registration creates an identity, not a person**: on a login whose `sub` is unknown,
    `lambda-auth` invokes `svc-identity`'s `Register(sub, claims)`, which writes
-   `identities[sub] = { identityId, type, personId: null }` idempotently and returns **only `identityId`**.
-   The person is created later, by the person, when they provide their mandatory data
-   (`POST /v1/me` in `svc-person`); `svc-person` then publishes **`person.created { personId, identityId }`**,
-   and `svc-identity` consumes it and sets `identities.personId` with a conditional update — the guard for
-   "one person per identity". No `personId` is invented before its owner creates it, and an unknown `sub`
+   `identities[sub] = { identityId, status, createdAt }` idempotently — with no `personId` attribute yet — and
+   returns **only `identityId`**. The person is created later, by the person, when they provide their
+   mandatory data (`POST /v1/me` in `svc-person`). **One person per identity is enforced by `persons`'
+   key:** `svc-person` derives `personId` from the caller's `identityId` — a ULID that keeps the
+   identity's 48-bit timestamp and takes its 80 random bits from `SHA-256("person:" + identityId)` — so
+   every attempt by the same identity computes the same key. It writes the person with a conditional put,
+   and stores `identityId` on it: a repeated or concurrent `POST /v1/me` fails the condition and gets the
+   existing person back, after `svc-person` checks that the stored `identityId` is the caller's (a
+   mismatch would be an 80-bit hash collision, and fails loudly). `svc-person` then publishes
+   **`person.created { personId, identityId }`**, and `svc-identity` consumes it and sets
+   `identities.personId` with a conditional update (only while absent). No `personId` is invented before
+   its owner creates it, and an unknown `sub`
    is **never merged into an existing person by matching the email** — the classic account-takeover path
    with providers that do not verify email.
 4. **Several organizations per person from day one**, each through a membership; another invitation adds
@@ -137,13 +159,13 @@ Nothing of this exists as code on 2026-09-29: `cdk-bff-subscriptions`, `svc-iden
    **organization-scoped** (everything else — header required).
 5. **Tables — one per entity, each with its owner** ([`patterns/dynamodb-table-per-entity.md`](../patterns/dynamodb-table-per-entity.md)):
 
-   | Table           | Owner               | Partition key / sort key                     | Attributes                                                                                                                                                                                                                                                                                                                                     | Indexes                            |
-   | --------------- | ------------------- | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
-   | `identities`    | `svc-identity`      | `providerSubject` = `cognito#<poolId>#<sub>` | `identityId`, `type` (`EMAIL` today), `personId` (null until linked), `status`, `createdAt`, `lastLoginAt`                                                                                                                                                                                                                                     | GSI `byIdentityId`                 |
-   | `persons`       | `svc-person`        | `personId`                                   | `email`, `name`, `phone`, `status`, `createdAt`, `updatedAt`                                                                                                                                                                                                                                                                                   | —                                  |
-   | `organizations` | `svc-organizations` | `orgId`                                      | `name`, `type` (`company` \| `holding`), `parentOrgId`, `orgAdminCount` (added 2026-10-05, decision 14), `timeZone` (IANA, added 2026-09-30 for [ADR-015](ADR-015-kudos-service-and-tables.md)), `createdAt`, `updatedAt` — no `status`: the customer's state is its subscription's ([ADR-014](ADR-014-subscriptions-and-billing-boundary.md)) | GSI `byParent`                     |
-   | `memberships`   | `svc-organizations` | `personId` / `orgId`                         | `role`, `scope` (`self` \| `descendants`), `status`, `createdAt`, `updatedAt`                                                                                                                                                                                                                                                                  | GSI `byOrg`                        |
-   | `invitations`   | `svc-organizations` | `tokenHash`                                  | `orgId`, `role`, `channel` (`EMAIL` today), `address`, `status`, `invitedByPersonId`, `createdAt`, `expiresAt`, `ttl`                                                                                                                                                                                                                          | GSI `byOrg`; DynamoDB TTL on `ttl` |
+   | Table           | Owner               | Partition key / sort key                           | Attributes                                                                                                                                                                                                                                                                                                                                     | Indexes                                            |
+   | --------------- | ------------------- | -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
+   | `identities`    | `svc-identity`      | `providerSubject` = `cognito#<poolId>#<sub>`       | `identityId`, `personId` (absent until linked), `status`, `createdAt`                                                                                                                                                                                                                                                                          | GSI `byIdentityId` (projects `personId`, `status`) |
+   | `persons`       | `svc-person`        | `personId`, derived from `identityId` (decision 3) | `identityId`, `email`, `name`, `phone`, `status`, `createdAt`, `updatedAt`                                                                                                                                                                                                                                                                     | —                                                  |
+   | `organizations` | `svc-organizations` | `orgId`                                            | `name`, `type` (`company` \| `holding`), `parentOrgId`, `orgAdminCount` (added 2026-10-05, decision 14), `timeZone` (IANA, added 2026-09-30 for [ADR-015](ADR-015-kudos-service-and-tables.md)), `createdAt`, `updatedAt` — no `status`: the customer's state is its subscription's ([ADR-014](ADR-014-subscriptions-and-billing-boundary.md)) | GSI `byParent`                                     |
+   | `memberships`   | `svc-organizations` | `personId` / `orgId`                               | `role`, `scope` (`self` \| `descendants`), `status`, `createdAt`, `updatedAt`                                                                                                                                                                                                                                                                  | GSI `byOrg`                                        |
+   | `invitations`   | `svc-organizations` | `tokenHash`                                        | `orgId`, `role`, `channel` (`EMAIL` today), `address`, `status`, `invitedByPersonId`, `createdAt`, `expiresAt`, `ttl`                                                                                                                                                                                                                          | GSI `byOrg`; DynamoDB TTL on `ttl`                 |
 
    The tables' ARNs are published to SSM under the owner's area
    ([ADR-002](ADR-002-cross-repo-contracts-via-ssm-parameter-store.md)); readers get read-only IAM grants —
@@ -183,11 +205,13 @@ Nothing of this exists as code on 2026-09-29: `cdk-bff-subscriptions`, `svc-iden
    the isolation in a later phase. Fine-grained permissions stay with Cedar in each service; the
    authorizer only answers who, in which organization, with which role.
 8. **A second way of signing in is linked in Cognito, at the person's request.** While signed in, the
-   person chooses "link Google" (or Apple, or a phone), authenticates with that provider through managed
+   person chooses "link Google" (or Apple), authenticates with that provider through managed
    login, and `svc-identity` links the provider identity to the person's native Cognito user
    (`AdminLinkProviderForUser`, deleting the federated user Cognito created for the attempt) — so the
    person keeps **one `sub`** and one `identities` row, and Cognito's own `identities` attribute lists the
-   linked providers. Never automatic, never by email match. The platform-side alternative (one Cognito
+   linked providers. Email and phone need no linking: they are sign-in aliases of the native user itself.
+   This is why `identities` has no `type` (revised 2026-11-06): the ways a person signs in are read from
+   Cognito, never mirrored in the table. Never automatic, never by email match. The platform-side alternative (one Cognito
    user per provider, several `identities` rows per person) is the fallback if Cognito's linking proves
    unreliable (open item 3).
 9. **Holding (phase 2).** The holding's role is inherited identically in every child organization; a
@@ -331,7 +355,8 @@ Nothing of this exists as code on 2026-09-29: `cdk-bff-subscriptions`, `svc-iden
   client-supplied organization, partition keys are organization-first, an unknown `sub` never joins an
   existing person, invitations are accepted only by the verified address.
 - **Mitigation:** `X-Org-Id` in the authorizer's identity sources; `orgId` only from the context;
-  `orgId` as partition key; `sub` confined to `identities`; conditional update for the person link;
+  `orgId` as partition key; `sub` confined to `identities`; one person per identity by `persons`'
+  derived key, and a conditional update for the person link;
   invitation tokens stored hashed with a seven-day TTL and matched against the verified email; read-only,
   table-scoped grants for readers; a separate User Pool and explicit "act as" with audit for staff
   (phase 2).
@@ -359,7 +384,8 @@ Nothing of this exists as code on 2026-09-29: `cdk-bff-subscriptions`, `svc-iden
 ### Constraints Introduced
 
 - The customer is called **organization** in every document, API, table, type and Cedar entity; the
-  human is a **person**; a way of signing in is an **identity**; the relationship is a **membership**;
+  human is a **person**; the account a person signs in with (their Cognito user) is an **identity**; the
+  relationship is a **membership**;
   **tenant** and bare **user** are not introduced in new code or documents.
 - Every organization-scoped request carries `X-Org-Id`; both authorizers include it in their identity
   sources and produce the same context `{ identityId, personId?, orgId?, role?, via? }`; person-scoped
@@ -368,6 +394,9 @@ Nothing of this exists as code on 2026-09-29: `cdk-bff-subscriptions`, `svc-iden
   entities and API payloads carry `identityId` and `personId`.
 - A person is created only by the person themselves (`POST /v1/me`) and linked to its identity through
   `person.created`; never on login, never by matching an unknown `sub` to an existing person's email.
+- `personId` is derived from `identityId` and the person is written with `attribute_not_exists(personId)`:
+  one identity yields at most one person. When the condition fails, `svc-person` returns the existing
+  person only if its stored `identityId` is the caller's; otherwise it fails and alerts.
 - Memberships live only in the `memberships` table of `svc-organizations`; no Cognito group, custom
   attribute or token claim is read to decide an organization.
 - A service takes `orgId` only from the authorizer context, and every organization-scoped table has
@@ -395,8 +424,11 @@ Nothing of this exists as code on 2026-09-29: `cdk-bff-subscriptions`, `svc-iden
 3. **Verifying Cognito's on-request linking** before a second provider is offered: Cognito documents
    linking from the `PreSignUp` trigger with a known quirk (the first federated sign-in after linking
    fails and is repeated); the on-request variant — let Cognito create the federated user, delete it, call
-   `AdminLinkProviderForUser` against the native user — must be proven on a real pool. Related: whether a
-   person may hold two identities of the same `type` (the author's inclination: no).
+   `AdminLinkProviderForUser` against the native user — must be proven on a real pool. Also to prove: a
+   person whose **first** sign-in is federated has no native user to link to, so their anchor is the
+   federated user, and adding email and password to it later is not a plain link. Under the fallback model,
+   `type` returns on each `identities` row and, with it, whether a person may hold two identities of the
+   same `type` (the author's inclination: no).
 4. **The web route segment** for the organization (`/t/<org>/…` in the note predates the vocabulary;
    `/o/<org>/…` or `/org/<org>/…` are the candidates).
 5. **Later options, not for v1:** `invitedPersonId` on invitations (invite an existing person; requires
