@@ -2,7 +2,7 @@
 type: adr
 scope: system-wide
 section_path: arc42/§9-decisions
-last_updated: 2026-10-18
+last_updated: 2026-11-06
 status: proposed
 authors: []
 tags:
@@ -26,6 +26,7 @@ related_docs:
     decisions/ADR-009-authorization-with-cedar-policies.md,
     decisions/ADR-012-organizations-resolved-by-authorizers.md,
     decisions/ADR-013-onboarding-user-driven-free-tier.md,
+    decisions/ADR-016-nextjs-server-is-the-web-view-bff.md,
     patterns/dynamodb-table-per-entity.md,
     flows/onboarding.md,
     glossary/organizations.md,
@@ -342,6 +343,31 @@ Path=/; Max-Age=600`, holding `{ state, codeVerifier, returnTo, issuedAt }` encr
 - **Rejected because:** _not recorded_ — the author's views do not compare providers; Cognito follows from
   the AWS-native stack.
 
+### Alternative D: The Next.js server as the complete token handler
+
+Considered on 2026-11-06, when the author adopted the Next.js server as the web's view BFF
+([ADR-016](ADR-016-nextjs-server-is-the-web-view-bff.md)). Unlike Alternative A, it keeps every token on
+the server.
+
+- **Description:** The whole web BFF lives in the web app's server:
+  - a confidential client, its secret read from Secrets Manager by the Amplify SSR compute role;
+  - Next.js route handlers that complete the code + PKCE exchange;
+  - a server-side session store written by the SSR;
+  - a proxy that forwards every API call with the access token to a native JWT authorizer of the HTTP API.
+- **Pros:** Tokens still never reach the browser; the web's BFF sits in one place; no secret in an Amplify
+  environment variable; HTTP APIs validate JWTs natively, without a Lambda authorizer.
+- **Cons:**
+  - The browser's `/api/*` calls reach API Gateway through the Amplify rewrite, with no Next.js code on
+    the way. To attach a token, the SSR would have to sit on every API call — ADR-007's Alternative F,
+    rejected — and Next.js would need routes under `/api`.
+  - The SSR application would hold tokens, which the first positive consequence of this record rules out.
+  - A native JWT authorizer only checks the token. Resolving the person and `X-Org-Id` into the user
+    context ([ADR-012](ADR-012-organizations-resolved-by-authorizers.md)) would still need a Lambda
+    authorizer, so the saving is smaller than it looks.
+- **Rejected because:** The browser reaches the API through the Amplify proxy, with no Next.js code in the
+  path, so the API must recognise the session itself — which puts the session, and with it the sign-in,
+  on the API side.
+
 ## Risk Assessment — ITsec
 
 - **Information impacted:** the session identifier in the subscriber's browser; the **refresh token at
@@ -456,6 +482,7 @@ the whole session model depends on it.
 - [ADR-007](ADR-007-api-entries-cloudfront-waf-http-apis.md) — the two API entries the proxy targets.
 - [ADR-009](ADR-009-authorization-with-cedar-policies.md) — what the Lambdas do with the user context.
 - [ADR-012](ADR-012-organizations-resolved-by-authorizers.md) — the organization model the session authorizer resolves against, and the context's fields.
+- [ADR-016](ADR-016-nextjs-server-is-the-web-view-bff.md) — the view half of the web's BFF, in the Next.js server; this record is the token half.
 - [`patterns/dynamodb-table-per-entity.md`](../patterns/dynamodb-table-per-entity.md) — the table conventions the `sessions` item follows.
 - The author's local design note of 2026-09-24 in the `web-subscriptions` repository (git-ignored, not linkable) — the decision table, the flows, the contracts with other repositories and the open questions this record carries forward.
 - RFC 6749 (OAuth 2.0), RFC 7636 (PKCE); [RFC 10017](https://www.rfc-editor.org/rfc/rfc10017.html) _OAuth 2.0 for Browser-Based Applications_ (§6.1, the BFF pattern; §6.1.2.2, inline refresh); [OWASP Session Management Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html) (renewing the id after a privilege change); AWS — [Choose between REST APIs and HTTP APIs](https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-vs-rest.html) (no custom gateway responses), [`AWS::SSM::Parameter`](https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-ssm-parameter.html) (no `SecureString`); Amazon Cognito developer guide — _managed login_, _user pool app clients_, _adding a custom domain_.

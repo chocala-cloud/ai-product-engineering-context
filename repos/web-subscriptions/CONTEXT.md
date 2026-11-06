@@ -2,7 +2,7 @@
 type: reference
 scope: repo:web-subscriptions
 section_path: arc42/§1-§5
-last_updated: 2026-10-18
+last_updated: 2026-11-06
 status: needs-review
 tags:
   [web-subscriptions, frontend, nextjs, turborepo, pnpm, amplify, cdk, context]
@@ -154,6 +154,12 @@ that needs a build script must be approved with `pnpm approve-builds` (it lands 
 - **Errors** extend `AppError` (`ConfigurationError`, `BackendServiceError`); anything shown to a user
   goes through `ErrorMapper`, which never leaks internal details
   ([`patterns/error-hierarchy-and-mapper.md`](patterns/error-hierarchy-and-mapper.md)).
+- **The server side is the view BFF** (decided 2026-11-06, [ADR-016](../../decisions/ADR-016-nextjs-server-is-the-web-view-bff.md)):
+  composing a screen from several API calls, shaping its data and every presentation rule belong in
+  Server Components and other server-only code — never in the domain services' Lambdas, which return
+  client-agnostic resources. Business rules stay in the services, and the server holds no token: it calls
+  the API with the subscriber's session cookie. How server-side calls reach the API under the origin
+  header's `enforce` mode is ADR-016's open item 1.
 - **Server integrations** (backend APIs, Cognito) follow `IXxxService` interface + class + exported
   singleton. This is a stated convention with **no implementation yet** — nothing under
   `${AVILA_REPOS_ROOT}/web-subscriptions/apps/subscriptions/src` (or the landing equivalent) defines a
