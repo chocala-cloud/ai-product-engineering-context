@@ -2,7 +2,7 @@
 type: reference
 scope: system-wide
 section_path: arc42/§1-§5
-last_updated: 2026-10-18
+last_updated: 2026-11-16
 status: needs-review
 tags: [repositories, services, system-map, registry]
 related_docs:
@@ -134,6 +134,39 @@ is SSM Parameter Store, and each resource is owned by the repository that contro
 - **CONTEXT.md:** _not yet written: the repository has no code. Create it from
   `repos/_CONTEXT_template.md` with the first commit._
 
+### `cdk-modulith-core`
+
+- **Responsibility:** The **domain-services repository**, planned below as `cdk-svc-core-subscriptions`.
+  It exists on GitHub as `avila-labs-dev/cdk-modulith-core` and holds two modules, `identity` and
+  `person` (`main` at `8c8d45d`, read on 2026-11-16). Registered on 2026-11-16 so that documents can
+  reference its code; the other documents still use the planned name until a backfill aligns them.
+  - It is a `uv` workspace on Python 3.14, with one package per module under `modules/` and one CDK
+    stack pair per module (`IdentityDataStack` and `IdentityStack`, `PersonDataStack` and `PersonStack`).
+  - The `identities` and `persons` tables have deletion protection, point-in-time recovery and `RETAIN`.
+  - Today it has **one Lambda per use case**: `create_identity`, `get_identity`,
+    `link_person_to_identity` and `create_person`, on ARM64 with 1024 MB.
+  - New persons reach the identity module through the `persons` table's stream, an EventBridge Pipe, the
+    platform bus and an SQS queue. The function granularity and that link are under review in
+    [ADR-017](decisions/ADR-017-function-granularity-and-cross-boundary-communication.md).
+- **Protocol / role:** It exposes no API of its own. `cdk-bff-subscriptions` registers its routes on the
+  web HTTP API and invokes `create_identity` synchronously at the first login (see
+  [`risks/modulith-routes-registered-by-bff.md`](risks/modulith-routes-registered-by-bff.md) and
+  [`risks/identity-ownership-crosses-repositories.md`](risks/identity-ownership-crosses-repositories.md)).
+  It has no CI/CD workflow
+  ([`risks/modulith-and-platform-without-continuous-delivery.md`](risks/modulith-and-platform-without-continuous-delivery.md)).
+- **Contract:** It publishes in SSM:
+  - `/avila-labs/<env-slug>/cdk-modulith-core/identity/identities-table-arn`;
+  - `/avila-labs/<env-slug>/cdk-modulith-core/identity/create-identity-function-arn`;
+  - `/avila-labs/<env-slug>/cdk-modulith-core/identity/get-identity-function-arn`;
+  - `/avila-labs/<env-slug>/cdk-modulith-core/person/create-person-function-arn`.
+
+  The authoritative paths are in `${AVILA_REPOS_ROOT}/cdk-modulith-core/infra/stacks/identity_stack.py`,
+  `${AVILA_REPOS_ROOT}/cdk-modulith-core/infra/stacks/identity_data_stack.py` and
+  `${AVILA_REPOS_ROOT}/cdk-modulith-core/infra/stacks/person_stack.py`. Module boundaries are checked by
+  `${AVILA_REPOS_ROOT}/cdk-modulith-core/.importlinter`.
+
+- **CONTEXT.md:** _not yet written._
+
 ## Planned repositories (not on GitHub yet)
 
 The target architecture fixed on 2026-09-24 and the decisions of 2026-09-28/29 ([ADR-012](decisions/ADR-012-organizations-resolved-by-authorizers.md), [ADR-013](decisions/ADR-013-onboarding-user-driven-free-tier.md), [ADR-014](decisions/ADR-014-subscriptions-and-billing-boundary.md)) assign seven more code bases that do not exist yet.
@@ -141,13 +174,13 @@ The target architecture fixed on 2026-09-24 and the decisions of 2026-09-28/29 (
 **Where they live (decided 2026-10-18, replacing "one repository per stack" of 2026-09-29).**
 
 - **The domain services share one repository**, `cdk-svc-core-subscriptions`. It is a `uv` workspace with one package and one CDK stack per service, each
-  deployed on its own, and a shared package.
+  deployed on its own, and a shared package. It now exists on GitHub as **`cdk-modulith-core`** (registered above).
 - **The separation between services is kept** by their stacks, tables, IAM, the SSM and event
   contracts, and an import-linter `independence` contract
   ([ADR-012](decisions/ADR-012-organizations-resolved-by-authorizers.md) decision 12).
 - **The public API entry keeps a repository of its own**, like `cdk-bff-subscriptions` for the web.
 
-The `svc-*` names below are service (package and stack) names, not repository names: every domain service is its own CDK stack and package in `cdk-svc-core-subscriptions`, with one Lambda per use case and its own DynamoDB tables ([`patterns/dynamodb-table-per-entity.md`](patterns/dynamodb-table-per-entity.md)). The `svc-*` names are working names. They are listed here in prose, **without** a level-3 ``### `<repo>` `` heading on purpose: the validator derives repository names from those headings, so each one is registered as a service entry above only once it exists on GitHub. Decisions: [ADR-007](decisions/ADR-007-api-entries-cloudfront-waf-http-apis.md), [ADR-009](decisions/ADR-009-authorization-with-cedar-policies.md), [ADR-012](decisions/ADR-012-organizations-resolved-by-authorizers.md), [ADR-014](decisions/ADR-014-subscriptions-and-billing-boundary.md).
+The `svc-*` names below are service (package and stack) names, not repository names: every domain service is its own CDK stack and package in `cdk-svc-core-subscriptions`, with the functions [ADR-017](decisions/ADR-017-function-granularity-and-cross-boundary-communication.md) defines and its own DynamoDB tables ([`patterns/dynamodb-table-per-entity.md`](patterns/dynamodb-table-per-entity.md)). The `svc-*` names are working names. They are listed here in prose, **without** a level-3 ``### `<repo>` `` heading on purpose: the validator derives repository names from those headings, so each one is registered as a service entry above only once it exists on GitHub. Decisions: [ADR-007](decisions/ADR-007-api-entries-cloudfront-waf-http-apis.md), [ADR-009](decisions/ADR-009-authorization-with-cedar-policies.md), [ADR-012](decisions/ADR-012-organizations-resolved-by-authorizers.md), [ADR-014](decisions/ADR-014-subscriptions-and-billing-boundary.md).
 
 | Planned service         | Will own                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | Open                                                                                                    |
 | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |

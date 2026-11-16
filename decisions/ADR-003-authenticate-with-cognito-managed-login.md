@@ -120,7 +120,7 @@ the app side at HEAD `e0b3dd3` (2026-09-27):
   in the template). The `/api/*` proxy was written as an Amplify Hosting rewrite rule — `/api/<*>` → `<BFF
 url>/<*>` with status `200` — behind a `webApi.enabled` flag (off in both environments) that also read the
   BFF's URL from SSM and exposed it to the SSR as `WEB_API_URL`; the AVL-4 rebuild on the Amplify alpha
-  constructs (2026-10-12) did not carry it over, and it returns once `cdk-bff-subscriptions` publishes its URL; `${AVILA_REPOS_ROOT}/web-subscriptions/apps/subscriptions/src/lib/config/env.ts`
+  constructs (2026-10-12) did not carry it over, and it returns once `cdk-bff-subscriptions` publishes its URL; `${AVILA_REPOS_ROOT}/web-subscriptions/apps/subscriptions/src/config/env.ts`
   declares `WEB_API_URL` optional until the BFF exists. The session middleware is **not** written yet.
 - **The BFF repository is `cdk-bff-subscriptions`.**
   - **Naming.** The author confirmed a separate BFF repository on 2026-09-24, named it `bff-web` on

@@ -2,7 +2,7 @@
 type: adr
 scope: system-wide
 section_path: arc42/§9-decisions
-last_updated: 2026-11-06
+last_updated: 2026-11-16
 status: proposed
 authors: []
 tags:
@@ -72,6 +72,16 @@ related_docs:
 > - **`personId` is absent until linked**, not `null`, so the link's `attribute_not_exists` condition holds.
 >
 > AI-drafted from the author's decisions of that day; verify before relying on it (ADR-015).
+>
+> **Amended on 2026-11-16 by [ADR-017](ADR-017-function-granularity-and-cross-boundary-communication.md)**
+> (still `proposed`). The amendments, agreed by the author:
+>
+> - **Functions are grouped per module**, not one per use case (decision 12).
+> - **No function invokes another synchronously.**
+> - **The identity mapping moves to the auth component**, shared by both entries.
+> - **The derived `personId` removes the person↔identity link**, its event consumer and the web's polling.
+>
+> Decisions 5 and 8 keep their text until the code changes and a backfill aligns them.
 
 ## Overview
 
@@ -249,8 +259,12 @@ Nothing of this exists as code on 2026-09-29: `cdk-bff-subscriptions`, `svc-iden
       [ADR-007](ADR-007-api-entries-cloudfront-waf-http-apis.md), the Lambda runtime setup, the test
       support) is a workspace package instead of a published library. A service can still be extracted
       to its own repository later, at the cost of moving one package.
-    - **Lambdas.** One Lambda per **use case** (a route or an event consumer), each with IAM grants for
-      the tables it touches and nothing more: not one Lambda per table, not one router Lambda per stack.
+    - **Lambdas.** _Amended on 2026-11-16 by
+      [ADR-017](ADR-017-function-granularity-and-cross-boundary-communication.md):_ one function per
+      module's HTTP surface, routing in-process to its use cases. Separate functions are kept only for
+      authorizers, event consumers, jobs or a measured need
+      ([`patterns/lambda-function-granularity.md`](../patterns/lambda-function-granularity.md)). The
+      original rule was one Lambda per use case, with no router Lambda per stack.
 13. **Phases.** v1: identity → person → organization with memberships and invitations, `X-Org-Id` on
     organization-scoped routes, `orgId` only from the context, `orgId` as partition key, the shared
     context contract, linking in Cognito on request. Later: holdings and the organization selector; the
@@ -279,6 +293,19 @@ Nothing of this exists as code on 2026-09-29: `cdk-bff-subscriptions`, `svc-iden
   would have to be invalidated on every switch.
 - **Rejected because:** Several organizations per person is the day-one requirement, and Cognito is the
   identity provider.
+- **Industry check of 2026-11-16:**
+  - **The organization in a signed claim is the majority practice.** WorkOS (May 2026) recommends it and
+    says never to read the active organization from a request header, because unsigned values can be
+    spoofed; switching mints a new token
+    ([WorkOS — multi-tenant session management](https://workos.com/blog/multi-tenant-session-management)).
+    Clerk keeps the active organization in the session token
+    ([Clerk — Organizations](https://clerk.com/docs/organizations/overview)).
+  - **A header is accepted when membership is checked on the server.** That is what this record does in
+    decision 6 ([Auth0 community answer](https://community.auth0.com/t/help-with-multi-tenant-spa-rest-application/38893/2)).
+  - **The choice is defensible but in the minority.** Its security rests on two things: the membership
+    check on every authorizer miss, and an authorizer cache keyed by organization
+    ([`risks/session-authorizer-cache-key.md`](../risks/session-authorizer-cache-key.md)). In exchange it
+    gives tabs bound to different organizations and revocation within minutes.
 
 ### Alternative B: One subdomain per organization (`acme.chocala.cloud`)
 

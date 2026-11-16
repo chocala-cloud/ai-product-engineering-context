@@ -2,7 +2,7 @@
 type: pattern
 scope: repo:web-subscriptions
 section_path: arc42/§8-crosscutting
-last_updated: 2026-10-18
+last_updated: 2026-11-16
 status: needs-review
 tags:
   [
@@ -46,7 +46,7 @@ else.
 **One schema per app.** `${AVILA_REPOS_ROOT}/web-subscriptions/apps/landing/src/lib/env.ts` declares
 `NEXT_PUBLIC_SUBSCRIPTIONS_URL` (required URL), `NEXT_PUBLIC_CDN_BASE_URL` (optional) and
 `NEXT_PUBLIC_MOCK_MODE`.
-`${AVILA_REPOS_ROOT}/web-subscriptions/apps/subscriptions/src/lib/config/env.ts` declares `NODE_ENV`,
+`${AVILA_REPOS_ROOT}/web-subscriptions/apps/subscriptions/src/config/env.ts` declares `NODE_ENV`,
 `NEXT_PUBLIC_LANDING_URL`, `COOKIE_PREFIX` (default `avl-`), `NEXT_PUBLIC_MOCK_MODE` and `WEB_API_URL` — the base URL of the web
 API entry of `cdk-bff-subscriptions`, used only by server-side code (the browser calls `/api/*` on its own
 origin). `WEB_API_URL` is **optional for now** — a `TODO` in that file says to make it required once

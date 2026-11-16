@@ -2,7 +2,7 @@
 type: integration
 scope: system-wide
 section_path: arc42/§3-context
-last_updated: 2026-11-06
+last_updated: 2026-11-16
 status: needs-review
 tags:
   [
@@ -82,7 +82,7 @@ reference; the settings that shape the integration:
 
 ### What the code does today
 
-Verified against `web-subscriptions` at its base commit `fe564da` and unchanged at HEAD `feab636` (2026-10-12): the repository owns **no Cognito resource** — `${AVILA_REPOS_ROOT}/web-subscriptions/infra/test/stacks/web-stack.test.ts` asserts no `AWS::Cognito::UserPool`, no `AWS::Cognito::UserPoolClient` and no `COGNITO_` string in the template; the earlier public-client construct is deleted. Until the AVL-4 rebuild, `${AVILA_REPOS_ROOT}/web-subscriptions/infra/lib/stacks/web-stack.ts` added the `/api/<*>` → `<BFF url>/<*>` rewrite (status `200`) and a `WEB_API_URL` branch variable only when `webApi.enabled` was on (off in both environments); the rebuilt stack has neither, and they return reading `/avila-labs/<env-slug>/cdk-bff-subscriptions/api-url` once `cdk-bff-subscriptions` publishes it. The landing already sends Sign in / Sign up to `/api/auth/login` (and `?screen=signup`) on the subscriptions origin (AVL-3); `${AVILA_REPOS_ROOT}/web-subscriptions/apps/subscriptions/src/lib/config/env.ts` declares `WEB_API_URL` optional until the BFF exists, and no `COGNITO_*` variable remains. The session middleware is not written yet. `cdk-bff-subscriptions` — where the confidential client, `lambda-auth` and the sessions table go — is registered in [`repos.md`](../repos.md) but has no code; the authorizer of the public entry — for the mobile app, deferred — belongs to a repository not yet named.
+Verified against `web-subscriptions` at its base commit `fe564da` and unchanged at HEAD `feab636` (2026-10-12): the repository owns **no Cognito resource** — `${AVILA_REPOS_ROOT}/web-subscriptions/infra/test/stacks/web-stack.test.ts` asserts no `AWS::Cognito::UserPool`, no `AWS::Cognito::UserPoolClient` and no `COGNITO_` string in the template; the earlier public-client construct is deleted. Until the AVL-4 rebuild, `${AVILA_REPOS_ROOT}/web-subscriptions/infra/lib/stacks/web-stack.ts` added the `/api/<*>` → `<BFF url>/<*>` rewrite (status `200`) and a `WEB_API_URL` branch variable only when `webApi.enabled` was on (off in both environments); the rebuilt stack has neither, and they return reading `/avila-labs/<env-slug>/cdk-bff-subscriptions/api-url` once `cdk-bff-subscriptions` publishes it. The landing already sends Sign in / Sign up to `/api/auth/login` (and `?screen=signup`) on the subscriptions origin (AVL-3); `${AVILA_REPOS_ROOT}/web-subscriptions/apps/subscriptions/src/config/env.ts` declares `WEB_API_URL` optional until the BFF exists, and no `COGNITO_*` variable remains. The session middleware is not written yet. `cdk-bff-subscriptions` — where the confidential client, `lambda-auth` and the sessions table go — is registered in [`repos.md`](../repos.md) but has no code; the authorizer of the public entry — for the mobile app, deferred — belongs to a repository not yet named.
 
 ## Endpoints Used
 

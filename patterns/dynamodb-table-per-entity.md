@@ -2,7 +2,7 @@
 type: pattern
 scope: system-wide
 section_path: arc42/§8-crosscutting
-last_updated: 2026-11-06
+last_updated: 2026-11-16
 status: needs-review
 tags:
   [
@@ -38,18 +38,25 @@ related_docs:
   ]
 ---
 
-# Pattern: DynamoDB data modelling — one table per entity, one service per stack, one Lambda per use case, camelCase and provider-neutral attributes, `orgId`-first keys
+# Pattern: DynamoDB data modelling — one table per entity, one service per stack, functions grouped per module, camelCase and provider-neutral attributes, `orgId`-first keys
 
 > `status` is `needs-review`: AI-drafted on 2026-09-28/29 from the author's decisions; no table exists in
 > code yet. Revised on 2026-11-06 after a review of `identities` and `persons`: the derived `personId`, the
-> absent-not-`NULL` rule and the `byIdentityId` projection. Awaiting a named human's curation (ADR-015).
-> Verify every claim below before relying on it.
+> absent-not-`NULL` rule and the `byIdentityId` projection. Revised on 2026-11-16 by
+> [ADR-017](../decisions/ADR-017-function-granularity-and-cross-boundary-communication.md):
+>
+> - functions are grouped per module instead of one per use case;
+> - a write owned by another service is never a synchronous Lambda invocation.
+>
+> Awaiting a named human's curation (ADR-015). Verify every claim below before relying on it.
 
 ## Summary
 
 Every domain service of the platform is its own CDK stack (a package of the domain-services repository, `cdk-svc-core-subscriptions`), keeps its data in
-DynamoDB **one table per entity**, and exposes its behaviour as **one Lambda per use case** (a route or an
-event consumer) with IAM grants for exactly the tables that use case touches. A table is written only by
+DynamoDB **one table per entity**, and exposes its behaviour through the functions
+[`patterns/lambda-function-granularity.md`](lambda-function-granularity.md) defines: one per module's
+HTTP surface, plus its event consumers. Each function has IAM grants for exactly the tables its routes
+touch. A table is written only by
 its owner; other repositories may read it through an SSM-published ARN and a read-only grant, because a
 stack boundary is not a data boundary — IAM is. The rules below fix what a table looks like — key style,
 attribute naming, timestamps, TTL, what is hashed and what is encrypted, no provider names, how
@@ -100,11 +107,20 @@ An entity's **business meaning** — fields, states, rules — lives in `data-mo
 attribute — lives in the owning repository's CDK code and its template tests, and is summarised in the
 decision that introduced the table.
 
-**Lambdas per use case.** `svc-organizations`, for instance, is not "a Lambda per table": it is
-`create-organization` (`POST /v1/organizations`, writes `organizations` + `memberships` in one
-transaction), `list-my-memberships`, `invite-member` (`invitations` + e-mail), `accept-invitation`
-(`invitations` + `memberships`), `list-members`, `list-invitations` — each with grants for its tables only.
-Event consumers (`svc-identity`'s `person.created` handler) are use cases too.
+**Use cases, grouped in a function.** `svc-organizations` is not "a Lambda per table". Its use cases are
+the unit of code, as inbound ports:
+
+- `create-organization` (`POST /v1/organizations`, writing `organizations` and `memberships` in one
+  transaction);
+- `list-my-memberships`;
+- `invite-member` (`invitations` plus an e-mail);
+- `accept-invitation` (`invitations` plus `memberships`);
+- `list-members`;
+- `list-invitations`.
+
+Since [ADR-017](../decisions/ADR-017-function-granularity-and-cross-boundary-communication.md) they are
+served by one function per module's HTTP surface, whose role covers the module's tables. Event consumers
+remain separate functions.
 
 ## Rules and Conventions
 
@@ -112,12 +128,19 @@ Event consumers (`svc-identity`'s `person.created` handler) are use cases too.
   another repository. Another repository may **read** a table only when the owner publishes its ARN to SSM
   (`/avila-labs/<env>/<repo>/<area>/<table>-table-arn`, `<repo>` being the owning `svc-<name>` repository) and grants read-only access, and the read is recorded in
   both repositories' contracts. Cross-entity reads inside one owner use `BatchGetItem`; cross-entity
-  writes use `TransactWriteItems` (both span tables). A write that belongs to another owner is a call to
-  that owner — a Lambda invocation through an SSM-published function ARN
-  (`/avila-labs/<env>/<repo>/<area>/<operation>-function-arn`) for a synchronous need, an event on the platform
-  bus otherwise.
-- **One Lambda per use case**, with IAM grants for the tables that use case touches and nothing more;
-  no router Lambda per stack, no Lambda per table.
+  writes use `TransactWriteItems` (both span tables). A write that belongs to another owner goes through
+  that owner:
+  - inside the same function, its `api.py` facade;
+  - across functions, its HTTP route;
+  - when nobody waits for it, an event on the platform bus.
+
+  It is never a synchronous Lambda invocation
+  ([`patterns/communication-across-boundaries.md`](communication-across-boundaries.md), amended
+  2026-11-16).
+
+- **Functions per module**
+  ([`patterns/lambda-function-granularity.md`](lambda-function-granularity.md)). Each function has IAM
+  grants for the tables its routes touch and nothing more. There is no Lambda per table.
 - **No single-table design** — no generic `PK`/`SK` with type prefixes, no overloaded GSIs — unless an ADR
   says why for one service.
 - **Attributes are camelCase** (`orgId`, `createdAt`, `expiresAt`), in tables and in API payloads alike;

@@ -1,0 +1,277 @@
+---
+type: adr
+scope: system-wide
+section_path: arc42/§9-decisions
+last_updated: 2026-11-16
+status: proposed
+authors: []
+tags:
+  [
+    lambda,
+    granularity,
+    cold-start,
+    modulith,
+    boundaries,
+    consistency,
+    transactions,
+    events,
+    step-functions,
+    realtime,
+    identity,
+  ]
+related_docs:
+  [
+    patterns/lambda-function-granularity.md,
+    patterns/communication-across-boundaries.md,
+    patterns/dynamodb-table-per-entity.md,
+    decisions/ADR-003-authenticate-with-cognito-managed-login.md,
+    decisions/ADR-007-api-entries-cloudfront-waf-http-apis.md,
+    decisions/ADR-012-organizations-resolved-by-authorizers.md,
+    decisions/ADR-016-nextjs-server-is-the-web-view-bff.md,
+    repos.md,
+    risks/login-path-cold-start-chain.md,
+    risks/identity-ownership-crosses-repositories.md,
+    risks/person-identity-link-eventual-consistency.md,
+    risks/modulith-routes-registered-by-bff.md,
+  ]
+---
+
+# ADR-017: Group Lambda functions by module; no synchronous Lambda-to-Lambda calls; keep consistency inside one deployable; use events only for side effects
+
+**Status:** Proposed
+**Date:** 2026-11-16
+**Authors:** _to be named before acceptance_
+**Supersedes:** — (amends the "one Lambda per use case" rule of ADR-012 decision 12 and of
+[`patterns/dynamodb-table-per-entity.md`](../patterns/dynamodb-table-per-entity.md))
+
+> AI-drafted on 2026-11-16 from a review of the code in four repositories and a search of 2025–2026
+> industry practice. The author asked that review to set this repository's earlier decisions aside.
+> Decisions 1–4, 6a, 6b, 6c and 6d below were agreed by the author during that session. Decisions 5,
+> 6e, 6f and 7 are recommendations awaiting the author. A named human must own this record — verify
+> every claim and fill **Authors** — before it is accepted (ADR-015).
+
+## Overview
+
+This record fixes three rules for the serverless code of every repository:
+
+- **Granularity.** Group Lambda functions by module or deployable surface, not one per use case.
+- **No chains.** A Lambda function never invokes another one synchronously.
+- **Consistency by location.** Anything the user must see at once is kept consistent inside one
+  deployable, with a conditional write, a DynamoDB transaction or an in-process call. Events are for
+  side effects only.
+
+It also records how those rules apply to the code as it is today. The rules themselves live in two
+patterns: [`patterns/lambda-function-granularity.md`](../patterns/lambda-function-granularity.md) and
+[`patterns/communication-across-boundaries.md`](../patterns/communication-across-boundaries.md).
+
+## Motivation / Context
+
+The author reported that a login "eats the cold starts of several things". The review of 2026-11-16
+confirmed it in the code.
+
+- **The login path crosses up to seven cold functions after idle.** `cdk-bff-subscriptions` deploys six
+  functions — `login`, `callback`, `session`, `refresh`, `logout` and the session authorizer — from
+  **one shared 26 MB artifact** that bundles `botocore` (25 MB unpacked) and `cryptography` (14 MB)
+  (`${AVILA_REPOS_ROOT}/cdk-bff-subscriptions/infra/stacks/bff_subscriptions_stack.py`). On a first
+  login the callback also **invokes `create_identity` of `cdk-modulith-core` synchronously**
+  (`${AVILA_REPOS_ROOT}/cdk-bff-subscriptions/src/bff_subscriptions/adapter/outbound/identity/modulith_identity_client.py`).
+  The page that follows then reaches the session function, the authorizer and `get_identity`. Detail in
+  [`risks/login-path-cold-start-chain.md`](../risks/login-path-cold-start-chain.md).
+- **A user-facing invariant runs on asynchronous plumbing.** Linking a new person to its identity goes
+  through the `persons` stream, an EventBridge Pipe, the platform bus, SQS and a Lambda function. The
+  web polls `POST /auth/refresh` until the link lands and offers a "Try again" button
+  (`${AVILA_REPOS_ROOT}/web-subscriptions/apps/subscriptions/src/adapter/inbound/ui/person-form.tsx`).
+  Detail in
+  [`risks/person-identity-link-eventual-consistency.md`](../risks/person-identity-link-eventual-consistency.md).
+- **Ownership crosses repositories.** The BFF reads the modulith's `identities` table directly, invokes
+  its function, and registers its HTTP routes. Detail in
+  [`risks/identity-ownership-crosses-repositories.md`](../risks/identity-ownership-crosses-repositories.md)
+  and [`risks/modulith-routes-registered-by-bff.md`](../risks/modulith-routes-registered-by-bff.md).
+
+**What the industry says, 2025–2026.** Sources are listed under References.
+
+- **Synchronous Lambda-to-Lambda calls are an anti-pattern for AWS.** The caller pays while it waits,
+  error handling has to be hand-written, and "the availability of the entire workflow is limited by the
+  slowest function". AWS points to SQS between functions, or to Step Functions for orchestration.
+- **There is no consensus on granularity; traffic decides.**
+  - AWS recommends one function per well-defined task.
+  - Powertools for AWS Lambda says "start with a monolithic function … and possibly break into micro
+    functions if necessary".
+  - A 2026 benchmark of 45 split endpoints against one function found the split version faster for a
+    single cold request (781 ms against 2,582 ms), but twice as slow over six sequential hits
+    (5,946 ms against 2,986 ms).
+  - A login is a sequence of hits.
+- **Modular-monolith guidance is to "let consistency draw your boundaries".** Use synchronous calls or a
+  shared transaction where the user must see the result at once. Use events, through an outbox, for
+  what the user does not wait for.
+
+## Decision
+
+1. **Function granularity** ([`patterns/lambda-function-granularity.md`](../patterns/lambda-function-granularity.md)).
+   - Each module or service exposes **one function per HTTP surface**, which routes in-process with the
+     Powertools event handler.
+   - Use cases stay the unit of code, as inbound ports, not the unit of deployment.
+   - Separate functions are kept only for:
+     - authorizers;
+     - event consumers;
+     - scheduled jobs;
+     - a route whose scaling, timeout, memory or permissions measurably differ from its module's.
+2. **No synchronous Lambda-to-Lambda calls.** No function calls `lambda:InvokeFunction` in
+   request-response mode on another function and waits for it. The first answer is to restructure:
+   - move the ownership of the data;
+   - derive identifiers;
+   - merge the modules into one function.
+
+   If a synchronous need remains, it goes through the owner's HTTP route, with a timeout and an
+   idempotency key.
+
+3. **Consistency inside one deployable**
+   ([`patterns/communication-across-boundaries.md`](../patterns/communication-across-boundaries.md)).
+   What the user must see at once is decided in a single function:
+   - inside a module: one conditional write, or a `TransactWriteItems`;
+   - across modules in the same function: an in-process call to the other module's public facade
+     (`api.py`) through an outbound port.
+
+   Module boundaries are enforced in code by import-linter, not by deployment. If two modules need a
+   transaction between them, they belong in one module.
+
+4. **Events only for side effects.**
+   - Domain events leave through the owning table's DynamoDB stream and an EventBridge Pipe to the
+     platform bus, which serves as the outbox.
+   - Consumers read from SQS and are idempotent.
+   - Every event carries `id`, `type`, `version`, `occurredAt`, `orgId` and `correlationId`.
+5. **Long-running processes and timers** (adopted with the first such flow, not before):
+   - Step Functions Standard for multi-step processes with waits, callbacks, retries or compensation,
+     such as checkout and dunning;
+   - Lambda durable functions as the code-first alternative;
+   - EventBridge Scheduler for "at date X, do Y", such as trial end or cancellation at period end.
+6. **Application to the current code.**
+   - a. **`cdk-bff-subscriptions` becomes two functions:** `auth` (`/auth/*`: login, callback, session,
+     refresh and logout) and the session authorizer. _Agreed 2026-11-16._
+   - b. **The identity mapping (IdP subject → `identityId`) belongs to the auth component**, shared by
+     the web's token handler and, later, the mobile entry's authorizer.
+     - The callback calls an idempotent `ensure_identity(sub)`, a conditional put, in its own function.
+     - It writes `personId`, derived once, into the identity row, so a future second identity can point
+       at the same person.
+     - _Agreed 2026-11-16._ It amends ADR-012's ownership of `identities` once implemented.
+   - c. **`personId` is derived from `identityId`** (ADR-012 decision 3), so creating a person is one
+     conditional write in `persons`. The link pipe, the link function and the web's polling are
+     removed. _Agreed 2026-11-16._
+   - d. **The identity row stores `email` and `email_verified`** from the ID token at login, refreshed
+     when the session revalidates. `GET /v1/identities/me` stops calling Cognito `AdminGetUser` on
+     every request. _Agreed 2026-11-16._
+   - e. **Each repository defines its own routes** on the shared web API, against the IDs
+     `cdk-bff-subscriptions` publishes. The BFF stops importing other repositories' function ARNs.
+     _Recommended._
+   - f. **The modulith exposes one HTTP function per module**, or a single one for all modules while
+     they are small, plus its event consumers. _The author leans to one per module; to be confirmed._
+7. **Real-time push to clients** (direction, recorded so it is not forgotten). The first use is
+   notifying a member when they receive feedback or a like.
+   - Changes reach the clients through **AWS AppSync Events** channels scoped per organization.
+   - The connection is authorised with a **short-lived ticket** the BFF issues, because the session
+     cookie cannot travel to AppSync's domain.
+   - It gets its own ADR with the first real-time screen.
+
+## Alternatives Considered
+
+### Alternative A: One Lambda function per use case (the rule until now)
+
+- **Description:** Every route and every consumer is its own function, with grants for exactly its
+  tables (ADR-012 decision 12; the AVL-6 plan for `lambda-auth`).
+- **Pros:**
+  - The narrowest IAM per use case.
+  - Each function scales on its own.
+  - Distributed tracing reads like the business.
+  - A smaller blast radius per deployment.
+- **Cons:**
+  - At low traffic every step of a journey cold-starts on its own.
+  - Here all functions share one artifact, so they do not even get the smaller packages that justify
+    the split.
+  - Roles, alarms and permissions grow linearly with endpoints.
+- **Rejected because:** It pays the cost of micro-functions without their benefit at the current
+  traffic. A route is split out again when a measured need appears (decision 1).
+
+### Alternative B: One function for the whole system
+
+- **Description:** A single function behind every route of every repository.
+- **Pros:** The fewest cold starts.
+- **Cons:**
+  - It is the "Lambda monolith" anti-pattern AWS describes: broad IAM, a large package, and every change
+    redeploying everything.
+  - It would also cross repository boundaries.
+- **Rejected because:** The module, not the system, is the right unit.
+
+### Alternative C: Events for user-facing invariants (the current person link)
+
+- **Description:** Modules stay fully independent and agree through events, even when the user waits.
+- **Pros:**
+  - The loosest coupling.
+  - Modules extract into services without change.
+- **Cons:** Eventual consistency leaks into the interface as polling, retries and "Try again"; failures
+  sit silently in a dead-letter queue.
+- **Rejected because:** The user waits for the result, so the result must be decided in the request.
+
+### Alternative D: Step Functions to coordinate every multi-function request
+
+- **Description:** Replace each synchronous chain with an Express workflow invoked synchronously.
+- **Pros:** Retries and visibility without hand-written code.
+- **Cons:**
+  - It coordinates, but every Lambda task still cold-starts.
+  - It adds latency and cost to simple requests.
+- **Rejected because:** The chains disappear when ownership is fixed (decision 6), and Step Functions is
+  kept for real long-running processes (decision 5).
+
+## Consequences
+
+### Positive
+
+- A login crosses about three cold functions instead of up to seven: the auth function, the authorizer
+  and the module of the page.
+- The person link, its pipe and the web's polling disappear.
+- One deployable decides each user-facing invariant.
+- Adding an endpoint touches one repository.
+
+### Negative
+
+- A function's role covers every table of its module, so least privilege is per module, not per use
+  case.
+- A deployment ships the whole module.
+- Boundaries inside a function depend on import-linter discipline in CI.
+
+### Constraints Introduced
+
+- No function invokes another Lambda function synchronously and waits for it.
+- A module or service exposes one function per HTTP surface. Splitting a route out requires a measured
+  reason recorded next to the code.
+- Writes the user waits for are decided in one function: a conditional write, a transaction or an
+  in-process call. Never through an event.
+- Modules call each other only through the callee's `api.py` facade, enforced by import-linter.
+- Events carry `orgId` and `correlationId`, and every consumer is idempotent.
+- A repository never writes another repository's table. It never reads one either, except for the
+  authorization lookups an authorizer needs, published in SSM.
+
+## Next Steps
+
+1. Measure `Init Duration` before and after each change, with the query in
+   [`patterns/lambda-function-granularity.md`](../patterns/lambda-function-granularity.md).
+2. Merge the BFF's `/auth/*` functions (6a) and move the identity mapping to the auth component (6b).
+   Revisit the open AVL-6 plan for "one Lambda per use case" in `lambda-auth` before it is merged.
+3. Derive `personId` in code and remove the link pipe and the web's polling (6c). Store the email (6d).
+4. Let each repository register its own routes (6e). Decide the modulith's function shape (6f).
+5. When these are implemented, backfill the documents that still describe the old shape:
+   - ADR-012 decisions 5 and 12;
+   - [`data-models/identity.md`](../data-models/identity.md);
+   - [`flows/onboarding.md`](../flows/onboarding.md);
+   - the `svc-identity` row of [`repos.md`](../repos.md);
+   - [`patterns/dynamodb-table-per-entity.md`](../patterns/dynamodb-table-per-entity.md).
+
+## References
+
+- AWS Compute Blog — [Operating Lambda: anti-patterns in event-driven architectures, Part 3](https://aws.amazon.com/blogs/compute/operating-lambda-anti-patterns-in-event-driven-architectures-part-3) (Lambda calling Lambda; the Lambda monolith).
+- AWS Compute Blog — [Comparing design approaches for building serverless microservices](https://aws.amazon.com/blogs/compute/comparing-design-approaches-for-building-serverless-microservices).
+- Powertools for AWS Lambda (Python) — [Event Handler, "Considerations": monolithic vs micro functions](https://docs.aws.amazon.com/powertools/python/latest/core/event_handler/api_gateway/).
+- Yan Cui — [The pros and cons of Lambdalith (2025)](https://theburningmonk.com/2025/03/the-pros-and-cons-of-lambdalith/); Classmethod — [Lambdalith vs single-purpose Lambda](https://dev.classmethod.jp/articles/lambdalith-vs-single-purpose-lambda/); a 2026 benchmark of 45 endpoints against a Lambdalith — [Daikin, 2026-04-20](https://image.docswell.com/s/daikin-aic/K27MNM-2026-04-20-104158.md).
+- Milan Jovanović — [The modular monolith boundary I couldn't take back (2026)](https://milanjovanovic.tech/blog/the-modular-monolith-boundary-i-couldnt-take-back); [ADR: event-driven communication between modules](https://github.com/geekhybrid/modular-monolith-with-ddd/blob/master/docs/architecture-decision-log/0014-event-driven-communication-between-modules.md).
+- AWS — [Lambda durable functions (re:Invent 2025)](https://aws.amazon.com/blogs/compute/building-fault-tolerant-long-running-application-with-aws-lambda-durable-functions); Yan Cui — [The biggest re:Invent 2025 serverless announcements](https://theburningmonk.com/2025/12/the-biggest-reinvent-2025-serverless-announcements/); AWS — [Step Functions Standard vs Express](https://docs.amazonaws.cn/en_us/step-functions/latest/dg/concepts-standard-vs-express.html).
+- AWS — [AppSync Events concepts](https://docs.aws.amazon.com/appsync/latest/eventapi/event-api-concepts.html); Stripe — [Send events to Amazon EventBridge](https://docs.stripe.com/event-destinations/eventbridge).
+- [ADR-012](ADR-012-organizations-resolved-by-authorizers.md) — the identity, person and organization model this record amends; [ADR-003](ADR-003-authenticate-with-cognito-managed-login.md) — the token half of the BFF; [ADR-016](ADR-016-nextjs-server-is-the-web-view-bff.md) — the view half.

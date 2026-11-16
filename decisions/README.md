@@ -15,7 +15,7 @@ Start by copying [`_template.md`](_template.md).
 All fifteen are `proposed` (drafted 2026-09-24 — ADR-001…006 from the author's recorded rationale,
 ADR-007, 009 and 010 from the architecture views the author supplied; ADR-011 drafted 2026-09-27 from
 the `cdk-platform-infra` code and spec; ADR-012 drafted 2026-09-28 and ADR-013/014 on 2026-09-29 from the
-author's organization note and the design discussion of those days; ADR-015 on 2026-09-30 from the kudos design discussion of 2026-09-29; ADR-016 on 2026-11-06 from the author's decision on where the web's view logic lives; accepted per ADR via PR). ADR-001…006 were updated on
+author's organization note and the design discussion of those days; ADR-015 on 2026-09-30 from the kudos design discussion of 2026-09-29; ADR-016 on 2026-11-06 from the author's decision on where the web's view logic lives; ADR-017 on 2026-11-16 from a review of the code against 2025–2026 industry practice; accepted per ADR via PR). ADR-001…006 were updated on
 2026-09-27 for what the first real deploys changed — while `proposed`, a record is edited in place
 ([ADR-004](../methodology/ADR-004-adrs-immutable.md) applies once accepted). ADR-002, ADR-007 and
 ADR-010 were updated on 2026-10-08 with the author's decisions of that day: SSM names carry the
@@ -40,3 +40,4 @@ number is not reused ([ADR-004](../methodology/ADR-004-adrs-immutable.md): ident
 - [ADR-014: Subscriptions (the plan an organization is on) and billing (the adapter to the external payment engine) are separate services; no provider is named in the domain](ADR-014-subscriptions-and-billing-boundary.md)
 - [ADR-015: Kudos is its own service (`svc-kudos`) with ten DynamoDB tables; business rules are enforced as write conditions and rankings are precomputed from the tables' streams](ADR-015-kudos-service-and-tables.md)
 - [ADR-016: The Next.js server is the web's view BFF; domain Lambdas serve client-agnostic resources and API Gateway routes straight to them](ADR-016-nextjs-server-is-the-web-view-bff.md)
+- [ADR-017: Group Lambda functions by module; no synchronous Lambda-to-Lambda calls; keep consistency inside one deployable; use events only for side effects](ADR-017-function-granularity-and-cross-boundary-communication.md)

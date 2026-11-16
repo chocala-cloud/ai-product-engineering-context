@@ -2,7 +2,7 @@
 type: reference
 scope: repo:web-subscriptions
 section_path: arc42/§5-building-blocks
-last_updated: 2026-10-18
+last_updated: 2026-11-16
 status: needs-review
 tags:
   [
@@ -102,7 +102,7 @@ the boundary below guards against.
 
 **Configuration flow.** Each app declares its environment once with `createEnv()` and a Zod schema
 (`${AVILA_REPOS_ROOT}/web-subscriptions/apps/landing/src/lib/env.ts`,
-`${AVILA_REPOS_ROOT}/web-subscriptions/apps/subscriptions/src/lib/config/env.ts`); the CDK stack
+`${AVILA_REPOS_ROOT}/web-subscriptions/apps/subscriptions/src/config/env.ts`); the CDK stack
 (`${AVILA_REPOS_ROOT}/web-subscriptions/infra/lib/stacks/web-stack.ts`) injects variables with exactly
 those names into each Amplify branch; `amplify.yml` copies them into `.env.production` for SSR. The three
 files are coupled by name only ([`patterns/env-validation-create-env.md`](patterns/env-validation-create-env.md)).

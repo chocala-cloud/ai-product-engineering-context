@@ -2,7 +2,7 @@
 type: adr
 scope: system-wide
 section_path: arc42/§9-decisions
-last_updated: 2026-11-06
+last_updated: 2026-11-16
 status: proposed
 authors: []
 tags: [bff, view-composition, nextjs, serverless, api, read-models, lambda]
@@ -164,7 +164,7 @@ receives, never a token (ADR-003); how it reaches the API is open item 1.
 ## Open items before acceptance
 
 1. **How the Next.js server reaches the web API.** The subscriptions app exposes `WEB_API_URL` to server
-   code (`${AVILA_REPOS_ROOT}/web-subscriptions/apps/subscriptions/src/lib/config/env.ts`, optional), but a
+   code (`${AVILA_REPOS_ROOT}/web-subscriptions/apps/subscriptions/src/config/env.ts`, optional), but a
    server-side call to the `execute-api` URL does not cross the Amplify WAF, so it lacks the origin header
    the authorizers require once the mode is `enforce` ([ADR-007](ADR-007-api-entries-cloudfront-waf-http-apis.md),
    [ADR-010](ADR-010-waf-per-entry.md)). The options: send server-side calls through the app's own public
