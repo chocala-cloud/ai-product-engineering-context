@@ -2,7 +2,7 @@
 type: adr
 scope: system-wide
 section_path: arc42/§9-decisions
-last_updated: 2026-11-06
+last_updated: 2026-11-16
 status: proposed
 authors: []
 tags:
@@ -24,6 +24,7 @@ related_docs:
     decisions/ADR-004-host-frontends-on-amplify-hosting.md,
     decisions/ADR-007-api-entries-cloudfront-waf-http-apis.md,
     decisions/ADR-009-authorization-with-cedar-policies.md,
+    decisions/ADR-010-waf-per-entry.md,
     decisions/ADR-012-organizations-resolved-by-authorizers.md,
     decisions/ADR-013-onboarding-user-driven-free-tier.md,
     decisions/ADR-016-nextjs-server-is-the-web-view-bff.md,
@@ -66,6 +67,12 @@ related_docs:
 > - **Open item 4, closed.** The BFF reference is RFC 10017, published in August 2026.
 >
 > AI-drafted from the AWS documentation and the RFC; nothing is in code yet (ADR-015).
+>
+> **Revised on 2026-11-16** with the author: Alternative D's rejection no longer rests on the Amplify
+> rewrite, which made it circular with ADR-007's Alternative F. It now records the trade-off — the client
+> secret in the Next.js server's blast radius, authorization at the API, and the SSR on every API call —
+> and the hardening under which it could be revisited. AI-drafted from RFC 10017, the AWS documentation and
+> the Next.js advisories (ADR-015).
 
 ## Overview
 
@@ -346,27 +353,71 @@ Path=/; Max-Age=600`, holding `{ state, codeVerifier, returnTo, issuedAt }` encr
 ### Alternative D: The Next.js server as the complete token handler
 
 Considered on 2026-11-06, when the author adopted the Next.js server as the web's view BFF
-([ADR-016](ADR-016-nextjs-server-is-the-web-view-bff.md)). Unlike Alternative A, it keeps every token on
-the server.
+([ADR-016](ADR-016-nextjs-server-is-the-web-view-bff.md)); its rejection was rewritten on 2026-11-16.
+Unlike Alternative A, it keeps every token on the server. It is the canonical BFF of RFC 10017 §6.1 — a
+component of the frontend that is the confidential client and forwards every API call with the access token
+attached — and Next.js documents the same pattern for its route handlers.
 
 - **Description:** The whole web BFF lives in the web app's server:
   - a confidential client, its secret read from Secrets Manager by the Amplify SSR compute role;
   - Next.js route handlers that complete the code + PKCE exchange;
-  - a server-side session store written by the SSR;
-  - a proxy that forwards every API call with the access token to a native JWT authorizer of the HTTP API.
-- **Pros:** Tokens still never reach the browser; the web's BFF sits in one place; no secret in an Amplify
-  environment variable; HTTP APIs validate JWTs natively, without a Lambda authorizer.
+  - a session written by the SSR, either in a server-side store or as an encrypted, stateless cookie;
+  - route handlers under `/api`, in place of the Amplify rewrite, that forward every API call with the
+    access token to an authorizer that validates the JWT.
+- **Pros:**
+  - It is the standard pattern, with maintained libraries for the OIDC exchange, the refresh and the
+    session, instead of a hand-written `lambda-auth` and session authorizer.
+  - Tokens still never reach the browser, and no secret sits in an Amplify environment variable.
+  - The web and the mobile app would present the same Cognito access token, so the web entry could share
+    the public entry's JWT authorizer instead of running a second, session-based one
+    ([ADR-012](ADR-012-organizations-resolved-by-authorizers.md) decision 6).
+  - Revocation is no worse. Deleting the session stops the SSR attaching tokens at once, and five-minute
+    access tokens bound a disabled user's window more tightly than this record's hourly revalidation
+    (decision 7).
 - **Cons:**
-  - The browser's `/api/*` calls reach API Gateway through the Amplify rewrite, with no Next.js code on
-    the way. To attach a token, the SSR would have to sit on every API call — ADR-007's Alternative F,
-    rejected — and Next.js would need routes under `/api`.
-  - The SSR application would hold tokens, which the first positive consequence of this record rules out.
-  - A native JWT authorizer only checks the token. Resolving the person and `X-Org-Id` into the user
-    context ([ADR-012](ADR-012-organizations-resolved-by-authorizers.md)) would still need a Lambda
-    authorizer, so the saving is smaller than it looks.
-- **Rejected because:** The browser reaches the API through the Amplify proxy, with no Next.js code in the
-  path, so the API must recognise the session itself — which puts the session, and with it the sign-in,
-  on the API side.
+  - **Blast radius.** The client secret, and every token in flight, would sit in the most exposed runtime
+    of the system: every page and route, its whole npm dependency tree, and user-supplied input. Next.js
+    has had critical flaws exactly there — CVE-2025-29927, a middleware authorization bypass (March 2025),
+    and CVE-2025-55182, "React2Shell", an unauthenticated remote code execution in React Server Components
+    (December 2025, exploited within days). The Amplify SSR compute role serves the whole app, so the
+    secret cannot be confined to the login routes, whereas `lambda-auth` and the session authorizer each
+    have their own role. The gap is smaller than it first looks: a stateless session cookie leaves no store
+    of refresh tokens to dump, and the SSR already sees session cookies in flight
+    ([ADR-016](ADR-016-nextjs-server-is-the-web-view-bff.md) decision 1). What remains is the secret, and
+    the tokens the SSR would handle.
+  - **Authorization moves into Next.js.** Today the API enforces the session through its authorizers, so a
+    bypass of the Next.js middleware exposes page shells but no data. Under this alternative Next.js
+    decides which token to attach, so every route handler, server action and data access must check the
+    session itself.
+  - **The SSR on every API call.** Every browser call gains a hop through the Amplify compute, billed per
+    request and per GB-hour, with the Next.js server's cold starts, and capped by Amplify's 5.72 MB response
+    limit. The Amplify rewrite runs no code.
+  - **A JWT authorizer does not remove the Lambda authorizer.** Resolving the person and `X-Org-Id` into
+    the user context ([ADR-012](ADR-012-organizations-resolved-by-authorizers.md)) still needs one, so the
+    saving over a native JWT authorizer is smaller than it looks.
+  - **The token half is already built.** `cdk-bff-subscriptions` has `lambda-auth` and the session
+    authorizer in code (for example
+    `${AVILA_REPOS_ROOT}/cdk-bff-subscriptions/src/bff_subscriptions/lambdas/session_authorizer_function.py`),
+    so switching rebuilds the login, the session and the proxy.
+- **Rejected because:** It is a defensible pattern, not a wrong one. On this platform, though, it
+  concentrates the client secret and the tokens in the runtime most exposed to framework flaws, and it
+  puts the SSR on every API call with no composition to show for it. Keeping the token half in small,
+  single-purpose Lambdas, with authorization at the API, buys a smaller blast radius at the cost of more
+  code of our own. The rejection does not rest on the Amplify rewrite, which is itself a choice
+  ([ADR-007](ADR-007-api-entries-cloudfront-waf-http-apis.md)).
+- **Revisit if** the SSR ends up on every API call anyway — for example if ADR-007's reverse-proxy test
+  (its open item 5) fails — or if the token half has to be rebuilt. The alternative is then acceptable only
+  with this hardening:
+  - framework patches deployed within hours of an advisory;
+  - the AWS WAF `KnownBadInputs` managed rule set at version 1.24 or later on the Amplify web ACL, plus a
+    custom rule for oversized bodies: the managed rule does not match bodies past its inspection limit,
+    and the ACL counts rather than blocks large bodies ([ADR-010](ADR-010-waf-per-entry.md));
+  - the session checked in every route handler, server action and data access, with the middleware used
+    only to redirect;
+  - a maintained OIDC library rather than a hand-written exchange;
+  - an allowlist of the destinations the proxy forwards to (RFC 10017 §6.1.3.6);
+  - a stateless, encrypted session cookie, five-minute access tokens, and Cognito refresh-token rotation,
+    which the pool's Essentials plan supports ([`integrations/amazon-cognito.md`](../integrations/amazon-cognito.md)).
 
 ## Risk Assessment — ITsec
 
@@ -483,6 +534,8 @@ the whole session model depends on it.
 - [ADR-009](ADR-009-authorization-with-cedar-policies.md) — what the Lambdas do with the user context.
 - [ADR-012](ADR-012-organizations-resolved-by-authorizers.md) — the organization model the session authorizer resolves against, and the context's fields.
 - [ADR-016](ADR-016-nextjs-server-is-the-web-view-bff.md) — the view half of the web's BFF, in the Next.js server; this record is the token half.
+- [ADR-010](ADR-010-waf-per-entry.md) — the Amplify web ACL's rules, including the large-body rule set to count.
+- Alternative D: [Next.js — Backend for Frontend](https://nextjs.org/docs/app/guides/backend-for-frontend); RFC 10017 §6.1.3.6 (destination allowlist) and §6.1.4.1 (the impact of a vulnerable BFF); [CVE-2025-29927 postmortem](https://nextjs.org/blog/cve-2025-29927); [CVE-2025-55182](https://vercel.com/changelog/cve-2025-55182); AWS Security Bulletin [AWS-2025-030](https://aws.amazon.com/security/security-bulletins/AWS-2025-030/) (`KnownBadInputs` 1.24); [Amplify SSR troubleshooting](https://docs.aws.amazon.com/amplify/latest/userguide/troubleshooting-SSR.html) (5.72 MB response limit); [Amplify pricing](https://aws.amazon.com/amplify/pricing/); Cognito developer guide — [_Refresh tokens_](https://docs.aws.amazon.com/cognito/latest/developerguide/amazon-cognito-user-pools-using-the-refresh-token.html) (rotation, Essentials or Plus) (all checked 2026-11-16).
 - [`patterns/dynamodb-table-per-entity.md`](../patterns/dynamodb-table-per-entity.md) — the table conventions the `sessions` item follows.
 - The author's local design note of 2026-09-24 in the `web-subscriptions` repository (git-ignored, not linkable) — the decision table, the flows, the contracts with other repositories and the open questions this record carries forward.
 - RFC 6749 (OAuth 2.0), RFC 7636 (PKCE); [RFC 10017](https://www.rfc-editor.org/rfc/rfc10017.html) _OAuth 2.0 for Browser-Based Applications_ (§6.1, the BFF pattern; §6.1.2.2, inline refresh); [OWASP Session Management Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html) (renewing the id after a privilege change); AWS — [Choose between REST APIs and HTTP APIs](https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-vs-rest.html) (no custom gateway responses), [`AWS::SSM::Parameter`](https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-ssm-parameter.html) (no `SecureString`); Amazon Cognito developer guide — _managed login_, _user pool app clients_, _adding a custom domain_.
