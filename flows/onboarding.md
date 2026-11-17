@@ -44,6 +44,11 @@ related_docs:
 > implementation has one description to match, and it will be re-verified against code at that point.
 >
 > Updated on 2026-10-12 from the merged code of `web-subscriptions` AVL-2 to AVL-4 (HEAD `feab636`) and `cdk-platform-infra` AVL-2 to AVL-4 (`main` at `10afadc`): environment-slug names, the Amplify alpha L2 rebuild without the `/api/*` proxy, the wildcard certificate, the GitHub Free release gates; deployed state read from both accounts that day. AI-drafted; verify before relying on it (ADR-015).
+>
+> Updated on 2026-11-17 from the merged code for AVL-5 and AVL-6 (`web-subscriptions` `a591e7a`,
+> `cdk-bff-subscriptions` `e74c30d`, `cdk-modulith-core` `eced951`): the first two steps — sign in and
+> create the person — are implemented; see _Implemented so far_. The rest of this page is still target.
+> AI-drafted; verify before relying on it (ADR-015).
 
 ## Summary
 
@@ -51,6 +56,29 @@ A person from a company registers on the web, gives their name and the company's
 company's workspace on the free tier, and invites one or two colleagues, who follow a link, register and
 join. Every step is a request the person makes; what the app shows next is derived from what exists
 (identity, person, memberships), so the flow can be abandoned and resumed at any point.
+
+## Implemented so far (2026-11-17)
+
+Deployed in both environments. The sign-in itself is [`flows/sign-in.md`](sign-in.md).
+
+1. **The web derives the step from the session**: `ResolveAccessUseCase` in `@repo/core`
+   (`${AVILA_REPOS_ROOT}/web-subscriptions/packages/core/src/session/domain/usecase/resolve-access-use-case.ts`) reads
+   `GET /auth/session` server-side. No session → sign in; no `personId` → `/onboarding/person`; otherwise
+   `/onboarding/organization`. `/` and `/onboarding` only redirect, and each step's page sends the
+   person to the step the session asks for.
+2. **The person step** pre-fills the email from `GET /v1/identities/me`, then the browser posts the form
+   to `POST /api/v1/people` through the proxy. The `person` module creates the person with a `personId`
+   derived from the `identityId`; `201` and `409` both count as created.
+3. **The web waits for the link**: the `persons` stream, an EventBridge Pipe, the platform bus and an SQS
+   queue carry `person.created` to the `identity` module, which sets `personId` on the identity. Meanwhile
+   the browser calls `POST /api/auth/refresh` with a backoff of 0.25, 0.5, 1, 2 and 4 seconds until the
+   session shows the `personId`, then offers a retry
+   ([`risks/person-identity-link-eventual-consistency.md`](../risks/person-identity-link-eventual-consistency.md)).
+4. **The organization step is a screen only**: there is no organizations module or API yet, so every
+   person with a `personId` stops there (AVL-6).
+
+Not built: the organization, the free subscription, invitations, `X-Org` and the organization authorizer.
+The phone field and the done page were dropped from the screens (ADR-013).
 
 ## Actors
 

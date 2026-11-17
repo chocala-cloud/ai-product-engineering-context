@@ -33,14 +33,32 @@ Repository root: `${AVILA_REPOS_ROOT}/web-subscriptions`.
 
 Implementation-level guidance for the **frontend monorepo of the avila-labs subscriptions platform**:
 Turborepo + pnpm workspaces holding two Next.js 15.5 apps (`${AVILA_REPOS_ROOT}/web-subscriptions/apps/landing`,
-public; `${AVILA_REPOS_ROOT}/web-subscriptions/apps/subscriptions`, authenticated area), five shared
+public; `${AVILA_REPOS_ROOT}/web-subscriptions/apps/subscriptions`, authenticated area), six shared
 `@repo/*` packages, and the AWS CDK workspace under `${AVILA_REPOS_ROOT}/web-subscriptions/infra` that hosts
-both apps on Amplify Hosting and, behind a flag, associates the platform's WAF (the `/api/*` proxy to
-`cdk-bff-subscriptions` is target, not rebuilt since AVL-4). Only the non-inferable is recorded here
+both apps on Amplify Hosting and, behind a flag, associates the platform's WAF (and, since AVL-5, the subscriptions app's `/api/*` proxy rule to
+`cdk-bff-subscriptions`, on in both environments). Only the non-inferable is recorded here
 (ADR-009); the repository's own `${AVILA_REPOS_ROOT}/web-subscriptions/README.md` and
 `${AVILA_REPOS_ROOT}/web-subscriptions/CLAUDE.md` are the first sources for anything else. Where the
 parts live is [`ARCHITECTURE.md`](ARCHITECTURE.md); the mechanisms are under
 [`patterns/`](patterns/cdk-web-stack.md).
+
+**State on 2026-11-17:** `main` at `a591e7a`, tags `v0.1.3` (`9d8a49e`, 2026-11-08) and `v0.1.4`
+(`a591e7a`, 2026-11-12), read from the code. Two tickets merged since the state below:
+
+- **AVL-5** made the subscriptions app the browser side of the BFF login. `webApi.enabled` adds the
+  Amplify `/api/<*>` rewrite to `cdk-bff-subscriptions` and the `WEB_API_URL` variable (`caf5fe8`), on in
+  DEV and, since `9d8a49e`, in PROD. The **session middleware**
+  (`${AVILA_REPOS_ROOT}/web-subscriptions/apps/subscriptions/src/middleware.ts`) redirects a request without the session
+  cookie to `/api/auth/login?returnTo=…`. Pages read the session server-side from `WEB_API_URL`, sign-out
+  is a form `POST`, and a failing BFF is a `BackendServiceError`, never a login loop (`343b44c`). The app
+  moved to ports and adapters, with the use cases in the new **`@repo/core`** package, and gained the
+  person step of the onboarding (`7d6ddaf`). The dependencies flagged by the audit were patched
+  (`ae5692a`, `next` 15.5.29).
+- **AVL-6** wired the dark theme tokens and split the onboarding into a person step and an organization
+  step (a screen only; no organizations API exists), each guarding its own page (`a591e7a`).
+
+The journeys are [`flows/sign-in.md`](../../flows/sign-in.md) and the _Implemented so far_ section of
+[`flows/onboarding.md`](../../flows/onboarding.md).
 
 **State on 2026-10-12:** HEAD `feab636` on `main`, tags `v0.1.0`, `v0.1.1` and `v0.1.2` (`1ea4057`).
 Since the bootstrap (AVL-1) three tickets merged: **AVL-2** named the SSM parameters and the GitHub token
@@ -62,11 +80,8 @@ once `cdk-bff-subscriptions` publishes `/avila-labs/<env-slug>/cdk-bff-subscript
 Sign up to `/api/auth/login` (and `?screen=signup`) on the subscriptions origin through `buildAuthUrls()`
 in `${AVILA_REPOS_ROOT}/web-subscriptions/packages/utils/src/auth/auth-urls.ts`; with
 `NEXT_PUBLIC_MOCK_MODE=true` both links point at the subscriptions root instead, skipping `/api/*`.
-On the app side the **session middleware** (`middleware.ts` redirecting to `/api/auth/login` when the
-`__Host-avl-session` cookie is absent) is **not written yet** — nothing under
-`${AVILA_REPOS_ROOT}/web-subscriptions/apps/subscriptions/src` handles a session today
-([ADR-003](../../decisions/ADR-003-authenticate-with-cognito-managed-login.md),
-[`architecture/system-landscape.md`](../../architecture/system-landscape.md)). Also target: the landing
+On that date the app side — the session middleware and the proxy rule — was not written yet; both
+arrived with AVL-5 (state on 2026-11-17 above). Also target: the landing
 site will call the **public API entry** for anonymous data — which routes is open (ADR-007). Everything
 below describes the code as it is; where a statement is target, it says so.
 
@@ -166,24 +181,27 @@ that needs a build script must be approved with `pnpm approve-builds` (it lands 
   service today.
 - **Cookies** are named with `buildCookieName()` from `@repo/utils`: `avl-<name>`, and `__Host-avl-<name>`
   over HTTPS (`__Host-` forces `Secure`, `Path=/`, no `Domain`); always `httpOnly`. The prefix is also
-  injected by infrastructure as `COOKIE_PREFIX` (`avl-`). _Target:_ the browser holds `__Host-avl-session=<id>`
+  injected by infrastructure as `COOKIE_PREFIX` (`avl-`). Since AVL-5 the browser holds `__Host-avl-session=<id>`
   (a session id, never a token) and, only while the login redirect is in flight, the sealed
   `__Host-avl-login` cookie with the PKCE state — both set by `lambda-auth` through the proxy
-  ([ADR-003](../../decisions/ADR-003-authenticate-with-cognito-managed-login.md)). Every `/api/v1/*` call
+  ([ADR-003](../../decisions/ADR-003-authenticate-with-cognito-managed-login.md)). _Target:_ every `/api/v1/*` call
   will also carry the `X-Org` header naming the organization it acts on, and the app's routes will be
   organization-scoped (`/t/<org>/…` in the author's note; the segment name is an open item of
   [ADR-012](../../decisions/ADR-012-organizations-resolved-by-authorizers.md)).
-- **Authentication — the BFF design; infrastructure in code, app side pending.** Amazon Cognito managed
+- **Authentication — the BFF design, implemented in AVL-5.** Amazon Cognito managed
   login renders sign-in — never headless, the app never sees a password. The app itself does **not**
-  complete the OAuth 2.0 flow: its session middleware (`middleware.ts` at the app's source root — Next 15
-  name; `proxy.ts` is Next 16's — **not written yet**) redirects an unauthenticated request to
-  `/api/auth/login` on the same origin; the Amplify `/api/*` rule (target; not rebuilt since AVL-4)
+  complete the OAuth 2.0 flow: its session middleware (`${AVILA_REPOS_ROOT}/web-subscriptions/apps/subscriptions/src/middleware.ts` —
+  Next 15's name; `proxy.ts` is Next 16's) redirects an unauthenticated request to
+  `/api/auth/login` on the same origin; the Amplify `/api/*` rule (on in both environments)
   delivers `/api/auth/*` to `lambda-auth` in `cdk-bff-subscriptions`, which runs the code + PKCE exchange with
   a **confidential** client, keeps the session (identity + encrypted refresh token) in the DynamoDB
   sessions table and sets the session cookie.
   Every `/api/v1/*` call from the browser is same-origin (no CORS) and is authorised by the session
   authorizer behind the proxy ([ADR-003](../../decisions/ADR-003-authenticate-with-cognito-managed-login.md),
-  [`integrations/amazon-cognito.md`](../../integrations/amazon-cognito.md)).
+  [`integrations/amazon-cognito.md`](../../integrations/amazon-cognito.md)). Server-side rendering does
+  not use the proxy: it calls `WEB_API_URL` directly with the request's `Cookie`
+  (`${AVILA_REPOS_ROOT}/web-subscriptions/apps/subscriptions/src/adapter/outbound/bff/bff-get.ts`). The journey is
+  [`flows/sign-in.md`](../../flows/sign-in.md).
 - **Tests mirror the source folders** (AVL-4): a package's test sits under its `__tests__` folder in
   the same sub-folder as the source — `${AVILA_REPOS_ROOT}/web-subscriptions/packages/ui/src/components/button.tsx`
   is tested in `${AVILA_REPOS_ROOT}/web-subscriptions/packages/ui/src/__tests__/components/button.test.tsx` —
@@ -224,8 +242,7 @@ that needs a build script must be approved with `pnpm approve-builds` (it lands 
 - **Never create a WAF web ACL here** — the WAF stack only _associates_ the ACL that `cdk-platform-infra`
   publishes at `/avila-labs/<env-slug>/cdk-platform-infra/waf/amplify-web-acl-arn` (a test asserts zero `AWS::WAFv2::WebACL`).
 - **Never call the web API cross-origin from the browser** — browser calls go to `/api/*` on the app's own
-  origin and the Amplify rule forwards them (target, once the proxy is rebuilt); only SSR code will use
-  `WEB_API_URL` directly.
+  origin and the Amplify rule forwards them; only SSR code uses `WEB_API_URL` directly.
 - **Never add a Next.js route under `/api`** — that prefix is the Amplify proxy's, delivered to
   `cdk-bff-subscriptions`; a route handler there would shadow the BFF (the repository's `CLAUDE.md` states
   "Next has no routes under `/api`").
@@ -330,7 +347,9 @@ that needs a build script must be approved with `pnpm approve-builds` (it lands 
    [`decisions/README.md`](../../decisions/README.md) now carry it; accept them before those notes are lost.
 4. The Amplify reverse proxy has not been proven to carry `Cookie`, `Set-Cookie` and `X-Forwarded-For`
    on an SSR app — [`risks/amplify-proxy-cookie-passthrough-unverified.md`](../../risks/amplify-proxy-cookie-passthrough-unverified.md).
-   Do not rebuild the proxy rule before the echo test.
+   Since AVL-5 the sign-in runs through the rebuilt rule in both environments, so the cookie half has
+   been exercised in practice; the curator should confirm it and record whether `X-Forwarded-For` and the
+   WAF-inserted header still need the echo test.
 5. The stacks, parameters and secrets were read from the AWS accounts on 2026-10-12; the prod deploy
    role's grant on `/avila-labs/production/web-subscriptions/*` was updated by the author that day (not
    read from IAM here). The GitHub side — the `production` environment's branch and tag policy, the

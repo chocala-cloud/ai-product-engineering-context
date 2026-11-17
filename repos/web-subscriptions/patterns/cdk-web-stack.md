@@ -2,7 +2,7 @@
 type: pattern
 scope: repo:web-subscriptions
 section_path: arc42/§8-crosscutting
-last_updated: 2026-10-18
+last_updated: 2026-11-17
 status: needs-review
 tags:
   [
@@ -54,7 +54,10 @@ what else the stack does — custom domains (**on** in both environments), basic
 only) and the WAF association (**off** until `cdk-platform-infra` publishes the web ACL) — plus a
 `mockMode` value that sets a build-time variable; a second, `us-east-1` `WebWafStack`
 (`ChocalaWebWaf-<env-slug>`) appears only when the WAF flag is on. The `/api/*` reverse proxy to the web
-API, which the L1 version had behind a `webApi` flag, was **not rebuilt** on the alpha. The stack
+API, which the L1 version had behind a `webApi` flag, was not rebuilt on the alpha at AVL-4; AVL-5
+(`caf5fe8`) added it back as `registerWebApi()`, behind `webApi.enabled` — on in both environments since
+`9d8a49e` — which reads `/avila-labs/<env-slug>/cdk-bff-subscriptions/api-url` into a `/api/<*>`
+rewrite (status `200`) on the subscriptions app and its `WEB_API_URL` branch variable. The stack
 publishes what other repositories need to SSM and reads what it needs from SSM. It owns **no Cognito
 resource**: the web's sign-in is a backend-for-frontend in `cdk-bff-subscriptions`
 ([ADR-003](../../../decisions/ADR-003-authenticate-with-cognito-managed-login.md)). This document is the

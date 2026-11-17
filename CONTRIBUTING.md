@@ -26,15 +26,20 @@ run it locally when you touch `.claude/scripts/format-md.sh` or the validators.
 ## Branch naming
 
 ```text
-type/AVL-###-short-reference
+type/AVL-<n>-short-reference
 ```
 
-- Type prefix: `docs/`, `chore/`, `feature/`, `fix/`, `refactor/`
-- `AVL-###` uppercase, immediately followed by a hyphen — `###` is the **GitHub issue number**
-  (`AVL-42` is issue #42 in the repository the work lands in; the prefix makes it greppable across
-  every repository, which is what `ctx-backfill` relies on)
-- Reference: lowercase, hyphen-separated, two to four words
-- **Never commit directly to `main`**
+- Type prefix: `feat/`, `fix/`, `chore/`, `docs/`, `refactor/`, `test/` or `ci/` — the list
+  `.orca/new-worktree.sh` enforces, identical in every avila-labs repository
+- `AVL-<n>` uppercase, immediately followed by a hyphen. **AVL numbers are one global ticket sequence**
+  shared by every avila-labs repository; they are **not** GitHub issue numbers. A ticket is tracked as a
+  GitHub issue titled `AVL-<n> — <title>` in each repository its work lands in (one issue per repository
+  when it spans several), all on the organisation's project, and the issue number differs from the AVL
+  number. The prefix makes a ticket greppable across every repository, which is what `ctx-backfill`
+  relies on
+- Reference: lowercase, hyphen-separated, two to five words
+- **Never commit directly to `main`**: merge through a pull request whose title carries the `AVL-<n>` key
+  and whose description closes the repository's issue (`Closes #<issue>`)
 
 Illustrative — the shape, not real history:
 
@@ -50,6 +55,21 @@ validators, the operating framework — are branched without an `AVL-###`:
 docs/register-repositories
 docs/ratify-methodology-adrs
 ```
+
+## Worktrees
+
+New work happens in a git worktree, never in the main checkout. From the main checkout:
+
+```bash
+.orca/new-worktree.sh docs/AVL-12-subscription-lifecycle-flow
+```
+
+The script checks the branch name against the rule above, creates the worktree at
+`.development/worktrees/<project>/<branch>` — `<project>` being the main checkout's folder name — from
+`origin/main`, and runs `.orca/setup-worktree.sh`, which copies the local-only files the worktree needs
+(`docs/`, `dotenvs/`, `.claude/`, `.envrc.local`, `.env*`) without overwriting anything tracked. Run
+`.orca/setup-worktree.sh` by hand inside a worktree another tool created. `.development/worktrees/` is
+git-ignored. Both scripts are identical across the avila-labs repositories.
 
 ## Commit messages
 

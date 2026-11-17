@@ -2,7 +2,7 @@
 type: reference
 scope: repo:cdk-platform-infra
 section_path: arc42/§1-§5
-last_updated: 2026-10-12
+last_updated: 2026-11-17
 status: needs-review
 tags:
   [
@@ -74,6 +74,20 @@ Cognito User Pool in its own `PlatformAuth-<env-slug>` stack. Three stacks per a
 - **`PlatformAuth-<env-slug>`** (`eu-west-1`) creates the Cognito User Pool `chocala-<env-slug>` with a
   prefix domain and, behind `custom_domain_enabled`, the custom domain `auth.<zone>` on the wildcard
   certificate, plus the SES domain identity of the zone, and publishes the four `cognito/*` parameters.
+
+**Since 2026-10-12** (`main` at `809bcdd` on 2026-11-17; read from the code, not from the accounts):
+
+- **AVL-5** (`300bc80`, 2026-11-08) added a fourth stack, **`PlatformBus-<env-slug>`** (`eu-west-1`): the
+  platform event bus `chocala-web-event-bus-<env-slug>`, a classic EventBridge custom bus because
+  EventBridge Pipes cannot target the newer kind. It publishes
+  `/avila-labs/<env-slug>/cdk-platform-infra/events/bus-arn`, read by `cdk-modulith-core` to put and
+  route domain events (`person.created`).
+- **AVL-5** (`015baff`, the same day) renamed the User Pool's construct to `ChocalaWebUserPool`. A new
+  logical ID makes CloudFormation create a **new** pool and orphan the old one (`RETAIN`), so both
+  managed-login domains were replaced and `cognito/user-pool-id`, `cognito/user-pool-arn` and
+  `cognito/issuer-url` changed value; every reader (`cdk-modulith-core`, `cdk-bff-subscriptions`)
+  redeploys to pick them up. Nothing in the code migrates users from the old pool to the new one.
+- **AVL-41** (`809bcdd`) moved new worktrees to `.development/worktrees/<project>/<branch>`.
 
 **Deployed — read from both accounts on 2026-10-12:** the six stacks exist (`UPDATE_COMPLETE`); the
 `cognito/domain` parameter is `auth.dev.chocala.cloud` / `auth.chocala.cloud` (custom domain on in both);

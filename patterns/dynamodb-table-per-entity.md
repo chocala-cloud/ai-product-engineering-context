@@ -2,7 +2,7 @@
 type: pattern
 scope: system-wide
 section_path: arc42/§8-crosscutting
-last_updated: 2026-11-16
+last_updated: 2026-11-17
 status: needs-review
 tags:
   [
@@ -52,7 +52,7 @@ related_docs:
 
 ## Summary
 
-Every domain service of the platform is its own CDK stack (a package of the domain-services repository, `cdk-svc-core-subscriptions`), keeps its data in
+Every domain service of the platform is its own CDK stack (a package of the domain-services repository, `cdk-modulith-core`), keeps its data in
 DynamoDB **one table per entity**, and exposes its behaviour through the functions
 [`patterns/lambda-function-granularity.md`](lambda-function-granularity.md) defines: one per module's
 HTTP surface, plus its event consumers. Each function has IAM grants for exactly the tables its routes

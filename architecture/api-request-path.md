@@ -42,6 +42,11 @@ related_docs:
 > `status` is `needs-review`: AI-drafted on 2026-09-25 from the target architecture the author fixed on 2026-09-24 and from the `web-subscriptions` code (base commit `fe564da`), updated 2026-09-27 and revised 2026-09-29 with ADR-007's removal of the `web-api.<zone>` distribution; awaiting a named human's curation (ADR-015). Verify every claim below before relying on it.
 >
 > Updated on 2026-10-12 from the merged code of `web-subscriptions` AVL-2 to AVL-4 (HEAD `feab636`) and `cdk-platform-infra` AVL-2 to AVL-4 (`main` at `10afadc`): environment-slug names, the Amplify alpha L2 rebuild without the `/api/*` proxy, the wildcard certificate, the GitHub Free release gates; deployed state read from both accounts that day. AI-drafted; verify before relying on it (ADR-015).
+>
+> Updated on 2026-11-17 from the merged code for AVL-5 and AVL-6 (`cdk-bff-subscriptions` `e74c30d`,
+> `cdk-modulith-core` `eced951`, `web-subscriptions` `a591e7a`): the subscriptions proxy, the web API with
+> the session authorizer, `lambda-auth`, the sessions table and the identity and person modules exist and
+> are deployed; see _Current vs Target_. AI-drafted; verify before relying on it (ADR-015).
 
 ## Summary
 
@@ -52,31 +57,31 @@ This is the C4 **Container** view (arc42 §5, level 1) of **one thing only: the 
 - the `web-subscriptions` box: the two Amplify apps on their custom domains (HEAD `feab636`), with the WAF association in code **behind a flag that is off** and the subscriptions app's `/api/*` proxy rule **not in code** since the AVL-4 rebuild of 2026-10-12;
 - the Route 53 zones, imported by `cdk-platform-infra` (HEAD `f09e6cf`).
 
-Cognito managed login at `auth.<zone>` is deployed (`cdk-platform-infra`, 2026-10-12), and the Amplify web ACL is in code but switched off. Everything else is **target**, with no code and `proposed` decisions: the web API with its two authorizers, `lambda-auth`, the sessions table, the Lambdas, Cedar, the data tables, and the mobile app's public entry.
+Cognito managed login at `auth.<zone>` is deployed (`cdk-platform-infra`, 2026-10-12), and the Amplify web ACL is in code but switched off. Since AVL-5 the web API, its session authorizer, `lambda-auth`, the sessions table, the subscriptions app's `/api/*` proxy rule and the first domain Lambdas and tables (`cdk-modulith-core`) exist and are deployed. Still **target**, with `proposed` decisions: the origin authorizer, the session authorizer's header and `X-Org` checks, Cedar, and the mobile app's public entry.
 
 ## Components
 
 One row per box in the diagram; the owning repository is the lane the box sits in. Detailed responsibilities per container are in [`system-landscape.md`](system-landscape.md); this table only fixes what each box means here.
 
-| Component                                       | Responsibility                                                                                                                                                                                                                                                                          | Status                                      | Repo / where it lives                                                                          |
-| ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| **Route 53**                                    | `chocala.cloud` in the PROD account; `dev.chocala.cloud` delegated to the DEV account. Resolves the frontends, `auth.` and, once built, `api.`. Zones created by hand, imported by code. The web API has no record: it is reached on its `execute-api` URL.                             | current                                     | `cdk-platform-infra` — `${AVILA_REPOS_ROOT}/cdk-platform-infra/infra/stacks/platform_stack.py` |
-| **Browser**                                     | A BFF client: it holds the opaque `__Host-avl-session` cookie and nothing else — never a token.                                                                                                                                                                                         | —                                           | —                                                                                              |
-| **Amplify WAF** (native, one ACL for both apps) | Sees the user's real IP and runs every IP-aware rule. On the requests it allows, it **inserts the origin header** `x-amzn-waf-origin-verify`, and it blocks inbound `x-amzn-waf-` headers, once its origin-verify mode leaves `off` ([ADR-010](../decisions/ADR-010-waf-per-entry.md)). | in code, switched off (ACL and association) | ACL: `cdk-platform-infra`; association: `web-subscriptions`                                    |
-| **Amplify · landing** `chocala.cloud`           | The public site. In the target it proxies `/api/<*>` to the web API for anonymous reads, such as plans.                                                                                                                                                                                 | current (proxy target)                      | `web-subscriptions` — `${AVILA_REPOS_ROOT}/web-subscriptions/apps/landing`                     |
-| **Amplify · subscriptions** `app.chocala.cloud` | The authenticated area: Next.js SSR, and the **proxy rule** `/api/<*>` → `<web API URL>/<*>`. The rule is an Amplify Hosting rewrite with status `200`; the L1 stack had it behind `webApi.enabled` (off), and the AVL-4 rebuild dropped it until `cdk-bff-subscriptions` exists.       | current (proxy target)                      | `web-subscriptions` — `${AVILA_REPOS_ROOT}/web-subscriptions/infra/lib/stacks/web-stack.ts`    |
-| **HTTP API · web**                              | API Gateway HTTP API on its **default `execute-api` URL**, published in SSM, with no custom domain and no CloudFront. `/auth/*` and anonymous `/v1/*` go through the origin authorizer; `/v1/*` with a session goes through the session authorizer.                                     | target                                      | `cdk-bff-subscriptions` (registered; no code)                                                  |
-| **authorizer** (origin)                         | Header-only Lambda authorizer: validates `x-amzn-waf-origin-verify`, with its decisions cached, and returns no principal. Guards `/auth/*` and the anonymous reads.                                                                                                                     | target                                      | `cdk-bff-subscriptions`                                                                        |
-| **authorizer** (session)                        | Validates the origin header first. Then it turns the cookie into a session read from DynamoDB and checks the caller's membership in the organization named by `X-Org` (both cached), building the user context `{ identityId, personId?, orgId?, orgSlug?, role?, via? }`.              | target                                      | `cdk-bff-subscriptions`                                                                        |
-| **lambda-auth**                                 | Completes OAuth 2.0 Authorization Code + PKCE with the web's **confidential** Cognito client; writes the session; issues, rotates (after the person is created) and ends the cookie.                                                                                                    | target                                      | `cdk-bff-subscriptions`                                                                        |
-| **DynamoDB · sessions**                         | The server-side session store: tokens the browser never sees.                                                                                                                                                                                                                           | target                                      | `cdk-bff-subscriptions`                                                                        |
-| **Lambdas** `/v1/*`                             | The business API. Each service registers its own routes, in the web API now and in the public API once it exists, and receives the user context from the authorizer.                                                                                                                    | target                                      | backend services (repositories pending)                                                        |
-| **Cedar**                                       | Permissions, evaluated in-process by the Cedar library inside each Lambda.                                                                                                                                                                                                              | target                                      | backend services (repositories pending)                                                        |
-| **DynamoDB · data**                             | Domain data.                                                                                                                                                                                                                                                                            | target                                      | backend services (repositories pending)                                                        |
-| **CloudFront + WAF** `api.chocala.cloud`        | The public entry, **for the mobile app only**, not built before it. Adds `x-origin-verify` as an origin custom header. Sees the caller's real IP, so its WAF runs the full rule set.                                                                                                    | target (deferred)                           | public API entry (repository pending)                                                          |
-| **HTTP API · public**                           | API Gateway HTTP API with the default endpoint disabled; `/v1/*` goes through one authorizer, then the same Lambdas.                                                                                                                                                                    | target (deferred)                           | public API entry (repository pending)                                                          |
-| **authorizer** (public)                         | Validates `x-origin-verify` first, then a Cognito access token presented as `Authorization: Bearer`, and builds the **same** user context as the session authorizer.                                                                                                                    | target (deferred)                           | public API entry (repository pending)                                                          |
-| **Cognito managed login** `auth.chocala.cloud`  | Renders sign-in and sign-up; issues the tokens. Owned by the platform base, reached by redirect from the browser and by the token exchange from `lambda-auth`.                                                                                                                          | current (deployed 2026-10-12)               | `cdk-platform-infra`                                                                           |
+| Component                                       | Responsibility                                                                                                                                                                                                                                                                                                 | Status                                      | Repo / where it lives                                                                          |
+| ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| **Route 53**                                    | `chocala.cloud` in the PROD account; `dev.chocala.cloud` delegated to the DEV account. Resolves the frontends, `auth.` and, once built, `api.`. Zones created by hand, imported by code. The web API has no record: it is reached on its `execute-api` URL.                                                    | current                                     | `cdk-platform-infra` — `${AVILA_REPOS_ROOT}/cdk-platform-infra/infra/stacks/platform_stack.py` |
+| **Browser**                                     | A BFF client: it holds the opaque `__Host-avl-session` cookie and nothing else — never a token.                                                                                                                                                                                                                | —                                           | —                                                                                              |
+| **Amplify WAF** (native, one ACL for both apps) | Sees the user's real IP and runs every IP-aware rule. On the requests it allows, it **inserts the origin header** `x-amzn-waf-origin-verify`, and it blocks inbound `x-amzn-waf-` headers, once its origin-verify mode leaves `off` ([ADR-010](../decisions/ADR-010-waf-per-entry.md)).                        | in code, switched off (ACL and association) | ACL: `cdk-platform-infra`; association: `web-subscriptions`                                    |
+| **Amplify · landing** `chocala.cloud`           | The public site. In the target it proxies `/api/<*>` to the web API for anonymous reads, such as plans.                                                                                                                                                                                                        | current (proxy target)                      | `web-subscriptions` — `${AVILA_REPOS_ROOT}/web-subscriptions/apps/landing`                     |
+| **Amplify · subscriptions** `app.chocala.cloud` | The authenticated area: Next.js SSR, and the **proxy rule** `/api/<*>` → `<web API URL>/<*>`, an Amplify Hosting rewrite with status `200` behind `webApi.enabled`, on in both environments since AVL-5. Its SSR also calls the web API directly at `WEB_API_URL`.                                             | current                                     | `web-subscriptions` — `${AVILA_REPOS_ROOT}/web-subscriptions/infra/lib/stacks/web-stack.ts`    |
+| **HTTP API · web**                              | API Gateway HTTP API on its **default `execute-api` URL**, published in SSM, with no custom domain and no CloudFront. Today `/auth/*` has no authorizer and `/v1/identities/me` and `/v1/people` go through the session authorizer; target: `/auth/*` and anonymous `/v1/*` through the origin authorizer.     | current                                     | `cdk-bff-subscriptions`                                                                        |
+| **authorizer** (origin)                         | Header-only Lambda authorizer: validates `x-amzn-waf-origin-verify`, with its decisions cached, and returns no principal. Guards `/auth/*` and the anonymous reads.                                                                                                                                            | target                                      | `cdk-bff-subscriptions`                                                                        |
+| **authorizer** (session)                        | Turns the cookie into a session read from DynamoDB and builds `{ identityId, personId? }`, cached per cookie and route. Target: validate the origin header first, and check the caller's membership in the organization named by `X-Org`, building `{ identityId, personId?, orgId?, orgSlug?, role?, via? }`. | current (partial)                           | `cdk-bff-subscriptions`                                                                        |
+| **lambda-auth**                                 | Completes OAuth 2.0 Authorization Code + PKCE with the web's **confidential** Cognito client; writes the session; issues, rotates and ends the cookie. Five functions today, one per `/auth/*` route.                                                                                                          | current                                     | `cdk-bff-subscriptions`                                                                        |
+| **DynamoDB · sessions**                         | The server-side session store: tokens the browser never sees ([`data-models/session.md`](../data-models/session.md)).                                                                                                                                                                                          | current                                     | `cdk-bff-subscriptions`                                                                        |
+| **Lambdas** `/v1/*`                             | The business API, receiving the user context from the authorizer. Today the `identity` and `person` modules' functions, whose routes the BFF creates; target: each service registers its own routes, in the web API now and in the public API once it exists.                                                  | current (identity, person)                  | `cdk-modulith-core`                                                                            |
+| **Cedar**                                       | Permissions, evaluated in-process by the Cedar library inside each Lambda.                                                                                                                                                                                                                                     | target                                      | `cdk-modulith-core` (not built)                                                                |
+| **DynamoDB · data**                             | Domain data: today `identities` and `persons`.                                                                                                                                                                                                                                                                 | current (identity, person)                  | `cdk-modulith-core`                                                                            |
+| **CloudFront + WAF** `api.chocala.cloud`        | The public entry, **for the mobile app only**, not built before it. Adds `x-origin-verify` as an origin custom header. Sees the caller's real IP, so its WAF runs the full rule set.                                                                                                                           | target (deferred)                           | public API entry (repository pending)                                                          |
+| **HTTP API · public**                           | API Gateway HTTP API with the default endpoint disabled; `/v1/*` goes through one authorizer, then the same Lambdas.                                                                                                                                                                                           | target (deferred)                           | public API entry (repository pending)                                                          |
+| **authorizer** (public)                         | Validates `x-origin-verify` first, then a Cognito access token presented as `Authorization: Bearer`, and builds the **same** user context as the session authorizer.                                                                                                                                           | target (deferred)                           | public API entry (repository pending)                                                          |
+| **Cognito managed login** `auth.chocala.cloud`  | Renders sign-in and sign-up; issues the tokens. Owned by the platform base, reached by redirect from the browser and by the token exchange from `lambda-auth`.                                                                                                                                                 | current (deployed 2026-10-12)               | `cdk-platform-infra`                                                                           |
 
 Dev is the same picture under `dev.chocala.cloud`: `app.dev.chocala.cloud`, `auth.dev.chocala.cloud` and, once built, `api.dev.chocala.cloud`. The dev web API has its own `execute-api` URL.
 
@@ -120,7 +125,7 @@ Prose first ([ADR-006](../methodology/ADR-006-writing-conventions.md)); the diag
 The same path as the prose. **Legend:**
 
 - each lane is the repository that owns its boxes;
-- **dashed** boxes are target (no code);
+- **dashed** boxes are target (no code); since AVL-5 the web entry's boxes and the domain Lambdas and data are solid;
 - the **blue** box is the mobile app's CloudFront + WAF entry, deferred;
 - **thick** arrows carry the session cookie; thin arrows are every other call;
 - dotted arrows are DNS, the login redirect and the token exchange.
@@ -140,18 +145,18 @@ flowchart LR
 
   subgraph bff["cdk-bff-subscriptions · web entry (no CloudFront, no custom domain)"]
     direction TB
-    apiweb["HTTP API · web<br/>default execute-api URL"]:::target
+    apiweb["HTTP API · web<br/>default execute-api URL"]
     oauth["origin authorizer<br/>header only · cached"]:::target
-    sauth["session authorizer<br/>header · cookie → session"]:::target
-    lauth["lambda-auth<br/>OAuth 2.0 · confidential client"]:::target
-    sessions[("DynamoDB<br/>sessions")]:::target
+    sauth["session authorizer<br/>cookie → session (header: target)"]
+    lauth["lambda-auth<br/>OAuth 2.0 · confidential client"]
+    sessions[("DynamoDB<br/>sessions")]
   end
 
-  subgraph backend["domain services (cdk-svc-core-subscriptions, not created yet)"]
+  subgraph backend["domain services · cdk-modulith-core (identity and person deployed)"]
     direction TB
-    lambdas["Lambdas<br/>routes /v1/*"]:::target
+    lambdas["Lambdas<br/>routes /v1/*"]
     cedar["Cedar<br/>permissions · in-process library"]:::target
-    data[("DynamoDB<br/>data")]:::target
+    data[("DynamoDB<br/>data")]
   end
 
   subgraph pub["public entry · mobile only (repository pending, deferred)"]
@@ -189,18 +194,27 @@ flowchart LR
 
 ## Current vs Target
 
-- **Current (code, deployed):**
+- **Current since AVL-5 (code, deployed; read from the code on 2026-11-17):**
+  - the subscriptions app's `/api/<*>` proxy rule and session middleware (`web-subscriptions` `a591e7a`);
+  - the web API, the session authorizer without the header and `X-Org` checks, `lambda-auth` as five
+    functions and the sessions table (`cdk-bff-subscriptions` `e74c30d`);
+  - the `identity` and `person` modules with their tables (`cdk-modulith-core` `eced951`).
+
+  The journey as built is [`flows/sign-in.md`](../flows/sign-in.md).
+
+- **Current on 2026-10-12 (code, deployed):**
   - the two Amplify apps in `web-subscriptions` (HEAD `feab636`) on `<zone>` and `app.<zone>`;
   - the Route 53 zones imported by `cdk-platform-infra` (`main` `10afadc`) that resolve them, and the Cognito User Pool with managed login at `auth.<zone>`.
 
   The WAF association is in the web code behind `waf.enabled`, off. The subscriptions app's `/api/<*>` proxy rule was in code behind `webApi.enabled` until the AVL-4 rebuild of 2026-10-12 and is target again; the landing's proxy rule and the session middleware are not written.
 
 - **Target (no code, decisions `proposed`):**
-  - everything in the `cdk-bff-subscriptions` and backend-services lanes;
+  - the origin authorizer, the session authorizer's header and `X-Org` checks, Cedar, and the domain
+    services other than identity and person;
   - the Amplify ACL switched on, and its header insertion moved from `off` to `insert`, then `enforce`
     (in code in `cdk-platform-infra` since AVL-3, off in both environments).
 
-  The public-entry lane is **deferred** until the mobile app. Its repository and the backend-services repositories are not yet named; `cdk-bff-subscriptions` is registered in [`repos.md`](../repos.md), with no code committed yet (named `bff-web` until 2026-10-18).
+  The public-entry lane is **deferred** until the mobile app. Its repository is not yet named; `cdk-bff-subscriptions` (named `bff-web` until 2026-10-18) and `cdk-modulith-core` are registered in [`repos.md`](../repos.md).
 
 - **Open items** live in the decisions:
   - [ADR-003](../decisions/ADR-003-authenticate-with-cognito-managed-login.md): user context, session standard, local sign-in.

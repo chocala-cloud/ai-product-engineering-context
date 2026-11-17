@@ -2,7 +2,7 @@
 type: data-model
 scope: system-wide
 section_path: arc42/§5-building-blocks
-last_updated: 2026-11-06
+last_updated: 2026-11-17
 status: needs-review
 tags: [data-model, identity, cognito, sub, person, authentication, registration]
 related_docs:
@@ -22,8 +22,10 @@ related_docs:
 
 > `status` is `needs-review`: AI-drafted on 2026-09-28/29 from the author's decisions
 > ([ADR-012](../decisions/ADR-012-organizations-resolved-by-authorizers.md)); revised on 2026-11-06 (one
-> identity per Cognito user, no `type` or `lastLoginAt`, `personId` absent until linked); no code exists
-> yet. Awaiting a named human's curation (ADR-015).
+> identity per Cognito user, no `type` or `lastLoginAt`, `personId` absent until linked). Verified on
+> 2026-11-17 against the merged code for AVL-5 (`cdk-modulith-core` `eced951`, module `identity`), which
+> implements it; the differences are listed under _Where It Lives_. Awaiting a named human's curation
+> (ADR-015).
 
 ## Business Definition
 
@@ -37,13 +39,14 @@ when the human provides their data, and the identity is then linked to it.
 
 ## Key Fields
 
-| Field             | Business Meaning                                                                | Constraints                                                                                                                 |
-| ----------------- | ------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `identityId`      | The identity's own identifier, referenced by sessions and audit                 | Required; ULID; never the `sub`                                                                                             |
-| `providerSubject` | Which authenticated subject this is: provider, user pool and `sub` in one value | Required; unique — one `sub` maps to exactly one identity (it is the table's key)                                           |
-| `personId`        | The person this identity belongs to, once the person exists                     | Absent at registration (never stored as `null`); set once by `person.created`; re-linking is an explicit, audited operation |
-| `status`          | Whether this account may sign in                                                | `active` is the only value named                                                                                            |
-| `createdAt`       | When it was registered                                                          | `YYYY-MM-DDTHH:mm:ss.sssZ`                                                                                                  |
+| Field                    | Business Meaning                                                                | Constraints                                                                                                                 |
+| ------------------------ | ------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `identityId`             | The identity's own identifier, referenced by sessions and audit                 | Required; ULID; never the `sub`                                                                                             |
+| `providerSubject`        | Which authenticated subject this is: provider, user pool and `sub` in one value | Required; unique — one `sub` maps to exactly one identity (it is the table's key)                                           |
+| `personId`               | The person this identity belongs to, once the person exists                     | Absent at registration (never stored as `null`); set once by `person.created`; re-linking is an explicit, audited operation |
+| `userId`, `username`     | The Cognito `sub` again, and the Cognito username used to look the user up      | Required; written at registration; the username serves today's `AdminGetUser` call for the email                            |
+| `status`                 | Whether this account may sign in                                                | `active` is the only value named                                                                                            |
+| `createdAt`, `updatedAt` | When it was registered, and last changed (the link)                             | `YYYY-MM-DDTHH:mm:ss.sssZ`                                                                                                  |
 
 ## State Lifecycle
 
@@ -78,11 +81,31 @@ Disabling or removing an identity is not decided.
 
 ## Where It Lives
 
-Owned by `svc-identity` (its own stack in the domain-services repository `cdk-svc-core-subscriptions`, not yet created), in the DynamoDB table `identities`
-(partition key `providerSubject`, value `cognito#<poolId>#<sub>`; GSI `byIdentityId` projecting
-`personId` and `status`), following
-[`patterns/dynamodb-table-per-entity.md`](../patterns/dynamodb-table-per-entity.md). Read at every login by
-`lambda-auth` (`cdk-bff-subscriptions`) and by the public entry's JWT authorizer to turn a `sub` into an identity and
-person, and through `byIdentityId` by the session authorizer and `lambda-auth` to pick up a `personId`
-linked since login; written by `Register` (invoked by `lambda-auth`) and by the `person.created` consumer.
-Nothing writes on a known `sub`'s login, so the table records no last-login time.
+Owned by the **`identity` module of `cdk-modulith-core`** (the planned `svc-identity`), in the DynamoDB
+table `identities` of `ModulithCoreIdentityData-<env-slug>`: partition key `providerSubject`, value
+`cognito#<poolId>#<sub>`; GSI `byIdentityId` projecting `personId` and `status`; deletion protection,
+point-in-time recovery and `RETAIN`
+(`${AVILA_REPOS_ROOT}/cdk-modulith-core/infra/stacks/identity_data_stack.py`), following
+[`patterns/dynamodb-table-per-entity.md`](../patterns/dynamodb-table-per-entity.md).
+
+**Who touches it today** (AVL-5):
+
+- **Read** at every login by `lambda-auth`'s `callback` in `cdk-bff-subscriptions` (`GetItem` by
+  `providerSubject`), and through `byIdentityId` by its `refresh` function and session authorizer to pick
+  up a `personId` linked since login ([`flows/sign-in.md`](../flows/sign-in.md)).
+- **Written** by `create_identity` — the `Register` of ADR-012, invoked synchronously by the callback for
+  an unknown `sub` — with a conditional put on `providerSubject`; and by `link_person_to_identity`, the
+  `person.created` consumer, which sets `personId`.
+- **Served** by `GET /v1/identities/me` (`get_identity`), which adds the email from Cognito
+  `AdminGetUser` on every call.
+
+**Where the code differs from this page**, for the human curating it:
+
+- The link checks "no `personId` yet" in the use case; the write itself is conditional only on the row
+  existing, so two concurrent links are not excluded by DynamoDB.
+- The route is `GET /v1/identities/me`, not `/v1/me`.
+
+[ADR-017](../decisions/ADR-017-function-granularity-and-cross-boundary-communication.md) decisions 6b and
+6d move the identity mapping to the auth component in `cdk-bff-subscriptions` and store the email on this
+row; ticket AVL-29 reconciles this page once they ship. Nothing writes on a known `sub`'s login, so the
+table records no last-login time.

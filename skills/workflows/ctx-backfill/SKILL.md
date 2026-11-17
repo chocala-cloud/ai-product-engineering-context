@@ -46,8 +46,9 @@ Give it a ticket id. Without one it cannot discover anything.
 ### 1 — Discover what shipped
 
 Branch naming is `type/AVL-###-short-ref` ([`CONTRIBUTING.md`](../../../CONTRIBUTING.md)), where
-`AVL-###` carries the GitHub issue number, so every pull request for a ticket is findable from the branch
-name in each repository registered in [`repos.md`](../../../repos.md):
+`AVL-###` is the ticket's number in the global AVL sequence (not a GitHub issue number), so every pull
+request for a ticket is findable from the branch name in each repository registered in
+[`repos.md`](../../../repos.md):
 
 ```bash
 # Per repository under $AVILA_REPOS_ROOT — the layout is flat, one directory per repository

@@ -2,7 +2,7 @@
 type: pattern
 scope: repo:cdk-platform-infra
 section_path: arc42/§8-crosscutting
-last_updated: 2026-10-18
+last_updated: 2026-11-17
 status: needs-review
 tags:
   [
@@ -41,6 +41,12 @@ related_docs:
 > from the merged code on `main` for AVL-2, AVL-3 and AVL-4 on 2026-10-12 (HEAD `10afadc`), with the
 > deployed stacks read from both accounts that day; awaiting a named human's curation (ADR-015). Verify
 > every claim below before relying on it.
+>
+> Updated on 2026-11-17 from the merged code for AVL-5 (`main` at `809bcdd`): a **fourth** stack,
+> `PlatformBus-<env-slug>` (`eu-west-1`), holds the platform event bus and publishes `events/bus-arn`; it
+> is built by the same `build_app()` loop and matched by the same `Platform*-<env-slug>` selector. The
+> User Pool's construct is now `ChocalaWebUserPool`. The rest of this page still describes three stacks;
+> see [`repos/cdk-platform-infra/CONTEXT.md`](../CONTEXT.md).
 
 ## Summary
 

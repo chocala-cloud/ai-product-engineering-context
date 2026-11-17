@@ -13,6 +13,10 @@ related_docs:
     architecture/README.md,
     architecture/system-landscape.md,
     patterns/cross-repo-infrastructure-contracts.md,
+    repos/cdk-bff-subscriptions/CONTEXT.md,
+    repos/cdk-modulith-core/CONTEXT.md,
+    infrastructure/serverless-backend.md,
+    flows/sign-in.md,
     decisions/ADR-003-authenticate-with-cognito-managed-login.md,
     decisions/ADR-007-api-entries-cloudfront-waf-http-apis.md,
   ]
@@ -50,14 +54,14 @@ is SSM Parameter Store, and each resource is owned by the repository that contro
 
 ### `web-subscriptions`
 
-- **Responsibility:** The **frontend monorepo** (Turborepo + pnpm): the public **landing** site and the authenticated **subscriptions** area, both Next.js 15.5 apps rendered server-side, plus the shared UI library, design-token pipeline and utilities they build on. It also carries its **own CDK stacks** — `ChocalaWeb-<env-slug>` per AWS account, plus a flagged `ChocalaWebWaf-<env-slug>` in `us-east-1` — that provision the two Amplify Hosting apps, their **custom domains** (on in both environments), **basic auth on the dev branches**, the association of the platform's **WAF** web ACL (behind `waf.enabled`). It owns **no Cognito resource**: the web's client is a confidential client of `cdk-bff-subscriptions`, where `lambda-auth` completes the login. Per the ownership table fixed on 2026-09-24 it will also own the **session middleware** (`__Host-avl-session` cookie, no tokens in the browser), not written yet, and the **`/api/*` proxy rule** towards the web entry of `cdk-bff-subscriptions`, which the L1 stack had behind `webApi.enabled` and the AVL-4 rebuild on the Amplify alpha constructs (2026-10-12) has not carried over yet — see [`patterns/cross-repo-infrastructure-contracts.md`](patterns/cross-repo-infrastructure-contracts.md). **Deployed** to dev (on merge) and prod (latest tag `v0.1.2`), recreated under the environment-slug names on 2026-10-12.
-- **Protocol / role:** HTTPS to browsers at `<zone>` and `app.<zone>`, served by Amplify Hosting (Amplify's native WAF is the target; not associated yet). Target: the landing site gets its own `/api/*` proxy rule to the web API for anonymous data (which routes is open — [ADR-007](decisions/ADR-007-api-entries-cloudfront-waf-http-apis.md)); the platform's Amplify web ACL, associated with both apps, inserts the web API's origin header ([ADR-010](decisions/ADR-010-waf-per-entry.md)). The subscriptions app is a **backend-for-frontend**: with no session it redirects to `/api/auth/login` on its own origin, the `/api/*` proxy carries the browser's calls to the web API entry, and Cognito managed login renders the sign-in ([ADR-003](decisions/ADR-003-authenticate-with-cognito-managed-login.md) — the proxy rule is in code behind a flag; the session middleware is not written yet). Landscape: [`architecture/system-landscape.md`](architecture/system-landscape.md).
-- **Contract:** No API is exposed. Its cross-repo contract is the set of SSM parameters it **publishes** (`/avila-labs/<env-slug>/web-subscriptions/chocala-web-<app>-<env-slug>/amplify-app-id`, `/avila-labs/<env-slug>/web-subscriptions/chocala-web-<app>-<env-slug>/url` — `cdk-bff-subscriptions` reads the subscriptions URL for its Cognito callback and logout) and, behind flags, **reads** (`/avila-labs/<env-slug>/cdk-bff-subscriptions/api-url` from `cdk-bff-subscriptions`; `/avila-labs/<env-slug>/cdk-platform-infra/waf/amplify-web-acl-arn` from platform infrastructure; in dev the hand-made basic-auth `String` parameters) — see [`patterns/cross-repo-infrastructure-contracts.md`](patterns/cross-repo-infrastructure-contracts.md); the authoritative list is `${AVILA_REPOS_ROOT}/web-subscriptions/infra/lib/config/environments.ts` (referenced, not copied).
+- **Responsibility:** The **frontend monorepo** (Turborepo + pnpm): the public **landing** site and the authenticated **subscriptions** area, both Next.js 15.5 apps rendered server-side, plus the shared UI library, design-token pipeline and utilities they build on. It also carries its **own CDK stacks** — `ChocalaWeb-<env-slug>` per AWS account, plus a flagged `ChocalaWebWaf-<env-slug>` in `us-east-1` — that provision the two Amplify Hosting apps, their **custom domains** (on in both environments), **basic auth on the dev branches**, the association of the platform's **WAF** web ACL (behind `waf.enabled`). It owns **no Cognito resource**: the web's client is a confidential client of `cdk-bff-subscriptions`, where `lambda-auth` completes the login. Since AVL-5 it owns the **session middleware** (`${AVILA_REPOS_ROOT}/web-subscriptions/apps/subscriptions/src/middleware.ts`: a request without the `__Host-avl-session` cookie is redirected to `/api/auth/login` with its `returnTo`; no token ever reaches the browser) and the subscriptions app's **`/api/*` proxy rule** towards the web entry of `cdk-bff-subscriptions`, behind `webApi.enabled` — **on in both environments** since `9d8a49e` (2026-11-08). The subscriptions app is ports and adapters: the `@repo/core` package holds the session and onboarding use cases, and the app holds the BFF and mock adapters ([`repos/web-subscriptions/ARCHITECTURE.md`](repos/web-subscriptions/ARCHITECTURE.md)). The landing's own proxy rule is still target. **Deployed** to dev (on merge) and prod (latest tag `v0.1.4`, `a591e7a`, 2026-11-12), read on 2026-11-17.
+- **Protocol / role:** HTTPS to browsers at `<zone>` and `app.<zone>`, served by Amplify Hosting (Amplify's native WAF is the target; not associated yet). Target: the landing site gets its own `/api/*` proxy rule to the web API for anonymous data (which routes is open — [ADR-007](decisions/ADR-007-api-entries-cloudfront-waf-http-apis.md)); the platform's Amplify web ACL, associated with both apps, inserts the web API's origin header ([ADR-010](decisions/ADR-010-waf-per-entry.md)). The subscriptions app is a **backend-for-frontend**: with no session it redirects to `/api/auth/login` on its own origin, the `/api/*` proxy carries the **browser's** calls to the web API entry, and Cognito managed login renders the sign-in ([ADR-003](decisions/ADR-003-authenticate-with-cognito-managed-login.md)). Its **server-side rendering** calls the web API directly at `WEB_API_URL` (the `execute-api` URL), forwarding the request's `Cookie` header, so SSR reads never pass through the proxy ([ADR-016](decisions/ADR-016-nextjs-server-is-the-web-view-bff.md)). The journey is [`flows/sign-in.md`](flows/sign-in.md). Landscape: [`architecture/system-landscape.md`](architecture/system-landscape.md).
+- **Contract:** No API is exposed. Its cross-repo contract is the set of SSM parameters it **publishes** (`/avila-labs/<env-slug>/web-subscriptions/chocala-web-<app>-<env-slug>/amplify-app-id`, `/avila-labs/<env-slug>/web-subscriptions/chocala-web-<app>-<env-slug>/url` — `cdk-bff-subscriptions` reads the subscriptions URL for its Cognito callback and logout) and, behind flags, **reads** (`/avila-labs/<env-slug>/cdk-bff-subscriptions/api-url` from `cdk-bff-subscriptions`, flag `webApi` on in both environments; `/avila-labs/<env-slug>/cdk-platform-infra/waf/amplify-web-acl-arn` from platform infrastructure; in dev the hand-made basic-auth `String` parameters) — see [`patterns/cross-repo-infrastructure-contracts.md`](patterns/cross-repo-infrastructure-contracts.md); the authoritative list is `${AVILA_REPOS_ROOT}/web-subscriptions/infra/lib/config/environments.ts` (referenced, not copied).
 - **CONTEXT.md:** [`repos/web-subscriptions/CONTEXT.md`](repos/web-subscriptions/CONTEXT.md) · internal building blocks in [`repos/web-subscriptions/ARCHITECTURE.md`](repos/web-subscriptions/ARCHITECTURE.md).
 
 ### `cdk-platform-infra`
 
-- **Responsibility:** The **shared platform base** in AWS CDK (**Python 3.13**, `uv`) — everything more than one repository depends on and no single application should own. **In code and deployed (re-read 2026-10-12):** the `Platform-<env-slug>` stack per account, which imports the Route 53 hosted zones (`chocala.cloud` in the production account, `dev.chocala.cloud` in the DEV account — created by hand, [ADR-011](decisions/ADR-011-hosted-zones-created-by-hand-imported-by-id.md)), writes the NS delegation of the dev zone in prod, and publishes the zone ID and name; the `PlatformGlobal-<env-slug>` stack in `us-east-1` with the **ACM wildcard certificate**, the web entry's **origin-verify secret** and — behind a switch that is off in both environments — the **Amplify WAF web ACL and IP sets** that the web associates, which insert the origin header ([ADR-010](decisions/ADR-010-waf-per-entry.md)); and the `PlatformAuth-<env-slug>` stack with the Cognito **User Pool**, its managed-login domains (custom domain `auth.<zone>` on) and the zone's SES identity, publishing the `cognito/*` parameters (`main` at `10afadc`, AVL-2 to AVL-4). **Planned in the author's spec, no code:** a `GithubAccess-<env-slug>` stack with the OIDC deploy roles. The serverless API itself is **not** here: per the ownership table fixed on 2026-09-24 it belongs to `cdk-bff-subscriptions` (web entry, below) and to the public-entry and backend-services repositories listed under _Planned repositories_ ([`architecture/system-landscape.md`](architecture/system-landscape.md)).
+- **Responsibility:** The **shared platform base** in AWS CDK (**Python 3.13**, `uv`) — everything more than one repository depends on and no single application should own. **In code and deployed (re-read 2026-10-12):** the `Platform-<env-slug>` stack per account, which imports the Route 53 hosted zones (`chocala.cloud` in the production account, `dev.chocala.cloud` in the DEV account — created by hand, [ADR-011](decisions/ADR-011-hosted-zones-created-by-hand-imported-by-id.md)), writes the NS delegation of the dev zone in prod, and publishes the zone ID and name; the `PlatformGlobal-<env-slug>` stack in `us-east-1` with the **ACM wildcard certificate**, the web entry's **origin-verify secret** and — behind a switch that is off in both environments — the **Amplify WAF web ACL and IP sets** that the web associates, which insert the origin header ([ADR-010](decisions/ADR-010-waf-per-entry.md)); and the `PlatformAuth-<env-slug>` stack with the Cognito **User Pool**, its managed-login domains (custom domain `auth.<zone>` on) and the zone's SES identity, publishing the `cognito/*` parameters (AVL-2 to AVL-4). Since AVL-5 (2026-11-08) the User Pool's logical ID is `ChocalaWebUserPool`: the change created a **new** pool and left the old one orphaned (`RETAIN`), so `cognito/user-pool-id`, `user-pool-arn` and `issuer-url` changed value; and the `PlatformBus-<env-slug>` stack holds the **platform event bus** `chocala-web-event-bus-<env-slug>` (a classic EventBridge custom bus, because Pipes cannot target the newer kind), publishing `/avila-labs/<env-slug>/cdk-platform-infra/events/bus-arn` for `cdk-modulith-core`'s domain events. `main` at `809bcdd`, read on 2026-11-17. **Planned in the author's spec, no code:** a `GithubAccess-<env-slug>` stack with the OIDC deploy roles. The serverless API itself is **not** here: per the ownership table fixed on 2026-09-24 it belongs to `cdk-bff-subscriptions` (web entry, below) and to the public-entry and backend-services repositories listed under _Planned repositories_ ([`architecture/system-landscape.md`](architecture/system-landscape.md)).
 - **Protocol / role:** No runtime protocol of its own — it provisions DNS (Route 53) and identity (the Cognito User Pool, whose managed login serves at `auth.<zone>`). Deployed **locally** with `make deploy-prod` then `make deploy-dev` by the platform owner; CI runs checks and synth only ([`infrastructure/ci-cd-github-actions.md`](infrastructure/ci-cd-github-actions.md)).
 - **Contract:** **Publishes** `/avila-labs/<env-slug>/cdk-platform-infra/dns/zone-id` and `/avila-labs/<env-slug>/cdk-platform-infra/dns/zone-name` (no consumer yet; deployed under the pre-2026-10-08 names `/avila-labs/<env>/dns/…`, renamed on its own branch), and later the Cognito, certificate and WAF parameters — including `/avila-labs/<env-slug>/cdk-platform-infra/waf/origin-verify-secret-name`, the name of the web entry's origin secret, a recorded Secrets Manager exception ([`patterns/cross-repo-infrastructure-contracts.md`](patterns/cross-repo-infrastructure-contracts.md)); the authoritative paths are written inline in `${AVILA_REPOS_ROOT}/cdk-platform-infra/infra/stacks/platform_stack.py` and pinned by `${AVILA_REPOS_ROOT}/cdk-platform-infra/tests/infra/stacks/test_platform_stack.py`. Exposes no API.
 - **CONTEXT.md:** [`repos/cdk-platform-infra/CONTEXT.md`](repos/cdk-platform-infra/CONTEXT.md) · the stack mechanism in [`repos/cdk-platform-infra/patterns/platform-stack.md`](repos/cdk-platform-infra/patterns/platform-stack.md).
@@ -65,94 +69,95 @@ is SSM Parameter Store, and each resource is owned by the repository that contro
 ### `cdk-bff-subscriptions`
 
 - **Responsibility:** The **web entry of the platform API**: the backend half of the web's
-  backend-for-frontend. It will own:
-  - the API Gateway **HTTP API · web**, on its default `execute-api` URL, which it publishes in SSM,
-    with no custom domain and no CloudFront distribution since ADR-007's revision of 2026-09-29;
-  - the **origin authorizer**, which validates the origin header the Amplify WAF inserts and guards
-    `/auth/*` and the anonymous reads;
-  - **`lambda-auth`**, which completes the OAuth 2.0 code + PKCE flow against Cognito managed login
-    with the web's **confidential** client and issues the session;
-  - the **session authorizer**, which validates the origin header, turns the `__Host-avl-session`
-    cookie into the user context `{ identityId, personId?, orgId?, orgSlug?, role?, via? }` (resolving the
-    organization named by `X-Org`, [ADR-012](decisions/ADR-012-organizations-resolved-by-authorizers.md))
-    and revalidates the session with Cognito inline once an hour;
-  - the DynamoDB **`sessions`** table and the KMS key that seals the login cookie and encrypts refresh
-    tokens;
-  - the web's Cognito client, with its secret in **Secrets Manager**
-    ([ADR-003](decisions/ADR-003-authenticate-with-cognito-managed-login.md),
-    [ADR-007](decisions/ADR-007-api-entries-cloudfront-waf-http-apis.md)).
+  backend-for-frontend. In code and deployed in both accounts (`main` at `e74c30d`, read on
+  2026-11-17; built under AVL-5 and AVL-6; the deployment is inferred from `web-subscriptions`' `9d8a49e`,
+  which reads its production `api-url`, not read from the accounts), it owns:
+  - the API Gateway **HTTP API · web** `bff-subscriptions-<env-slug>`, on its default `execute-api` URL,
+    with no custom domain and no CloudFront ([ADR-007](decisions/ADR-007-api-entries-cloudfront-waf-http-apis.md));
+  - **`lambda-auth`**, the OAuth 2.0 authorization code + PKCE client of Cognito managed login with the
+    web's **confidential** app client. Today it is **five functions**, one per `/auth/*` route
+    (`login`, `callback`, `session`, `refresh`, `logout`), built from one shared artifact.
+    [ADR-017](decisions/ADR-017-function-granularity-and-cross-boundary-communication.md) decision 6a
+    merges them into one `auth` function (ticket AVL-10);
+  - the **session authorizer** `session`, which turns the `__Host-avl-session` cookie into the user
+    context `{ identityId, personId? }` and revalidates the session with Cognito once an hour;
+  - the DynamoDB **`sessions`** table, the KMS key that encrypts refresh tokens, and the login-state
+    secret that seals the `__Host-avl-login` cookie (a secret instead of KMS since AVL-6);
+  - the web's Cognito app client, its managed-login branding and its secret in Secrets Manager
+    ([ADR-003](decisions/ADR-003-authenticate-with-cognito-managed-login.md));
+  - the `$default` stage (throttling, access logs), the alarms and their SNS topic, and the GitHub
+    Actions deploy role.
 
-  It also serves `GET /auth/session` (what the session holds, for the web to derive its onboarding
-  step — [ADR-013](decisions/ADR-013-onboarding-user-driven-free-tier.md)). It creates no person and no
-  organization: `lambda-auth` reads `svc-identity`'s `identities` table and invokes its `Register` on an
-  unknown `sub` ([ADR-012](decisions/ADR-012-organizations-resolved-by-authorizers.md)).
+  **What it does that the decisions place elsewhere** (tracked, not settled here):
+  - It **creates two routes of `cdk-modulith-core`**, `GET /v1/identities/me` and `POST /v1/people`,
+    against ADR-007 decision 2 ([`risks/modulith-routes-registered-by-bff.md`](risks/modulith-routes-registered-by-bff.md);
+    ADR-017 decision 6e and ticket AVL-15 move them).
+  - On a first login the callback reads the modulith's `identities` table and invokes its
+    `create_identity` function synchronously
+    ([`risks/identity-ownership-crosses-repositories.md`](risks/identity-ownership-crosses-repositories.md),
+    [`risks/login-path-cold-start-chain.md`](risks/login-path-cold-start-chain.md)).
 
-  **State on 2026-10-18:**
-  - **Naming history.** Named `bff-subscriptions` until 2026-09-29, then `bff-web`, and since
-    2026-10-18 `cdk-bff-subscriptions`, the name the author gave the repository on GitHub.
-  - **No code yet.** The GitHub repository `avila-labs-dev/cdk-bff-subscriptions` exists and is empty
-    (created 2026-10-17); the local checkout holds only an uncommitted `cdk init` scaffold.
-  - **Planned shape.** AWS CDK in **Python 3.14** with `uv`, on the base of `cdk-platform-infra`. The
-    Lambda runtime is 3.14 too: the author chose it on 2026-10-18 and will move `cdk-platform-infra`
-    (3.13) to it later. A
-    stateful `BffSubscriptionsData-<env-slug>` stack (`sessions`, the KMS key) and a stateless
-    `BffSubscriptions-<env-slug>` stack (the API, the authorizers, `lambda-auth`, the app client).
-    Lambda code in the package `bff_subscriptions`, hexagonal. Taken from the author's base handoff,
-    not from code.
+  **Not built yet:** the origin authorizer (ticket AVL-36), the organization authorizer and the `X-Org`
+  resolution of [ADR-012](decisions/ADR-012-organizations-resolved-by-authorizers.md), and the `AuthData`
+  / `WebApi` / `Auth` stack split of ADR-017 decision 6b.
 
-- **Protocol / role:** HTTPS **only from the `/api/*` proxy of the Amplify apps**, never directly from
-  browsers.
-  - The browser calls `/api/…` on `app.<zone>` (or, for anonymous reads, on the landing's origin) and
-    Amplify forwards the request to the `execute-api` URL. The session cookie stays same-origin and
-    there is no CORS.
-  - Every route has an authorizer that rejects a request without the origin header inserted by the
-    Amplify WAF, before any Lambda runs ([ADR-007](decisions/ADR-007-api-entries-cloudfront-waf-http-apis.md)).
+  **Naming history.** Named `bff-subscriptions` until 2026-09-29, then `bff-web`, and since 2026-10-18
+  `cdk-bff-subscriptions`, the name the author gave the repository on GitHub.
+
+- **Protocol / role:** HTTPS, never called by a browser directly.
+  - The **browser** calls `/api/…` on `app.<zone>`, and the subscriptions app's Amplify `/api/*` rule
+    forwards the request to the `execute-api` URL. The cookies stay same-origin and there is no CORS.
+  - The subscriptions app's **server-side rendering** calls the `execute-api` URL directly
+    (`WEB_API_URL`), forwarding the request's `Cookie` header
+    ([ADR-016](decisions/ADR-016-nextjs-server-is-the-web-view-bff.md)).
+  - No route checks an origin header today: the Amplify WAF and its origin verification are off in both
+    environments ([`risks/waf-activation-not-end-to-end.md`](risks/waf-activation-not-end-to-end.md)).
+  - The journey is [`flows/sign-in.md`](flows/sign-in.md).
 - **Contract:**
-  - **Routes it serves itself:** `/auth/*` (login, callback, session, refresh, logout), all handled
-    by `lambda-auth`.
-  - **Routes it does not create:** `/v1/*`. Each backend service creates its own routes in its own
-    stack against the imported API and one of this repository's authorizers
-    ([ADR-007](decisions/ADR-007-api-entries-cloudfront-waf-http-apis.md), decision 2).
-  - **SSM — publishes:**
-    - `/avila-labs/<env-slug>/cdk-bff-subscriptions/api-url`: the base URL of the web entry, read by
-      `web-subscriptions` for its proxy rule and `WEB_API_URL`;
-    - `/avila-labs/<env-slug>/cdk-bff-subscriptions/web-api/api-id`;
-    - `/avila-labs/<env-slug>/cdk-bff-subscriptions/web-api/origin-authorizer-id`;
-    - `/avila-labs/<env-slug>/cdk-bff-subscriptions/web-api/session-authorizer-id`;
-    - `/avila-labs/<env-slug>/cdk-bff-subscriptions/web-api/session-org-authorizer-id`.
+  - **Routes it serves itself:** `GET /auth/login`, `GET /auth/callback`, `GET /auth/session`,
+    `POST /auth/refresh` and `POST /auth/logout`, with no authorizer.
+  - **Routes it creates for `cdk-modulith-core`:** `GET /v1/identities/me` and `POST /v1/people`, behind
+    the `session` authorizer.
+  - **SSM — publishes** only `/avila-labs/<env-slug>/cdk-bff-subscriptions/api-url`, the base URL of the
+    web entry, read by `web-subscriptions` for its proxy rule and `WEB_API_URL`. The `web-api/*` IDs that
+    let another repository register its own routes (ADR-007 decision 2, ADR-017 decision 6e) are **not
+    published yet**: they arrive with ticket AVL-15.
+  - **Secrets Manager:** `avila-labs/<env-slug>/cdk-bff-subscriptions/cognito/client-secret` and
+    `avila-labs/<env-slug>/cdk-bff-subscriptions/login-state-secret`, read only by its own functions.
+  - **SSM — reads** at deploy time: the platform's `cognito/user-pool-id`, `cognito/domain` and
+    `cognito/issuer-url`; the URLs of both `web-subscriptions` apps (Cognito callback and logout); and
+    `cdk-modulith-core`'s `identity/identities-table-arn`, `identity/create-identity-function-arn`,
+    `identity/get-identity-function-arn` and `person/create-person-function-arn`.
 
-    The four `web-api/*` values are what a service needs to register its routes.
+  The authoritative list is `${AVILA_REPOS_ROOT}/cdk-bff-subscriptions/README.md` and the stacks under
+  `${AVILA_REPOS_ROOT}/cdk-bff-subscriptions/infra/stacks` (referenced, not copied); the cross-repository
+  rule is [`patterns/cross-repo-infrastructure-contracts.md`](patterns/cross-repo-infrastructure-contracts.md).
 
-  - **SSM — reads:**
-    - the platform's `cognito/*` and `waf/*` parameters;
-    - `/avila-labs/<env-slug>/web-subscriptions/chocala-web-subscriptions-<env-slug>/url` and the
-      landing's `url`, for the Cognito callback and logout URLs;
-    - `svc-identity`'s ARNs.
-
-  See [`patterns/cross-repo-infrastructure-contracts.md`](patterns/cross-repo-infrastructure-contracts.md).
-
-- **CONTEXT.md:** _not yet written: the repository has no code. Create it from
-  `repos/_CONTEXT_template.md` with the first commit._
+- **CONTEXT.md:** [`repos/cdk-bff-subscriptions/CONTEXT.md`](repos/cdk-bff-subscriptions/CONTEXT.md) ·
+  stacks and packages in [`repos/cdk-bff-subscriptions/ARCHITECTURE.md`](repos/cdk-bff-subscriptions/ARCHITECTURE.md).
 
 ### `cdk-modulith-core`
 
-- **Responsibility:** The **domain-services repository**, planned below as `cdk-svc-core-subscriptions`.
-  It exists on GitHub as `avila-labs-dev/cdk-modulith-core` and holds two modules, `identity` and
-  `person` (`main` at `8c8d45d`, read on 2026-11-16). Registered on 2026-11-16 so that documents can
-  reference its code; the other documents still use the planned name until a backfill aligns them.
+- **Responsibility:** The **domain-services repository**: one repository, independent modules. It exists
+  on GitHub as `avila-labs-dev/cdk-modulith-core` (`main` at `eced951`, read on 2026-11-17; built under
+  AVL-5) and holds two modules, `identity` and `person`, deployed in both accounts (inferred: the BFF's
+  production stacks read their ARNs; not read from the accounts). The other planned
+  services (organizations, subscriptions, billing, kudos) become modules here
+  ([ADR-012](decisions/ADR-012-organizations-resolved-by-authorizers.md) decision 12).
   - It is a `uv` workspace on Python 3.14, with one package per module under `modules/` and one CDK
-    stack pair per module (`IdentityDataStack` and `IdentityStack`, `PersonDataStack` and `PersonStack`).
+    stack pair per module (`ModulithCoreIdentityData-<env-slug>` and `ModulithCoreIdentity-<env-slug>`,
+    `ModulithCorePersonData-<env-slug>` and `ModulithCorePerson-<env-slug>`).
   - The `identities` and `persons` tables have deletion protection, point-in-time recovery and `RETAIN`.
   - Today it has **one Lambda per use case**: `create_identity`, `get_identity`,
-    `link_person_to_identity` and `create_person`, on ARM64 with 1024 MB.
+    `link_person_to_identity` and `create_person`, on ARM64 with 1024 MB. ADR-017 decision 6f moves it
+    to one HTTP function per module.
   - New persons reach the identity module through the `persons` table's stream, an EventBridge Pipe, the
-    platform bus and an SQS queue. The function granularity and that link are under review in
-    [ADR-017](decisions/ADR-017-function-granularity-and-cross-boundary-communication.md).
+    platform bus and an SQS queue. ADR-017 decision 6c removes that link.
 - **Protocol / role:** It exposes no API of its own. `cdk-bff-subscriptions` registers its routes on the
   web HTTP API and invokes `create_identity` synchronously at the first login (see
   [`risks/modulith-routes-registered-by-bff.md`](risks/modulith-routes-registered-by-bff.md) and
   [`risks/identity-ownership-crosses-repositories.md`](risks/identity-ownership-crosses-repositories.md)).
-  It has no CI/CD workflow
+  It has no CI/CD workflow and is deployed from a workstation
   ([`risks/modulith-and-platform-without-continuous-delivery.md`](risks/modulith-and-platform-without-continuous-delivery.md)).
 - **Contract:** It publishes in SSM:
   - `/avila-labs/<env-slug>/cdk-modulith-core/identity/identities-table-arn`;
@@ -160,27 +165,30 @@ is SSM Parameter Store, and each resource is owned by the repository that contro
   - `/avila-labs/<env-slug>/cdk-modulith-core/identity/get-identity-function-arn`;
   - `/avila-labs/<env-slug>/cdk-modulith-core/person/create-person-function-arn`.
 
-  The authoritative paths are in `${AVILA_REPOS_ROOT}/cdk-modulith-core/infra/stacks/identity_stack.py`,
+  It reads the platform's `cognito/user-pool-id`, `cognito/user-pool-arn` and `events/bus-arn`, and
+  emits `person.created` on the platform bus. The authoritative paths are in
+  `${AVILA_REPOS_ROOT}/cdk-modulith-core/infra/stacks/identity_stack.py`,
   `${AVILA_REPOS_ROOT}/cdk-modulith-core/infra/stacks/identity_data_stack.py` and
   `${AVILA_REPOS_ROOT}/cdk-modulith-core/infra/stacks/person_stack.py`. Module boundaries are checked by
   `${AVILA_REPOS_ROOT}/cdk-modulith-core/.importlinter`.
 
-- **CONTEXT.md:** _not yet written._
+- **CONTEXT.md:** [`repos/cdk-modulith-core/CONTEXT.md`](repos/cdk-modulith-core/CONTEXT.md) · modules,
+  stacks and artifacts in [`repos/cdk-modulith-core/ARCHITECTURE.md`](repos/cdk-modulith-core/ARCHITECTURE.md).
 
-## Planned repositories (not on GitHub yet)
+## Planned services (modules and repositories not built yet)
 
-The target architecture fixed on 2026-09-24 and the decisions of 2026-09-28/29 ([ADR-012](decisions/ADR-012-organizations-resolved-by-authorizers.md), [ADR-013](decisions/ADR-013-onboarding-user-driven-free-tier.md), [ADR-014](decisions/ADR-014-subscriptions-and-billing-boundary.md)) assign seven more code bases that do not exist yet.
+The target architecture fixed on 2026-09-24 and the decisions of 2026-09-28/29 ([ADR-012](decisions/ADR-012-organizations-resolved-by-authorizers.md), [ADR-013](decisions/ADR-013-onboarding-user-driven-free-tier.md), [ADR-014](decisions/ADR-014-subscriptions-and-billing-boundary.md)) assign seven more code bases. Two of them exist since AVL-5 as the `identity` and `person` modules of `cdk-modulith-core` (registered above); their rows below still describe the agreed target, which ticket AVL-29 reconciles with the code once ADR-017's changes ship.
 
 **Where they live (decided 2026-10-18, replacing "one repository per stack" of 2026-09-29).**
 
-- **The domain services share one repository**, `cdk-svc-core-subscriptions`. It is a `uv` workspace with one package and one CDK stack per service, each
-  deployed on its own, and a shared package. It now exists on GitHub as **`cdk-modulith-core`** (registered above).
+- **The domain services share one repository**, `cdk-modulith-core` (registered above). It is a `uv`
+  workspace with one package and one CDK stack pair per module, each deployed on its own.
 - **The separation between services is kept** by their stacks, tables, IAM, the SSM and event
   contracts, and an import-linter `independence` contract
   ([ADR-012](decisions/ADR-012-organizations-resolved-by-authorizers.md) decision 12).
 - **The public API entry keeps a repository of its own**, like `cdk-bff-subscriptions` for the web.
 
-The `svc-*` names below are service (package and stack) names, not repository names: every domain service is its own CDK stack and package in `cdk-svc-core-subscriptions`, with the functions [ADR-017](decisions/ADR-017-function-granularity-and-cross-boundary-communication.md) defines and its own DynamoDB tables ([`patterns/dynamodb-table-per-entity.md`](patterns/dynamodb-table-per-entity.md)). The `svc-*` names are working names. They are listed here in prose, **without** a level-3 ``### `<repo>` `` heading on purpose: the validator derives repository names from those headings, so each one is registered as a service entry above only once it exists on GitHub. Decisions: [ADR-007](decisions/ADR-007-api-entries-cloudfront-waf-http-apis.md), [ADR-009](decisions/ADR-009-authorization-with-cedar-policies.md), [ADR-012](decisions/ADR-012-organizations-resolved-by-authorizers.md), [ADR-014](decisions/ADR-014-subscriptions-and-billing-boundary.md).
+The `svc-*` names below are service (package and stack) names, not repository names: every domain service is a module of `cdk-modulith-core` (package `modulith_core.<module>`, its own stacks), with the functions [ADR-017](decisions/ADR-017-function-granularity-and-cross-boundary-communication.md) defines and its own DynamoDB tables ([`patterns/dynamodb-table-per-entity.md`](patterns/dynamodb-table-per-entity.md)). The `svc-*` names are working names. They are listed here in prose, **without** a level-3 ``### `<repo>` `` heading on purpose: the validator derives repository names from those headings, so each one is registered as a service entry above only once it exists on GitHub. Decisions: [ADR-007](decisions/ADR-007-api-entries-cloudfront-waf-http-apis.md), [ADR-009](decisions/ADR-009-authorization-with-cedar-policies.md), [ADR-012](decisions/ADR-012-organizations-resolved-by-authorizers.md), [ADR-014](decisions/ADR-014-subscriptions-and-billing-boundary.md).
 
 | Planned service         | Will own                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | Open                                                                                                    |
 | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
@@ -192,7 +200,7 @@ The `svc-*` names below are service (package and stack) names, not repository na
 | **`svc-kudos`**         | The kudos tables (`kudos`, `likes`, `highFives`, `comments`, `values`, `kudosSettings`, `quotaUsage`, `memberStats`, `topKudos`, `processedEvents`); the kudos routes (send, feed, received and given, reactions, comments, values, kudos settings, rankings); the `organization.created` consumer that provisions the default kudos settings (20 kudos a month, 5 active values); the stream consumer that precomputes rankings. Reads `memberships` read-only through the ARN `svc-organizations` publishes ([ADR-015](decisions/ADR-015-kudos-service-and-tables.md)). | Final name; route names and who administers values, settings and comments (ADR-015 open items 2 and 5). |
 | **Public API entry**    | **For the mobile app only, built with it.** The CloudFront + WAF distribution at `api.<zone>` adding `x-origin-verify`; the API Gateway **HTTP API · public** (no default endpoint); one Lambda **authorizer** that checks the header, validates Bearer tokens, resolves `sub` → identity → person and `X-Org` → membership, and builds the same user context as the web.                                                                                                                                                                                                 | Name, when the mobile app starts. How the mobile app signs in (ADR-007 open item 4).                    |
 
-Business domains beyond these (the subscriptions product itself) follow the same shape — one `svc-*` service per domain, a package and a stack of `cdk-svc-core-subscriptions`, registering its own routes (in the web API now, in the public API once it exists) and evaluating Cedar in-process ([ADR-007](decisions/ADR-007-api-entries-cloudfront-waf-http-apis.md), [ADR-009](decisions/ADR-009-authorization-with-cedar-policies.md)); how a service registers its routes is still open.
+Business domains beyond these (the subscriptions product itself) follow the same shape — one `svc-*` service per domain, a module of `cdk-modulith-core`, registering its own routes (in the web API now, in the public API once it exists) and evaluating Cedar in-process ([ADR-007](decisions/ADR-007-api-entries-cloudfront-waf-http-apis.md), [ADR-009](decisions/ADR-009-authorization-with-cedar-policies.md)); how a service registers its routes is still open.
 
 ## System overview
 

@@ -552,7 +552,7 @@ Settled and removed from this list:
 - **On 2026-10-18.** Open item 2, how a service registers its routes. The web entry publishes its API
   and authorizer ids in SSM, and services create their routes through `WebApiRoute`, which makes the
   authorizer mandatory (decision point 2). Repository granularity stays as [`repos.md`](../repos.md)
-  states it: one repository for the domain services (`cdk-svc-core-subscriptions`), one stack per service
+  states it: one repository for the domain services (`cdk-modulith-core`), one stack per service
   ([ADR-012](ADR-012-organizations-resolved-by-authorizers.md) decision 12, revised 2026-10-18). The name of the twin for the public API (`addTwinRoute()`) is
   confirmed when that API is built.
 
