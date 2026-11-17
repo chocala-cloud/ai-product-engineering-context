@@ -41,6 +41,7 @@ related_docs:
     decisions/ADR-010-waf-per-entry.md,
     decisions/ADR-012-organizations-resolved-by-authorizers.md,
     risks/amplify-proxy-cookie-passthrough-unverified.md,
+    infrastructure/aws-architecture.md,
     methodology/ADR-023-system-architecture-overview.md,
   ]
 ---
@@ -145,7 +146,7 @@ The web stack publishes its Amplify app IDs and URLs to **SSM Parameter Store** 
 
 ## Diagram
 
-The same landscape as the prose. **Legend:** solid boxes and arrows exist as code and are deployed (since AVL-5 that includes the subscriptions app's `/api/*` proxy, the web entry and the identity and person modules; the WAF association is behind a flag, off); dashed boxes and arrows are the agreed target with no code behind them. Dev and prod are one instance each of this picture. The request path alone — the team's agreed diagram, without delivery and contracts — is drawn in [`api-request-path.md`](api-request-path.md).
+The same landscape as the prose. **Legend:** solid boxes and arrows exist as code and are deployed (since AVL-5 that includes the subscriptions app's `/api/*` proxy, the web entry and the identity and person modules; the WAF association is behind a flag, off); dashed boxes and arrows are the agreed target with no code behind them. Dev and prod are one instance each of this picture. The request path alone — the team's agreed diagram, without delivery and contracts — is drawn in [`api-request-path.md`](api-request-path.md). The AWS services deployed today, without target or delivery, are drawn in [`infrastructure/aws-architecture.md`](../infrastructure/aws-architecture.md).
 
 ```mermaid
 flowchart TB
