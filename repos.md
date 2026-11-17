@@ -2,7 +2,7 @@
 type: reference
 scope: system-wide
 section_path: arc42/§1-§5
-last_updated: 2026-11-16
+last_updated: 2026-11-17
 status: needs-review
 tags: [repositories, services, system-map, registry]
 related_docs:
@@ -73,8 +73,8 @@ is SSM Parameter Store, and each resource is owned by the repository that contro
   - **`lambda-auth`**, which completes the OAuth 2.0 code + PKCE flow against Cognito managed login
     with the web's **confidential** client and issues the session;
   - the **session authorizer**, which validates the origin header, turns the `__Host-avl-session`
-    cookie into the user context `{ identityId, personId?, orgId?, role?, via? }` (resolving the
-    organization named by `X-Org-Id`, [ADR-012](decisions/ADR-012-organizations-resolved-by-authorizers.md))
+    cookie into the user context `{ identityId, personId?, orgId?, orgSlug?, role?, via? }` (resolving the
+    organization named by `X-Org`, [ADR-012](decisions/ADR-012-organizations-resolved-by-authorizers.md))
     and revalidates the session with Cognito inline once an hour;
   - the DynamoDB **`sessions`** table and the KMS key that seals the login cookie and encrypts refresh
     tokens;
@@ -190,7 +190,7 @@ The `svc-*` names below are service (package and stack) names, not repository na
 | **`svc-subscriptions`** | The `subscriptions` table (one current row per organization, keyed by `orgId`; `free` provisioned from `organization.created`), the plan catalogue and limits, `GET /v1/subscription`; consumes `organization.created` and `billing.*`, emits `subscription.changed`. Exists from the first organization.                                                                                                                                                                                                                                                                 | The plan catalogue and limits; history of replaced subscriptions (ADR-014 open items 2 and 4).          |
 | **`svc-billing`**       | The `billing` table (`externalId` to the payment engine's customer), checkout and portal sessions, the engine's webhook (signature-verified, idempotent), the engine's secrets; emits `billing.*` events. Created with the first paid plan.                                                                                                                                                                                                                                                                                                                               | The payment engine and its `integrations/` document (ADR-014 open item 1).                              |
 | **`svc-kudos`**         | The kudos tables (`kudos`, `likes`, `highFives`, `comments`, `values`, `kudosSettings`, `quotaUsage`, `memberStats`, `topKudos`, `processedEvents`); the kudos routes (send, feed, received and given, reactions, comments, values, kudos settings, rankings); the `organization.created` consumer that provisions the default kudos settings (20 kudos a month, 5 active values); the stream consumer that precomputes rankings. Reads `memberships` read-only through the ARN `svc-organizations` publishes ([ADR-015](decisions/ADR-015-kudos-service-and-tables.md)). | Final name; route names and who administers values, settings and comments (ADR-015 open items 2 and 5). |
-| **Public API entry**    | **For the mobile app only, built with it.** The CloudFront + WAF distribution at `api.<zone>` adding `x-origin-verify`; the API Gateway **HTTP API · public** (no default endpoint); one Lambda **authorizer** that checks the header, validates Bearer tokens, resolves `sub` → identity → person and `X-Org-Id` → membership, and builds the same user context as the web.                                                                                                                                                                                              | Name, when the mobile app starts. How the mobile app signs in (ADR-007 open item 4).                    |
+| **Public API entry**    | **For the mobile app only, built with it.** The CloudFront + WAF distribution at `api.<zone>` adding `x-origin-verify`; the API Gateway **HTTP API · public** (no default endpoint); one Lambda **authorizer** that checks the header, validates Bearer tokens, resolves `sub` → identity → person and `X-Org` → membership, and builds the same user context as the web.                                                                                                                                                                                                 | Name, when the mobile app starts. How the mobile app signs in (ADR-007 open item 4).                    |
 
 Business domains beyond these (the subscriptions product itself) follow the same shape — one `svc-*` service per domain, a package and a stack of `cdk-svc-core-subscriptions`, registering its own routes (in the web API now, in the public API once it exists) and evaluating Cedar in-process ([ADR-007](decisions/ADR-007-api-entries-cloudfront-waf-http-apis.md), [ADR-009](decisions/ADR-009-authorization-with-cedar-policies.md)); how a service registers its routes is still open.
 

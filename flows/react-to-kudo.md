@@ -2,7 +2,7 @@
 type: flow
 scope: system-wide
 section_path: arc42/§6-runtime
-last_updated: 2026-10-18
+last_updated: 2026-11-17
 status: needs-review
 tags: [flow, kudos, like, high-five, comment, quota, transaction, target]
 related_docs:
@@ -102,12 +102,12 @@ Cedar authorises, deletes with only an existence condition.
 
 ## Data Exchanged
 
-| Reaction  | Contract (route names open)                    | Data (business level)         | Auth context        |
-| --------- | ---------------------------------------------- | ----------------------------- | ------------------- |
-| Like      | REST route of `svc-kudos`                      | kudo → like                   | cookie + `X-Org-Id` |
-| High five | REST route of `svc-kudos`                      | kudo → high five, quota left  | cookie + `X-Org-Id` |
-| Comment   | REST routes of `svc-kudos`                     | kudo, text → comment          | cookie + `X-Org-Id` |
-| Rankings  | `likes` / `highFives` streams → `update-stats` | the reaction added or removed | service role        |
+| Reaction  | Contract (route names open)                    | Data (business level)         | Auth context     |
+| --------- | ---------------------------------------------- | ----------------------------- | ---------------- |
+| Like      | REST route of `svc-kudos`                      | kudo → like                   | cookie + `X-Org` |
+| High five | REST route of `svc-kudos`                      | kudo → high five, quota left  | cookie + `X-Org` |
+| Comment   | REST routes of `svc-kudos`                     | kudo, text → comment          | cookie + `X-Org` |
+| Rankings  | `likes` / `highFives` streams → `update-stats` | the reaction added or removed | service role     |
 
 ## Edge Cases and Error Handling
 

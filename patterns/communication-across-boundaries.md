@@ -191,9 +191,9 @@ with:
   [Powertools idempotency utility](https://docs.aws.amazon.com/powertools/python/latest/utilities/idempotency/))
   and reads through SQS with a dead-letter queue **and an alarm on it**.
 - **External providers** deliver where they can straight to EventBridge. Stripe, for instance, sends its
-  events to an EventBridge partner source with its own retries, so no webhook function is needed. The
-  payment engine is not chosen yet
-  ([ADR-014](../decisions/ADR-014-subscriptions-and-billing-boundary.md)).
+  events to an EventBridge partner source with its own retries, so no webhook function is needed. Stripe
+  is the payment engine since 2026-11-17
+  ([ADR-014](../decisions/ADR-014-subscriptions-and-billing-boundary.md), decision 4).
 
 ### Real-time push to clients — direction, not built
 

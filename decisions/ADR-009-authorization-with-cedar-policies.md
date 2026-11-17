@@ -2,7 +2,7 @@
 type: adr
 scope: system-wide
 section_path: arc42/§9-decisions
-last_updated: 2026-09-28
+last_updated: 2026-11-17
 status: proposed
 authors: []
 tags:
@@ -68,7 +68,7 @@ the context's fields on 2026-09-28 ([ADR-012](ADR-012-organizations-resolved-by-
 1. **Authentication produces a user context.** The session authorizer (web,
    [ADR-003](ADR-003-authenticate-with-cognito-managed-login.md)) and the JWT authorizer of the public entry
    ([ADR-007](ADR-007-api-entries-cloudfront-waf-http-apis.md)) both emit the **same context shape**:
-   `{ identityId, personId?, orgId?, role?, via? }`, fixed by [ADR-012](ADR-012-organizations-resolved-by-authorizers.md) — a
+   `{ identityId, personId?, orgId?, orgSlug?, role?, via? }`, fixed by [ADR-012](ADR-012-organizations-resolved-by-authorizers.md) — a
    shared contract, not something each authorizer improvises.
 2. **Every business Lambda authorises with Cedar** before acting: the principal from the context, the
    action the route represents, and the resource the request targets are evaluated against the
@@ -87,7 +87,7 @@ the context's fields on 2026-09-28 ([ADR-012](ADR-012-organizations-resolved-by-
    (`orgId`, with its `role` and `via`),
    and the organization a resource belongs to, are entity attributes that policies compare. The
    principal's organization is **resolved by the authorizers** — the session authorizer for the web, the
-   JWT authorizer for the public entry — from the `X-Org-Id` header and the memberships table
+   JWT authorizer for the public entry — from the `X-Org` header and the memberships table
    ([ADR-012](ADR-012-organizations-resolved-by-authorizers.md)) and placed in the user context; a Lambda
    never derives it from a claim, a header or a request body itself.
 
@@ -177,7 +177,7 @@ the context's fields on 2026-09-28 ([ADR-012](ADR-012-organizations-resolved-by-
 Settled on 2026-09-24 and removed from this list: the Cedar library embedded in the Lambdas (not Verified
 Permissions); the organization resolved by the authorizers. Settled on 2026-09-28 and moved to
 [ADR-012](ADR-012-organizations-resolved-by-authorizers.md): the context field list
-`{ identityId, personId?, orgId?, role?, via? }` and the resolution from `X-Org-Id` against memberships (the role
+`{ identityId, personId?, orgId?, orgSlug?, role?, via? }` and the resolution from `X-Org` against memberships (the role
 vocabulary the policies will name is that record's open item 1). Still open:
 
 1. Where do policies live and how are they versioned and tested — per service next to its Lambdas (the

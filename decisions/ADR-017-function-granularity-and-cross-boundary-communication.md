@@ -220,7 +220,9 @@ confirmed it in the code.
        [`risks/modulith-and-platform-without-continuous-delivery.md`](../risks/modulith-and-platform-without-continuous-delivery.md),
        [`risks/cognito-default-email-limit.md`](../risks/cognito-default-email-limit.md).
    - **Implementation tickets.** Everything decided on 2026-11-16/17 is broken into tickets AVL-9 to
-     AVL-35, tracked in the improvement tracker artifact. Each actionable ticket has a worktree under
+     AVL-41, tracked in the improvement tracker artifact and as GitHub issues in each repository.
+     AVL-36 to AVL-39 make the WAF activatable; AVL-40 records the owner's decisions of 2026-11-17;
+     AVL-41 aligns the worktree script. Each actionable ticket has a worktree under
      `.development/worktrees/<repo>/<branch>` of its repository, with its plan in `docs/features/`.
      Blocked tickets get their worktree when unblocked.
 7. **Real-time push to clients** (direction, recorded so it is not forgotten). The first use is

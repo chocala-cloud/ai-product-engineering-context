@@ -36,9 +36,10 @@ related_docs:
 **Supersedes:** —
 
 > AI-drafted on 2026-11-17 from the author's decisions of that day and a search of 2026 recognition
-> pricing. Decisions 1–3 were taken by the author. The price anchors (decision 4) and the rewards
-> direction (decision 5) are proposals to validate with customers. Prices come from aggregators and vendor
-> blogs; verify before relying on them.
+> pricing. Decisions 1–3 were taken by the author. **Revised the same day** (still `proposed`): the author
+> fixed the free plan's numbers (decision 1) and the launch price (decision 4), and chose custom rewards as
+> the starting point (decision 5). The rewards mechanics are still a direction. Market prices come from
+> aggregators and vendor blogs; verify before relying on them.
 
 ## Context
 
@@ -80,26 +81,28 @@ Two consequences for this product:
 
 ## Decision
 
-1. **A free plan caps people and kudos.** It is limited to a number of people, and it is the **only plan
-   whose kudos are capped**. The organization's own quota ([BDR-001](BDR-001-kudos-recognition-rules.md)
-   rule 5) can be set only up to that cap. The number of people and the cap are not fixed yet.
+1. **A free plan caps people and kudos: up to 5 people and 20 kudos a month** (decided 2026-11-17). It is
+   the **only plan whose kudos are capped**. The cap is per member, like the quota it bounds: the
+   organization's own quota ([BDR-001](BDR-001-kudos-recognition-rules.md) rule 5) can be set only up to
+   20 a month, which is also the default every organization starts with.
 2. **Paid plans are priced per person and month.** They are limited by **number of people**, never by
    kudos, so the organization's quota is entirely its own policy.
 3. **Add-ons are sold on top of a plan:** integrations, first **Slack and Teams**, through which kudos
    can be given without leaving the chat ([BDR-004](BDR-004-mobile-first-kudos-and-chat-channels.md)).
    Rewards (decision 5) will be one too.
-4. **Price anchors to validate** (proposal, not decided), with 5–10 prospective customers before fixing
-   numbers:
+4. **One paid plan at launch: €1 (or $1) per person and month** (decided 2026-11-17). It includes
+   everything the product does at that point, with no kudos cap. Tiers and add-ons come when there are
+   features to sell as add-ons (decision 3), not before:
 
-   | Plan    | Price per person and month | Includes                                              |
-   | ------- | -------------------------- | ----------------------------------------------------- |
-   | Free    | 0                          | Up to N people, capped kudos                          |
-   | Basic   | about €1.5–2.5             | Recognition without a cap, values                     |
-   | Pro     | about €3–4                 | Analytics, integrations, custom rewards               |
-   | Add-ons | extra                      | A gift-card catalogue (with a fee), more integrations |
+   | Plan    | Price per person and month | Includes                                                 |
+   | ------- | -------------------------- | -------------------------------------------------------- |
+   | Free    | 0                          | Up to 5 people, 20 kudos per member a month              |
+   | Paid    | €1 / $1                    | Everything available, kudos set by the organization only |
+   | Add-ons | later                      | Slack and Teams, then rewards with gift cards            |
 
-   Levers kept open: a flat price for small teams, an annual minimum, and charging only people who give
-   recognition.
+   The earlier proposal of two tiers (about €1.5–2.5 and €3–4) is the reference for when add-ons and
+   analytics exist. Levers kept open: a flat price for small teams, an annual minimum, and charging only
+   people who give recognition.
 
 5. **Rewards** (direction, its own BDR when decided):
    - **What can be redeemed.** Kudos received can be redeemed for rewards. **The organization decides**
@@ -107,7 +110,8 @@ Two consequences for this product:
    - **What the platform decides:** the mechanics and the guardrails (approvals, minimums, protection
      against two people farming points from each other, expiry).
    - **Who pays: the customer** funds the reward value.
-   - **Start with custom rewards only.** They involve no money, no regulation and no tax handling.
+   - **Start with custom rewards only** (decided 2026-11-17): rewards the organization defines and
+     delivers itself (a day off, merchandise). They involve no money, no regulation and no tax handling.
      Gift cards come later as a paid add-on, with a redemption report for payroll.
 
 ## Alternatives Considered
@@ -147,7 +151,10 @@ Two consequences for this product:
 
 ### Negative
 
-- The price anchors are unvalidated.
+- €1 sits at the bottom of the market's range, so revenue per customer is low until add-ons exist.
+- The card network's fixed fee per charge weighs on small monthly invoices: a five-person team pays €5.
+  Annual billing or a minimum invoice are the levers if it matters
+  ([Stripe pricing](https://stripe.com/pricing)).
 - The cheapest Slack-native competitors include Slack in their price. Here it is an add-on
   ([BDR-004](BDR-004-mobile-first-kudos-and-chat-channels.md) open items).
 
@@ -158,6 +165,16 @@ Two consequences for this product:
 - **Plan limits are entitlements of the subscription,** owned by the subscription's catalogue
   ([ADR-014](../decisions/ADR-014-subscriptions-and-billing-boundary.md)). Other modules learn them
   through events, never by reading the catalogue.
+
+## Open items
+
+1. **How people are counted on the paid plan.** Either the organization buys a number of seats and an
+   invitation beyond them is refused (a hard cap, the free plan's model), or it is billed monthly for
+   its active members and never blocked. The second removes friction; the first makes the invoice
+   predictable.
+2. **What the free plan's sixth person sees.** An invitation that would exceed 5 people cannot be accepted
+   ([ADR-014](../decisions/ADR-014-subscriptions-and-billing-boundary.md), decision 6). Whether the screen
+   offers the upgrade at that point is a product decision.
 
 ## Realized By (Architecture Decisions)
 

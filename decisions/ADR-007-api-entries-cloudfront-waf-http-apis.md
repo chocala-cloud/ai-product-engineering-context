@@ -2,7 +2,7 @@
 type: adr
 scope: system-wide
 section_path: arc42/§9-decisions
-last_updated: 2026-10-18
+last_updated: 2026-11-17
 status: proposed
 authors: []
 tags:
@@ -234,10 +234,10 @@ mitigated).
        that needs a session.
        - It is one Lambda function attached as **two authorizers**: `session` for identity-only and
          person-scoped routes, `session-org` for organization-scoped routes.
-       - Their identity sources are the cookie and `$context.routeKey`; `session-org` adds `X-Org-Id`.
+       - Their identity sources are the cookie and `$context.routeKey`; `session-org` adds `X-Org`.
          HTTP API caches an authorizer's result **for every route of the API** unless the route key is
          an identity source, and a missing identity source is a `401` without invoking the Lambda. So
-         `X-Org-Id` can be an identity source only on routes that always carry it.
+         `X-Org` can be an identity source only on routes that always carry it.
    - **Why a missing header costs nothing.** Because every route declares the header as an identity
      source, a request without it is refused by API Gateway **before any Lambda runs** — which only holds
      with the header declared as an identity source. That behaviour is documented for HTTP API Lambda
@@ -282,11 +282,11 @@ mitigated).
    - The session authorizer (web) and the public API's authorizer both produce the **same context
      shape**. It is the principal the business Lambdas and Cedar
      ([ADR-009](ADR-009-authorization-with-cedar-policies.md)) reason about.
-   - The organization named by the request's `X-Org-Id` header is resolved against memberships and
+   - The organization named by the request's `X-Org` header is resolved against memberships and
      travels in the context as `orgId` ([ADR-012](ADR-012-organizations-resolved-by-authorizers.md)).
    - The origin authorizer yields **no** principal, and the Lambdas behind it treat the caller as
      anonymous.
-   - A Lambda never inspects a cookie, a JWT, the origin header or `X-Org-Id`.
+   - A Lambda never inspects a cookie, a JWT, the origin header or `X-Org`.
 9. **Ownership by lifecycle** ([ADR-002](ADR-002-cross-repo-contracts-via-ssm-parameter-store.md)):
    - `cdk-platform-infra` owns the hosted zones, the wildcard certificates, and the WAF web ACLs and IP
      sets. That includes the Amplify ACL's origin-header insertion and the web entry's secret value.
@@ -434,7 +434,7 @@ Read left to right:
   - It reverses ADR-003's rule that Next.js has no routes under `/api`, and it puts the SSR runtime on the
     path of every API call.
   - With IAM, the route's single authorizer slot is taken by IAM. So the session resolution and the
-    `X-Org-Id` check would move out of the session authorizer, which is a redesign of ADR-003 and ADR-012.
+    `X-Org` check would move out of the session authorizer, which is a redesign of ADR-003 and ADR-012.
 - **Rejected because:** The Amplify proxy keeps the BFF thin, provided the WAF-inserted header survives
   it. This is the **fallback** if open item 5 fails: the header-from-SSM variant first, IAM only with a
   new decision.

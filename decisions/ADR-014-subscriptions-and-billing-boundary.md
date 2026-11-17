@@ -49,6 +49,13 @@ related_docs:
 > - **Decision 6 is now concrete.** The subscription row stores the plan's limits resolved from the
 >   catalogue. Other modules receive them with `subscription.changed` and keep the fields they need.
 > - **Open item 4 is partly answered.** The plan limits are people, and kudos only on the free plan.
+>
+> **Revised again on 2026-11-17** (still `proposed`), with the author's answers of that day:
+>
+> - **The payment engine is Stripe** (open item 1). Its events reach `svc-billing` through Stripe's
+>   Amazon EventBridge destination, not a webhook route (decision 4).
+> - **The free plan's numbers and the launch price are fixed** in
+>   [BDR-003](../business-decisions/BDR-003-plans-priced-per-person.md) (open item 4).
 
 ## Overview
 
@@ -99,10 +106,16 @@ avoided because the free tier and the entitlements live in the platform, not in 
    authorizers do not read it.
 4. **Billing starts at upgrade.** The plan picker calls `POST /v1/billing/checkout`; `svc-billing` creates
    the customer in the external engine **then** (never at sign-up), stores the `billing` account, and
-   returns the checkout session; the engine's webhook confirms the payment; `svc-billing` verifies the
-   signature, records the external subscription id and emits `billing.subscription.activated`;
+   returns the checkout session; the engine's event confirms the payment; `svc-billing` records the
+   external subscription id and emits `billing.subscription.activated`;
    `svc-subscriptions` writes the `subscriptions` row and emits `subscription.changed`. Invoices and
    payment methods are shown through the engine's hosted portal (`POST /v1/billing/portal`), not rebuilt.
+   _Amended 2026-11-17:_ the engine is Stripe, and its events arrive through **Stripe's Amazon
+   EventBridge destination**: a partner event source on a bus of `svc-billing`, with a rule → SQS →
+   Lambda and a DLQ, so there is no public webhook route and no signature to verify. The consumer is
+   idempotent by event id and ignores an event older than the state it holds, because Stripe does not
+   guarantee order. Failed payments are retried by Stripe's own retry and dunning settings, not rebuilt
+   here. A webhook route stays the fallback if the destination ever falls short.
 5. **Provider-neutral naming.** No attribute, table, event or configuration key carries the provider's
    name; the link is `externalId` on `billing` (the account) and on `subscriptions` (the engine's
    subscription — the one place the domain acknowledges an external counterpart, kept for correlation).
@@ -197,15 +210,18 @@ avoided because the free tier and the entitlements live in the platform, not in 
 
 ## Open items before acceptance
 
-1. The payment engine itself (Stripe is the working assumption) and, once chosen, its `integrations/`
-   document.
+1. ~~The payment engine itself~~ — **Stripe**, decided on 2026-11-17. Still to write: its
+   `integrations/` document when `svc-billing` is built.
 2. History: the current subscription is the row under `orgId` (decided); whether replaced subscriptions
    are kept in a history table or only as `subscription.changed` events.
 3. Whether `billing` carries an `engine` attribute beside `externalId` for the day a second engine exists.
 4. The plan catalogue and limits, and where a plan change takes effect (immediately, at period end).
    _Partly answered on 2026-11-17 by [BDR-003](../business-decisions/BDR-003-plans-priced-per-person.md):_
-   plans are limited by people, and kudos are capped only on the free plan. Still open: the free plan's
-   numbers, the prices, and whether people are a hard cap or billed per active person.
+   plans are limited by people, and kudos are capped only on the free plan. _Answered later that day:_ the
+   free plan has 5 people and 20 kudos a month, and the one paid plan costs €1 (or $1) per person and
+   month. Still open: whether paid people are a hard cap or billed per active person
+   ([BDR-003](../business-decisions/BDR-003-plans-priced-per-person.md) open item 1), and when a plan
+   change takes effect.
 5. From BDR-002: who attaches a company to its holding's billing account and whether it can leave it.
 
 ## Next Steps
@@ -218,5 +234,6 @@ avoided because the free tier and the entitlements live in the platform, not in 
 
 - [ADR-013](ADR-013-onboarding-user-driven-free-tier.md) — why the user drives onboarding and the free subscription is provisioned from the organization's creation event.
 - [`data-models/subscription.md`](../data-models/subscription.md), [`data-models/billing-account.md`](../data-models/billing-account.md) — the entities in business terms.
+- Stripe — [Send events to Amazon EventBridge](https://docs.stripe.com/event-destinations/eventbridge); [Smart Retries](https://docs.stripe.com/billing/revenue-recovery/smart-retries); [Event ordering](https://docs.stripe.com/webhooks#event-ordering).
 - Stripe resources — _Freemium pricing explained_, _SaaS subscription models 101_; PriceWell — _How to build a SaaS freemium model using Stripe Billing_ (start the billing integration at upgrade).
 - Evans, _Domain-Driven Design_ — core versus generic subdomains, anti-corruption layer.
