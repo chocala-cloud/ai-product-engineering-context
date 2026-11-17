@@ -188,8 +188,18 @@ confirmed it in the code.
        - a construct refuses a route without an authorizer, unless the route is on an explicit anonymous
          list;
        - a template test pins it.
-   - f. **The modulith exposes one HTTP function per module**, or a single one for all modules while
-     they are small, plus its event consumers. _The author leans to one per module; to be confirmed._
+   - f. **The modulith exposes one HTTP function per module**, plus its event consumers, and later its
+     workflow task functions. _Agreed 2026-11-17._
+     - **Why not a single function for every module:** Powertools' "start with one function" applies
+       per service, and each module is a future service. A function per module also gives:
+       - IAM as a second barrier between modules (kudos cannot read billing's tables);
+       - deploys and packages per module;
+       - one module's spike not eating another's concurrency.
+     - **The cost:** more cold starts when a page touches several modules. The Next.js server calls
+       them in parallel ([ADR-016](ADR-016-nextjs-server-is-the-web-view-bff.md)), so the latency is
+       the slowest, not the sum.
+     - **Revisit if** measured cold starts hurt, or if two modules keep needing synchronous calls. The
+       second case means merging them into one module, not into one function.
 7. **Real-time push to clients** (direction, recorded so it is not forgotten). The first use is
    notifying a member when they receive feedback or a like.
    - Changes reach the clients through **AWS AppSync Events** channels scoped per organization.
