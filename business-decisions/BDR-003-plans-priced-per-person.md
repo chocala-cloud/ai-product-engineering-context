@@ -100,6 +100,11 @@ Two consequences for this product:
    | Paid    | €1 / $1                    | Everything available, kudos set by the organization only |
    | Add-ons | later                      | Slack and Teams, then rewards with gift cards            |
 
+   **The paid plan is billed per active member** (decided 2026-11-17), monthly in arrears: the
+   organization pays for the members who used the product in the month, has no cap on members, and is
+   never blocked from inviting. The free plan keeps its hard cap of 5 members, active or not, because it
+   is the funnel's guardrail.
+
    The earlier proposal of two tiers (about €1.5–2.5 and €3–4) is the reference for when add-ons and
    analytics exist. Levers kept open: a flat price for small teams, an annual minimum, and charging only
    people who give recognition.
@@ -168,10 +173,11 @@ Two consequences for this product:
 
 ## Open items
 
-1. **How people are counted on the paid plan.** Either the organization buys a number of seats and an
-   invitation beyond them is refused (a hard cap, the free plan's model), or it is billed monthly for
-   its active members and never blocked. The second removes friction; the first makes the invoice
-   predictable.
+1. **What counts as an active member.** Billing per active member is decided (decision 4); the
+   definition is not. The proposal: a member who signed in or acted (gave a kudo, reacted, commented)
+   at least once in the calendar month; receiving a kudo alone does not count. Also open: a minimum
+   monthly invoice against the card fee on small teams, and showing administrators the month's active
+   count as it grows.
 2. **What the free plan's sixth person sees.** An invitation that would exceed 5 people cannot be accepted
    ([ADR-014](../decisions/ADR-014-subscriptions-and-billing-boundary.md), decision 6). Whether the screen
    offers the upgrade at that point is a product decision.
