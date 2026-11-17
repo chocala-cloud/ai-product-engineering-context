@@ -2,7 +2,7 @@
 type: adr
 scope: system-wide
 section_path: arc42/§9-decisions
-last_updated: 2026-11-16
+last_updated: 2026-11-17
 status: proposed
 authors: []
 tags:
@@ -154,6 +154,15 @@ confirmed it in the code.
      - It writes `personId`, derived once, into the identity row, so a future second identity can point
        at the same person.
      - _Agreed 2026-11-16._ It amends ADR-012's ownership of `identities` once implemented.
+     - **Where it lives** (_agreed 2026-11-17_): in `cdk-bff-subscriptions`, not in a repository of its
+       own, at the platform's current size. It is kept apart by stacks and by a package:
+       - `AuthData` holds the stateful resources, with `RETAIN`: `sessions`, `identities`, the KMS key,
+         the app client and its secrets;
+       - `WebApi` holds the shared HTTP API and its stage;
+       - `Auth` holds the `auth` function with its `/auth/*` routes, and the authorizers;
+       - an `auth` package in the repository's workspace holds the identity mapping, the session and
+         the user context. It is the piece the mobile entry reuses, or that is extracted when it
+         arrives.
    - c. **`personId` is derived from `identityId`** (ADR-012 decision 3), so creating a person is one
      conditional write in `persons`. The link pipe, the link function and the web's polling are
      removed. _Agreed 2026-11-16._
@@ -162,7 +171,23 @@ confirmed it in the code.
      every request. _Agreed 2026-11-16._
    - e. **Each repository defines its own routes** on the shared web API, against the IDs
      `cdk-bff-subscriptions` publishes. The BFF stops importing other repositories' function ARNs.
-     _Recommended._
+     _Agreed 2026-11-17_, for the dependency direction: the stable gateway must not depend on volatile
+     domain endpoints.
+     - **What the BFF publishes in SSM** (IDs, not ARNs):
+       - `web-api/api-id`;
+       - `web-api/session-authorizer-id`;
+       - later `web-api/org-authorizer-id`, and `web-api/origin-authorizer-id` once the WAF enforces.
+     - **What each repository does.** It imports the API and the authorizer from those IDs, and creates its
+       routes with a Lambda integration. The integration creates the invoke permission in the
+       repository's own stack, on its own function. The stage auto-deploys, so new routes go live
+       without redeploying the BFF.
+     - **What stays with the BFF:** the stage, its default throttle, its access logs and any per-route
+       throttle. Route settings are a property of the stage.
+     - **What keeps the guarantee:**
+       - each repository owns a path prefix (two stacks cannot create the same route key);
+       - a construct refuses a route without an authorizer, unless the route is on an explicit anonymous
+         list;
+       - a template test pins it.
    - f. **The modulith exposes one HTTP function per module**, or a single one for all modules while
      they are small, plus its event consumers. _The author leans to one per module; to be confirmed._
 7. **Real-time push to clients** (direction, recorded so it is not forgotten). The first use is

@@ -57,7 +57,7 @@ Self-registration must keep that guarantee with a shared construct and a templat
 - **Mitigation / owner:** Owner: whoever owns `cdk-bff-subscriptions`.
   - Each repository defines its own routes on the shared web API
     ([ADR-017](../decisions/ADR-017-function-granularity-and-cross-boundary-communication.md) decision 6e,
-    recommended). For that, the BFF must publish the API ID and the authorizer IDs in SSM. Its code
+    agreed 2026-11-17). For that, the BFF must publish the API ID and the authorizer IDs in SSM. Its code
     publishes only `api-url` today, although [`repos.md`](../repos.md) describes the four `web-api/*`
     values as published.
   - A shared CDK construct refuses a route without an authorizer, and a template test pins it.
