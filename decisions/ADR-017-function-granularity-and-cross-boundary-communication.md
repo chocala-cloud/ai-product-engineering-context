@@ -200,6 +200,29 @@ confirmed it in the code.
        the slowest, not the sum.
      - **Revisit if** measured cold starts hurt, or if two modules keep needing synchronous calls. The
        second case means merging them into one module, not into one function.
+   - g. **The web's Cognito app client is protected and decoupled from the web.** _Agreed 2026-11-17._
+     - It has `RemovalPolicy.RETAIN`, and a template test pins its logical ID.
+     - Its callback and logout URLs are derived from the zone name `cdk-platform-infra` publishes, so the
+       BFF no longer reads anything from `web-subscriptions`.
+     - Details:
+       [`risks/cognito-app-client-not-retained.md`](../risks/cognito-app-client-not-retained.md),
+       [`risks/web-bff-ssm-dependency-cycle.md`](../risks/web-bff-ssm-dependency-cycle.md).
+   - h. **One authorizer per route class.** _Agreed 2026-11-17._
+     - The session authorizer serves identity and person routes, keyed on the cookie only, with
+       `$context.routeKey` dropped.
+     - The organization authorizer serves organization-scoped routes, keyed on the cookie and the
+       organization header, and checks membership on every miss
+       ([`risks/session-authorizer-cache-key.md`](../risks/session-authorizer-cache-key.md)).
+   - i. **Operational follow-ups.** _Agreed 2026-11-17._
+     - CI/CD for `cdk-modulith-core` and `cdk-platform-infra`.
+     - SES with production access before launch.
+     - Details:
+       [`risks/modulith-and-platform-without-continuous-delivery.md`](../risks/modulith-and-platform-without-continuous-delivery.md),
+       [`risks/cognito-default-email-limit.md`](../risks/cognito-default-email-limit.md).
+   - **Implementation tickets.** Everything decided on 2026-11-16/17 is broken into tickets AVL-9 to
+     AVL-35, tracked in the improvement tracker artifact. Each actionable ticket has a worktree under
+     `.development/worktrees/<repo>/<branch>` of its repository, with its plan in `docs/features/`.
+     Blocked tickets get their worktree when unblocked.
 7. **Real-time push to clients** (direction, recorded so it is not forgotten). The first use is
    notifying a member when they receive feedback or a like. It is motivated by
    [BDR-004](../business-decisions/BDR-004-mobile-first-kudos-and-chat-channels.md): the mobile app is
