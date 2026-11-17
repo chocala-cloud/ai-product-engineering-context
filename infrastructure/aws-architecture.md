@@ -30,10 +30,18 @@ related_docs:
     repos/cdk-bff-subscriptions/ARCHITECTURE.md,
     repos/cdk-modulith-core/ARCHITECTURE.md,
     integrations/amazon-cognito.md,
+    patterns/communication-across-boundaries.md,
+    decisions/ADR-010-waf-per-entry.md,
+    decisions/ADR-012-organizations-resolved-by-authorizers.md,
+    decisions/ADR-014-subscriptions-and-billing-boundary.md,
+    decisions/ADR-015-kudos-service-and-tables.md,
+    decisions/ADR-017-function-granularity-and-cross-boundary-communication.md,
+    business-decisions/BDR-004-mobile-first-kudos-and-chat-channels.md,
+    methodology/ADR-023-system-architecture-overview.md,
   ]
 ---
 
-# Infrastructure: AWS architecture — the components deployed today
+# Infrastructure: AWS architecture — deployed today and the agreed target
 
 > `status` is `needs-review`: AI-drafted from the merged code of `cdk-platform-infra` (`809bcdd`),
 > `cdk-bff-subscriptions` (`e74c30d`), `cdk-modulith-core` (`eced951`) and `web-subscriptions`
@@ -42,9 +50,10 @@ related_docs:
 
 ## Summary
 
-One picture of the AWS services the platform runs on, and nothing else: no target components, no
-decisions, no delivery pipeline, no SSM contracts. It shows what one environment's account holds today
-(dev and prod are identical) and which service calls which at runtime. Use it to see the moving parts at
+Two pictures of the AWS services the platform runs on, and nothing else: no repositories' internals, no
+delivery pipeline, no SSM contracts. The first shows what one environment's account holds today (dev and
+prod are identical) and which service calls which at runtime; the second, kept apart, shows the target
+the ADRs and BDRs agreed up to 2026-11-17. Use it to see the moving parts at
 a glance; the journeys are in [`flows/sign-in.md`](../flows/sign-in.md) and
 [`flows/onboarding.md`](../flows/onboarding.md), the stacks and deploy order in
 [`infrastructure/serverless-backend.md`](serverless-backend.md), and current versus target in
@@ -187,6 +196,163 @@ Left out on purpose, because they are not on the runtime path or not active:
   ([`risks/waf-activation-not-end-to-end.md`](../risks/waf-activation-not-end-to-end.md)).
 - **CloudWatch Logs, X-Ray, IAM roles, the GitHub OIDC deploy role and the CDK bootstrap stacks.**
 
+## Target — agreed in the ADRs and BDRs, not built yet
+
+The AWS picture once the decisions recorded up to 2026-11-17 are implemented (tickets AVL-10 to AVL-41,
+tracked as GitHub issues). It is drawn apart from the current state on purpose
+([ADR-023](../methodology/ADR-023-system-architecture-overview.md)): nothing in this section exists yet
+unless the current-state section above shows it.
+
+### What changes
+
+- **Edge.** The Amplify **AWS WAF** web ACL is switched on once there are real users; it filters by IP and
+  rate and inserts the origin header the API checks
+  ([ADR-010](../decisions/ADR-010-waf-per-entry.md); tickets AVL-36 to AVL-39).
+- **Identity.** Cognito sends its email through **SES** with production access before launch
+  ([ADR-017](../decisions/ADR-017-function-granularity-and-cross-boundary-communication.md) decision 6i).
+- **Web entry** (`cdk-bff-subscriptions`, ADR-017 decisions 6a, 6b, 6d and 6h). Three stacks:
+  `AuthData` (retained: `sessions`, the **`identities`** table moved from the modulith, KMS, Secrets
+  Manager), `WebApi` (the HTTP API) and `Auth`. The five `/auth/*` functions become **one `auth`
+  function**, which also serves `GET /v1/identities/me` from the identity row. Three authorizers: the
+  **session** authorizer (cookie only), the **organization** authorizer (cookie and `X-Org`, reading
+  `memberships` and `organizationSlugs`, [ADR-012](../decisions/ADR-012-organizations-resolved-by-authorizers.md))
+  and the **origin** authorizer for `/auth/*` once the WAF enforces.
+- **Domain** (`cdk-modulith-core`, ADR-017 decisions 6c, 6e and 6f). **One HTTP function per module**,
+  each registering its own routes on the web API. The `identity` module disappears. Modules and tables:
+  `person` (`persons`, with no pipe and no polling); `organizations` (`organizations`, `memberships`,
+  `invitations`, `organizationSlugs`); `subscriptions` (`subscriptions`, with the plan's entitlements);
+  `billing` (`billing`) ([ADR-014](../decisions/ADR-014-subscriptions-and-billing-boundary.md)); `kudos`
+  (ten tables, [ADR-015](../decisions/ADR-015-kudos-service-and-tables.md)).
+- **Events** ([`patterns/communication-across-boundaries.md`](../patterns/communication-across-boundaries.md)).
+  A table's stream feeds an **EventBridge Pipe** to the platform bus (`organization.created`,
+  `membership.created`, `subscription.changed`, `billing.*`); a rule delivers each event to an **SQS**
+  queue with a dead-letter queue and an idempotent **Lambda consumer** in the module that reacts.
+  **Stripe** delivers its events to an EventBridge **partner bus** of the billing module, then rule →
+  SQS → consumer, with no public webhook. The kudos module's `update-stats` reads the kudos tables'
+  streams directly to precompute rankings.
+- **Operations.** Every function traced and every dead-letter queue alarmed, with the SNS topic subscribed.
+
+### How they connect
+
+1. The browser resolves the hosts through Route 53 and reaches Amplify through the WAF; it signs in on
+   Cognito's managed login, whose email goes out through SES.
+2. Amplify forwards `/api/*` (with the WAF's origin header) to the HTTP API; its server-side rendering
+   calls the API directly.
+3. The HTTP API sends `/auth/*` and `GET /v1/identities/me` to the `auth` function, which works on
+   `sessions` and `identities` and talks to Cognito's token endpoint.
+4. Identity and person routes run the session authorizer; organization routes run the organization
+   authorizer, which reads the organizations module's `memberships` and `organizationSlugs`.
+5. Each module's routes reach that module's HTTP function, which writes its own tables.
+6. Table streams go through Pipes to the platform bus; rules deliver to the consumers' queues; Stripe's
+   events reach the billing consumer through its partner bus.
+
+### Diagram
+
+The same components and connections as the two lists above. Solid arrows are calls on the request path;
+dashed arrows are the authorizer steps, the WAF's protection and the organization authorizer's reads.
+
+```mermaid
+flowchart LR
+  user(["User · browser"])
+  stripe(["Stripe"])
+
+  subgraph acct["AWS account of one environment · eu-west-1 · target"]
+    r53["Route 53<br/>hosted zone"]:::network
+    waf["AWS WAF<br/>web ACL"]:::security
+    amplify["Amplify Hosting<br/>landing · subscriptions (SSR)"]:::frontend
+    cognito["Cognito User Pool<br/>managed login"]:::security
+    ses["SES<br/>Cognito email"]:::security
+    bus["EventBridge<br/>platform bus"]:::integration
+
+    subgraph bff["cdk-bff-subscriptions · AuthData · WebApi · Auth"]
+      api["API Gateway<br/>HTTP API (web)"]:::integration
+      origin["Lambda<br/>origin authorizer"]:::compute
+      sauthz["Lambda<br/>session authorizer"]:::compute
+      oauthz["Lambda<br/>organization authorizer"]:::compute
+      auth["Lambda<br/>auth"]:::compute
+      sessions[("DynamoDB<br/>sessions")]:::database
+      identities[("DynamoDB<br/>identities")]:::database
+      kms["KMS<br/>session key"]:::security
+      secrets["Secrets Manager<br/>client and login-state secrets"]:::security
+    end
+
+    subgraph modulith["cdk-modulith-core · one HTTP function per module"]
+      personfn["Lambda<br/>person"]:::compute
+      persons[("DynamoDB<br/>persons")]:::database
+      orgfn["Lambda<br/>organizations"]:::compute
+      orgdb[("DynamoDB ×4<br/>organizations · memberships<br/>invitations · organizationSlugs")]:::database
+      subfn["Lambda<br/>subscriptions"]:::compute
+      subdb[("DynamoDB<br/>subscriptions")]:::database
+      billfn["Lambda<br/>billing"]:::compute
+      billdb[("DynamoDB<br/>billing")]:::database
+      kudofn["Lambda<br/>kudos"]:::compute
+      kudodb[("DynamoDB ×10<br/>kudos tables")]:::database
+      stats["Lambda<br/>update-stats"]:::compute
+      pipes["EventBridge Pipes<br/>from the table streams"]:::integration
+      queues["SQS + DLQ<br/>one per consumer"]:::integration
+      consumers["Lambda consumers<br/>idempotent"]:::compute
+      partner["EventBridge<br/>partner bus (Stripe)"]:::integration
+    end
+  end
+
+  user -->|DNS| r53
+  user -->|HTTPS| amplify
+  user -->|sign-in redirect| cognito
+  waf -.->|protects| amplify
+  cognito -->|email| ses
+  amplify -->|"/api/* + origin header, SSR"| api
+  api -.->|"/auth/*"| origin
+  api -.->|"identity and person routes"| sauthz
+  api -.->|"organization routes"| oauthz
+  api -->|"/auth/*, GET /v1/identities/me"| auth
+  auth --> sessions
+  auth --> identities
+  auth --> kms
+  auth --> secrets
+  auth -->|token endpoint| cognito
+  sauthz --> sessions
+  sauthz --> identities
+  oauthz -.->|read| orgdb
+  api -->|"routes of each module"| personfn
+  api --> orgfn
+  api --> subfn
+  api --> billfn
+  api --> kudofn
+  personfn --> persons
+  orgfn --> orgdb
+  subfn --> subdb
+  billfn --> billdb
+  kudofn --> kudodb
+  kudodb -->|streams| stats
+  orgdb -->|stream| pipes
+  subdb -->|stream| pipes
+  billdb -->|stream| pipes
+  pipes --> bus
+  bus -->|rules| queues
+  stripe --> partner
+  partner -->|rule| queues
+  queues --> consumers
+
+  classDef compute fill:#ED7100,stroke:#ED7100,color:#ffffff
+  classDef database fill:#C925D1,stroke:#C925D1,color:#ffffff
+  classDef integration fill:#E7157B,stroke:#E7157B,color:#ffffff
+  classDef network fill:#8C4FFF,stroke:#8C4FFF,color:#ffffff
+  classDef security fill:#DD344C,stroke:#DD344C,color:#ffffff
+  classDef frontend fill:#DD344C,stroke:#DD344C,color:#ffffff
+```
+
+### Later, and not drawn
+
+- **The mobile app's entry** — CloudFront + WAF at `api.<zone>`, a public HTTP API whose routes reach the
+  same module functions, and a Lambda authorizer for Bearer tokens that builds the same user context —
+  is built with the mobile app ([BDR-004](../business-decisions/BDR-004-mobile-first-kudos-and-chat-channels.md),
+  [ADR-007](../decisions/ADR-007-api-entries-cloudfront-waf-http-apis.md)).
+- **AppSync Events** for real-time updates per organization arrives with the first real-time screen, in an
+  ADR of its own (ADR-017 decision 7).
+- **Step Functions and EventBridge Scheduler** arrive with the first long-running process or timer
+  (ADR-017 decision 5).
+- **Slack and Teams** are channels for giving a kudo (BDR-004); their AWS components are not designed yet.
+
 ## Configuration
 
 The components are defined in the stacks of each repository, referenced rather than copied:
@@ -200,14 +366,12 @@ The components are defined in the stacks of each repository, referenced rather t
 
 ## Constraints
 
-- **This page follows the code.** When a component is added, removed or switched on — the WAF, SES, the
-  organizations module — redraw it in the same change.
-- **Only AWS services and the runtime calls between them.** Target components and decisions belong in
-  [`architecture/system-landscape.md`](../architecture/system-landscape.md); stack names, artifacts and
-  deploy order in [`infrastructure/serverless-backend.md`](serverless-backend.md).
-- [ADR-017](../decisions/ADR-017-function-granularity-and-cross-boundary-communication.md) will change
-  this picture: one `auth` function instead of five, the identity mapping in the BFF, the person link
-  without the pipe and the queue, and one HTTP function per module.
+- **The current state follows the code; the target follows the decisions.** When a component ships, move
+  it from the target to the current state in the same change; when a decision changes, redraw the target.
+- **Current and target never share a diagram** ([ADR-023](../methodology/ADR-023-system-architecture-overview.md)).
+- **Only AWS services and the runtime calls between them.** The system-level views with repositories and
+  decisions are in [`architecture/system-landscape.md`](../architecture/system-landscape.md); stack names,
+  artifacts and deploy order in [`infrastructure/serverless-backend.md`](serverless-backend.md).
 
 ## Related Decisions
 
@@ -218,5 +382,13 @@ The components are defined in the stacks of each repository, referenced rather t
 - [ADR-004](../decisions/ADR-004-host-frontends-on-amplify-hosting.md): frontends on Amplify Hosting.
 - [ADR-007](../decisions/ADR-007-api-entries-cloudfront-waf-http-apis.md): the web API on an HTTP API
   behind the Amplify proxy.
+- [ADR-010](../decisions/ADR-010-waf-per-entry.md): the WAF rules of each entry.
+- [ADR-012](../decisions/ADR-012-organizations-resolved-by-authorizers.md): organizations resolved by the
+  authorizers.
+- [ADR-014](../decisions/ADR-014-subscriptions-and-billing-boundary.md): subscriptions and billing, with
+  Stripe through EventBridge.
+- [ADR-015](../decisions/ADR-015-kudos-service-and-tables.md): the kudos module and its tables.
 - [ADR-017](../decisions/ADR-017-function-granularity-and-cross-boundary-communication.md): function
   granularity and communication across boundaries.
+- [BDR-004](../business-decisions/BDR-004-mobile-first-kudos-and-chat-channels.md): web first, mobile and
+  chat channels later.
