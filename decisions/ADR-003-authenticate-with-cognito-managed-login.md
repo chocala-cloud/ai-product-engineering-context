@@ -2,7 +2,7 @@
 type: adr
 scope: system-wide
 section_path: arc42/§9-decisions
-last_updated: 2026-11-16
+last_updated: 2026-11-17
 status: proposed
 authors: []
 tags:
@@ -84,7 +84,7 @@ that signed in, the person once the human has created one, and, encrypted, the r
 token — in a DynamoDB `sessions` table and hands the
 browser only an opaque session cookie, `__Host-avl-session`. The state of the login round-trip itself
 travels in a short-lived, encrypted cookie, not in a store. Every later API call from the web carries the
-session cookie on the same origin and names the organization it acts on (`X-Org-Id`); a session authorizer
+session cookie on the same origin and names the organization it acts on (`X-Org`); a session authorizer
 turns both into a user context for the Lambdas. The Cognito client, `lambda-auth`, the authorizer and the
 sessions table belong to `cdk-bff-subscriptions`, not to the web.
 
@@ -201,14 +201,14 @@ url>/<*>` with status `200` — behind a `webApi.enabled` flag (off in both envi
    `__Host-` over HTTPS): `buildCookieName('session')`, `buildCookieName('login')`.
 6. **API calls from the web are same-origin; organization-scoped ones name their organization.** The
    browser calls `/api/v1/…` on `app.<zone>` with the cookie — no CORS — and, on organization-scoped
-   routes, the `X-Org-Id` header. The proxy forwards to `<web API URL>/v1/…`; the **session authorizer**
+   routes, the `X-Org` header. The proxy forwards to `<web API URL>/v1/…`; the **session authorizer**
    of the web HTTP API first checks the origin header the Amplify WAF inserted
    (`x-amzn-waf-origin-verify`, [ADR-007](ADR-007-api-entries-cloudfront-waf-http-apis.md)), then resolves the cookie to its session in
    DynamoDB (checking absolute and idle expiry) and builds the user context according to the route's
    class ([ADR-012](ADR-012-organizations-resolved-by-authorizers.md)): identity-only routes get
    `{ identityId }`; person-scoped routes require a `personId`; organization-scoped routes additionally
-   check the caller's membership in the organization named by `X-Org-Id` and add `orgId`, `role`, `via`.
-   The context `{ identityId, personId?, orgId?, role?, via? }` is the same shape the public entry's
+   check the caller's membership in the organization named by `X-Org` and add `orgId`, `role`, `via`.
+   The context `{ identityId, personId?, orgId?, orgSlug?, role?, via? }` is the same shape the public entry's
    authorizer builds, is cached with the cookie **and** the header as identity sources, and is passed to
    the Lambdas, where Cedar decides permissions ([ADR-009](ADR-009-authorization-with-cedar-policies.md)).
    `GET /auth/session`, served by `lambda-auth` from its own table, tells the web what the session holds
@@ -392,7 +392,7 @@ attached — and Next.js documents the same pattern for its route handlers.
   - **The SSR on every API call.** Every browser call gains a hop through the Amplify compute, billed per
     request and per GB-hour, with the Next.js server's cold starts, and capped by Amplify's 5.72 MB response
     limit. The Amplify rewrite runs no code.
-  - **A JWT authorizer does not remove the Lambda authorizer.** Resolving the person and `X-Org-Id` into
+  - **A JWT authorizer does not remove the Lambda authorizer.** Resolving the person and `X-Org` into
     the user context ([ADR-012](ADR-012-organizations-resolved-by-authorizers.md)) still needs one, so the
     saving over a native JWT authorizer is smaller than it looks.
   - **The token half is already built.** `cdk-bff-subscriptions` has `lambda-auth` and the session
@@ -468,7 +468,7 @@ attached — and Next.js documents the same pattern for its route handlers.
   Secrets Manager secret `avila-labs/<env-slug>/cdk-bff-subscriptions/cognito/client-secret`, read only by
   the roles of `lambda-auth` and the session authorizer. It is never an SSM parameter, a template
   literal or an Amplify environment variable. `web-subscriptions` creates no Cognito client.
-- On organization-scoped routes the organization is named by the request (`X-Org-Id`), resolved by the
+- On organization-scoped routes the organization is named by the request (`X-Org`), resolved by the
   session authorizer against memberships ([ADR-012](ADR-012-organizations-resolved-by-authorizers.md))
   and reaches the Lambdas only inside the user context, whose shape is identical to the one the JWT
   authorizer builds; person-scoped and identity-only routes carry no header.
@@ -496,7 +496,7 @@ Settled on 2026-09-24 and removed from this list: the proxy is an Amplify Hostin
 code); the secret store is SSM Parameter Store; the BFF reads the web's published URLs (declared in the web
 repository's infra README); the organization is resolved by the authorizers. Settled on 2026-09-28 and
 moved to [ADR-012](ADR-012-organizations-resolved-by-authorizers.md): the user context
-`{ identityId, personId?, orgId?, role?, via? }` and how the organization is resolved. Still open; the author decides.
+`{ identityId, personId?, orgId?, orgSlug?, role?, via? }` and how the organization is resolved. Still open; the author decides.
 
 1. **The role vocabulary and the remaining organization items** — tracked in ADR-012, not here.
 2. **The session standard.** Accept or amend the proposed lifecycle above — in particular the 30-day

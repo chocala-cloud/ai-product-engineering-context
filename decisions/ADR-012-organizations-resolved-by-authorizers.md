@@ -2,7 +2,7 @@
 type: adr
 scope: system-wide
 section_path: arc42/§9-decisions
-last_updated: 2026-11-16
+last_updated: 2026-11-17
 status: proposed
 authors: []
 tags:
@@ -41,10 +41,10 @@ related_docs:
   ]
 ---
 
-# ADR-012: Customers are organizations — several per person, named on every request (`X-Org-Id`) and resolved by the API authorizers from memberships; identity, person and organization are separate services
+# ADR-012: Customers are organizations — several per person, named on every request (`X-Org`, the organization's slug) and resolved by the API authorizers from memberships; identity, person and organization are separate services
 
 **Status:** Proposed
-**Date:** 2026-09-28 (revised 2026-10-05 and 2026-10-18)
+**Date:** 2026-09-28 (revised 2026-10-05, 2026-10-18, 2026-11-06, 2026-11-16 and 2026-11-17)
 **Authors:** _to be named before acceptance_
 **Supersedes:** —
 
@@ -82,6 +82,12 @@ related_docs:
 > - **The derived `personId` removes the person↔identity link**, its event consumer and the web's polling.
 >
 > Decisions 5 and 8 keep their text until the code changes and a backfill aligns them.
+>
+> **Revised on 2026-11-17** (still `proposed`): the author decided that **organizations are named by a
+> slug**. The slug is created with the organization, screens and URLs work with it, and the header is
+> `X-Org` (it was `X-Org-Id`). The authorizers resolve the slug to `orgId` and put **both** in the user
+> context (decisions 2, 4 and 6). AI-drafted from the author's decision; verify before relying on it
+> (ADR-015).
 
 ## Overview
 
@@ -91,9 +97,9 @@ the platform's tables, never in Cognito — reached through an **identity** (the
 whichever way they sign in with; several only under the fallback of open item 3) and belonging to
 **several organizations** from day one through
 **memberships**. The organization a request acts on is **named explicitly on every organization-scoped
-request** (`X-Org-Id`); the API authorizers — the session authorizer for the web, the JWT authorizer for
+request** (`X-Org`, carrying the organization's slug); the API authorizers — the session authorizer for the web, the JWT authorizer for
 the public entry — check the caller's membership in it against DynamoDB, the source of truth, and hand
-every Lambda one user context: `{ identityId, personId?, orgId?, role?, via? }`. Cognito answers only
+every Lambda one user context: `{ identityId, personId?, orgId?, orgSlug?, role?, via? }`. Cognito answers only
 "who authenticated"; nothing about persons or organizations lives in Cognito groups, attributes or tokens.
 Identity, person and organizations are **three services in three stacks**, side by side in the
 domain-services repository (`cdk-svc-core-subscriptions`)
@@ -137,8 +143,8 @@ Nothing of this exists as code on 2026-09-29: `cdk-bff-subscriptions`, `svc-iden
    The full Ubiquitous Language is [`glossary/organizations.md`](../glossary/organizations.md).
 2. **Naming.** Entities and Cedar types `Organization`, `Person`; identifiers `orgId`, `personId`,
    `identityId` (TypeScript, JSON, DynamoDB attributes) / `org_id`, `person_id`, `identity_id` (Python
-   code); Cedar principal `Person::"<personId>"`; request header `X-Org-Id`; user context
-   `{ identityId, personId?, orgId?, role?, via? }`. Data and payloads are **camelCase**; identifiers are
+   code); Cedar principal `Person::"<personId>"`; organization slug `slug` (`orgSlug` in the context); request header `X-Org`; user context
+   `{ identityId, personId?, orgId?, orgSlug?, role?, via? }`. Data and payloads are **camelCase**; identifiers are
    ULIDs, never sequential; **no identity or billing provider is named in an attribute or a table**
    ([`patterns/dynamodb-table-per-entity.md`](../patterns/dynamodb-table-per-entity.md)).
 3. **Identity is separate from person.** Cognito's `sub` appears in exactly one place, the `identities`
@@ -160,9 +166,14 @@ Nothing of this exists as code on 2026-09-29: `cdk-bff-subscriptions`, `svc-iden
    is **never merged into an existing person by matching the email** — the classic account-takeover path
    with providers that do not verify email.
 4. **Several organizations per person from day one**, each through a membership; another invitation adds
-   a membership, never a second person. The organization a request acts on travels as the `X-Org-Id`
+   a membership, never a second person. The organization a request acts on travels as its **slug** in the `X-Org`
    header on every **organization-scoped** call, from the browser and from the SSR alike, and in the web
-   URL (`/t/<org>/…`, segment name open) so that each tab is bound to one organization. Nothing about the
+   URL (`/<segment>/<slug>/…`, segment name open, open item 4) so that each tab is bound to one
+   organization. The slug is **created with the organization**: `POST /v1/organizations` writes the
+   organization, its first membership and an `organizationSlugs` item (`slug` → `orgId`) in one
+   transaction, the last with `attribute_not_exists(slug)`, so two organizations never share a slug and a
+   taken slug answers `409`. The slug is **immutable in v1**; renaming one (with redirects from the old
+   one) is a later decision. Screens and URLs work with the slug; services key data by `orgId`. Nothing about the
    active organization is stored in the session or in a token. Routes come in three classes and declare
    which they are: **identity-only** (creating the person), **person-scoped** (`/v1/me`,
    `/v1/me/memberships`, creating an organization, accepting an invitation — no header) and
@@ -190,18 +201,21 @@ Nothing of this exists as code on 2026-09-29: `cdk-bff-subscriptions`, `svc-iden
 
    1. If the route is identity-only or person-scoped: context `{ identityId, personId? }` — a person-scoped
       route with `personId` null is refused.
-   2. Otherwise `orgId` = the `X-Org-Id` header; missing or malformed → rejection.
+   2. Otherwise `orgSlug` = the `X-Org` header; missing or malformed → rejection. `orgId` =
+      `organizationSlugs[orgSlug]`, kept in the authorizer's memory once read, since slugs are immutable in
+      v1. An unknown slug answers `403`, exactly like a non-member, so slugs reveal no customer.
    3. One `BatchGetItem`: `memberships[personId, orgId]` and `organizations[orgId]`.
    4. An **active direct membership** → allow with `via: direct` and its `role`.
    5. Otherwise, if the organization has a `parentOrgId`: `GetItem memberships[personId, parentOrgId]`; an
       active membership with `scope: descendants` → allow with `via: holding` and the holding's `role`.
    6. Otherwise → `403`.
-   7. Context `{ identityId, personId, orgId, role, via }` — the single shape both authorizers produce
+   7. Context `{ identityId, personId, orgId, orgSlug, role, via }` — the single shape both authorizers produce
       ([ADR-009](ADR-009-authorization-with-cedar-policies.md)).
 
-   The authorizer cache is keyed by the cookie (or token), the route **and** `X-Org-Id`, so a cached
-   result for organization A never serves organization B. On the web entry, organization-scoped routes
-   use their own authorizer, whose identity sources include `X-Org-Id`
+   The authorizer cache is keyed by the cookie (or token) **and** `X-Org`, so a cached result for
+   organization A never serves organization B; the route is not part of the key
+   ([ADR-017](ADR-017-function-granularity-and-cross-boundary-communication.md), decision 6h). On the web
+   entry, organization-scoped routes use their own authorizer, whose identity sources include `X-Org`
    ([ADR-007](ADR-007-api-entries-cloudfront-waf-http-apis.md), decision 5). Revocation takes up to the
    cache TTL (about 5 minutes).
 
@@ -265,7 +279,7 @@ Nothing of this exists as code on 2026-09-29: `cdk-bff-subscriptions`, `svc-iden
       authorizers, event consumers, jobs or a measured need
       ([`patterns/lambda-function-granularity.md`](../patterns/lambda-function-granularity.md)). The
       original rule was one Lambda per use case, with no router Lambda per stack.
-13. **Phases.** v1: identity → person → organization with memberships and invitations, `X-Org-Id` on
+13. **Phases.** v1: identity → person → organization with memberships and invitations, `X-Org` (the slug) on
     organization-scoped routes, `orgId` only from the context, `orgId` as partition key, the shared
     context contract, linking in Cognito on request. Later: holdings and the organization selector; the
     staff back-office with "act as" and audit; IAM-enforced isolation with `dynamodb:LeadingKeys`;
@@ -381,7 +395,7 @@ Nothing of this exists as code on 2026-09-29: `cdk-bff-subscriptions`, `svc-iden
   every request against the source of truth, the cache is keyed by organization, services never trust a
   client-supplied organization, partition keys are organization-first, an unknown `sub` never joins an
   existing person, invitations are accepted only by the verified address.
-- **Mitigation:** `X-Org-Id` in the authorizer's identity sources; `orgId` only from the context;
+- **Mitigation:** `X-Org` in the authorizer's identity sources; an unknown slug refused like a non-member; `orgId` only from the context;
   `orgId` as partition key; `sub` confined to `identities`; one person per identity by `persons`'
   derived key, and a conditional update for the person link;
   invitation tokens stored hashed with a seven-day TTL and matched against the verified email; read-only,
@@ -405,7 +419,9 @@ Nothing of this exists as code on 2026-09-29: `cdk-bff-subscriptions`, `svc-iden
   one `GetItem` on `identities` per login.
 - Three small services and repositories before the first business route works; the first-registration
   step is a cross-stack invocation, and person creation an event.
-- `X-Org-Id` is visible in the browser's network tab — not a secret, and useless without a membership.
+- The slug is visible in the URL and the browser's network tab — not a secret, and useless without a
+  membership. Changing it in the URL is the organization switch, not an attack: the authorizer decides.
+- One more read on an authorizer miss (`organizationSlugs`), absorbed by the in-memory slug map.
 - The web code's "tenant" (brand) naming survives until renamed.
 
 ### Constraints Introduced
@@ -414,8 +430,10 @@ Nothing of this exists as code on 2026-09-29: `cdk-bff-subscriptions`, `svc-iden
   human is a **person**; the account a person signs in with (their Cognito user) is an **identity**; the
   relationship is a **membership**;
   **tenant** and bare **user** are not introduced in new code or documents.
-- Every organization-scoped request carries `X-Org-Id`; both authorizers include it in their identity
-  sources and produce the same context `{ identityId, personId?, orgId?, role?, via? }`; person-scoped
+- Every organization-scoped request carries `X-Org` with the organization's slug; both authorizers
+  include it in their identity sources, resolve it to `orgId` and produce the same context
+  `{ identityId, personId?, orgId?, orgSlug?, role?, via? }`; services key data by `orgId` from the
+  context, never by the slug; person-scoped
   and identity-only routes carry no header.
 - The Cognito `sub` appears only in the `identities` table; sessions, contexts, memberships, Cedar
   entities and API payloads carry `identityId` and `personId`.
@@ -456,8 +474,9 @@ Nothing of this exists as code on 2026-09-29: `cdk-bff-subscriptions`, `svc-iden
    federated user, and adding email and password to it later is not a plain link. Under the fallback model,
    `type` returns on each `identities` row and, with it, whether a person may hold two identities of the
    same `type` (the author's inclination: no).
-4. **The web route segment** for the organization (`/t/<org>/…` in the note predates the vocabulary;
-   `/o/<org>/…` or `/org/<org>/…` are the candidates).
+4. **The web route segment** for the organization. The value is decided (the slug, 2026-11-17); the
+   segment name is not (`/t/<slug>/…` in the note predates the vocabulary; `/o/<slug>/…` or
+   `/org/<slug>/…` are the candidates).
 5. **Later options, not for v1:** `invitedPersonId` on invitations (invite an existing person; requires
    a `persons` index by email and a cross-stack read); a `byEmail` index on `invitations` to tell a person
    who registered without the link that an invitation awaits; `PHONE` and `LINK` channels.

@@ -2,9 +2,9 @@
 type: reference
 scope: system-wide
 section_path: arc42/§11-risks
-last_updated: 2026-11-16
+last_updated: 2026-11-17
 status: needs-review
-risk_status: open
+risk_status: accepted
 severity: low
 owner: "@avila-labs-dev/platform"
 tags: [risk, cognito, identity-provider, lock-in, pricing, social-login]
@@ -39,6 +39,8 @@ through a trigger. The cost of moving grows with every user.
 - **Mitigation / owner:** Decide consciously, before launch, to keep Cognito. Model its cost at the
   expected number of monthly active users. Design the federated-linking trigger with the first social
   provider.
+- **Decision (2026-11-17):** the author keeps Cognito. The risk is accepted; what remains is modelling
+  its cost and building the federated-linking trigger with the first social provider.
 
   References: [Cognito pricing (Frontegg)](https://frontegg.com/guides/aws-cognito-pricing);
   [Is Cognito still the right fit as you scale (Skycloak)](https://skycloak.io/blog/is-cognito-still-the-right-fit-as-you-scale/);

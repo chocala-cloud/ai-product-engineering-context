@@ -43,7 +43,7 @@ Known risks and technical debt across the system (arc42 §11), surfaced so they 
 | `cdk-bff-subscriptions` registers the modulith's HTTP routes                                                | Low      | @avila-labs-dev/platform | open      | [`modulith-routes-registered-by-bff.md`](modulith-routes-registered-by-bff.md)                                 |
 | `GET /v1/identities/me` calls Cognito's admin API on every request                                          | Low      | @avila-labs-dev/platform | open      | [`cognito-admin-api-on-request-path.md`](cognito-admin-api-on-request-path.md)                                 |
 | `web-subscriptions` and `cdk-bff-subscriptions` depend on each other through SSM                            | Low      | @avila-labs-dev/platform | open      | [`web-bff-ssm-dependency-cycle.md`](web-bff-ssm-dependency-cycle.md)                                           |
-| Leaving Cognito gets harder with every user; settle the identity provider early                             | Low      | @avila-labs-dev/platform | open      | [`identity-provider-lock-in.md`](identity-provider-lock-in.md)                                                 |
+| Leaving Cognito gets harder with every user; settle the identity provider early                             | Low      | @avila-labs-dev/platform | accepted  | [`identity-provider-lock-in.md`](identity-provider-lock-in.md)                                                 |
 
 `@avila-labs-dev/platform` is a placeholder for the custodian team until real GitHub teams exist. The
 context repository's own staleness — drifting from the code it describes — is the standing candidate

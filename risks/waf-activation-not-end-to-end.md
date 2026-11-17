@@ -2,7 +2,7 @@
 type: reference
 scope: system-wide
 section_path: arc42/§11-risks
-last_updated: 2026-11-16
+last_updated: 2026-11-17
 status: needs-review
 risk_status: accepted
 severity: medium
@@ -78,6 +78,10 @@ basis.
   2. Enable the WAF with the mode `insert` and the rules in count.
   3. Verify item 3 and tune item 4.
   4. Switch the rules to block, then the mode to `enforce`, redeploying the BFF after the platform.
+- **Decision (2026-11-17):** the author turns the WAF on only when there are real users, but the platform
+  must be ready for it. Readiness is tickets AVL-36 (origin authorizers), AVL-37 (the SSR's header),
+  AVL-38 (rule controls) and AVL-39 (a dry run on dev and the activation runbook). The risk stays
+  accepted until activation.
 
   References: [AWS-2025-030](https://aws.amazon.com/security/security-bulletins/AWS-2025-030/);
   [Classmethod on `ReactJSRCE_BODY`](https://dev.classmethod.jp/articles/react-server-components-cve-2025-55182-aws-waf/);

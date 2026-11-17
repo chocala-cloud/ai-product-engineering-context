@@ -2,7 +2,7 @@
 type: reference
 scope: repo:web-subscriptions
 section_path: arc42/§1-§5
-last_updated: 2026-11-06
+last_updated: 2026-11-17
 status: needs-review
 tags:
   [web-subscriptions, frontend, nextjs, turborepo, pnpm, amplify, cdk, context]
@@ -170,7 +170,7 @@ that needs a build script must be approved with `pnpm approve-builds` (it lands 
   (a session id, never a token) and, only while the login redirect is in flight, the sealed
   `__Host-avl-login` cookie with the PKCE state — both set by `lambda-auth` through the proxy
   ([ADR-003](../../decisions/ADR-003-authenticate-with-cognito-managed-login.md)). Every `/api/v1/*` call
-  will also carry the `X-Org-Id` header naming the organization it acts on, and the app's routes will be
+  will also carry the `X-Org` header naming the organization it acts on, and the app's routes will be
   organization-scoped (`/t/<org>/…` in the author's note; the segment name is an open item of
   [ADR-012](../../decisions/ADR-012-organizations-resolved-by-authorizers.md)).
 - **Authentication — the BFF design; infrastructure in code, app side pending.** Amazon Cognito managed

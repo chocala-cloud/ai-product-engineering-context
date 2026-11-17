@@ -23,6 +23,10 @@ related_docs:
 
 > AI-drafted on 2026-11-17 from the author's decisions of that day. A named human must own this record
 > before it is accepted.
+>
+> **Revised the same day** (still `proposed`): the author decided that the mobile app comes **later**, and
+> that a desktop app is to be evaluated as another option (decision 5, open item 5). Decisions 1–4 keep
+> describing the experience to aim for.
 
 ## Context
 
@@ -43,6 +47,10 @@ on a phone, and writing a message, when wanted, to be just as easy.
    same rules apply: active values, quota, one kudo per recipient
    ([BDR-001](BDR-001-kudos-recognition-rules.md)). They are sold as the integrations add-on
    ([BDR-003](BDR-003-plans-priced-per-person.md) decision 3).
+5. **Sequencing: the web first, the mobile app later** (decided 2026-11-17). The responsive web is the
+   first client, so the quick kudo of decision 2 is designed to work on a phone's browser too. The mobile
+   app and its public entry are built when the author schedules them; a **desktop app** is evaluated as
+   another option before then (open item 5).
 
 ## Alternatives Considered
 
@@ -75,8 +83,8 @@ on a phone, and writing a message, when wanted, to be just as easy.
 
 ### Negative
 
-- **The mobile entry moves onto the critical path.** It covers the public API, the mobile sign-in and
-  push notifications. [ADR-007](../decisions/ADR-007-api-entries-cloudfront-waf-http-apis.md) planned to
+- **The mobile entry will move onto the critical path** when the app is scheduled (decision 5). It
+  covers the public API, the mobile sign-in and push notifications. [ADR-007](../decisions/ADR-007-api-entries-cloudfront-waf-http-apis.md) planned to
   build the public entry only with the mobile app, and its open item 4 is how the mobile app signs in.
 - **Two more clients** (Slack, Teams) must apply the same rules as the app.
 
@@ -99,6 +107,10 @@ on a phone, and writing a message, when wanted, to be just as easy.
    push notifications, the live feed (AppSync Events,
    [ADR-017](../decisions/ADR-017-function-granularity-and-cross-boundary-communication.md) decision 7)
    and the chat apps' identity linking.
+5. **A desktop app as an option** (raised by the author on 2026-11-17). To evaluate against the mobile
+   app and the chat channels: what it adds over the web and Slack or Teams on a desk (a tray shortcut,
+   desktop notifications), and whether it can reuse the web's session or needs the public entry like the
+   mobile app.
 
 ## Realized By (Architecture Decisions)
 

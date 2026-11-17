@@ -2,7 +2,7 @@
 type: flow
 scope: system-wide
 section_path: arc42/§6-runtime
-last_updated: 2026-10-18
+last_updated: 2026-11-17
 status: needs-review
 tags: [flow, kudos, send, quota, transaction, rankings, target]
 related_docs:
@@ -52,7 +52,7 @@ organization's feed at once; the rankings of people reflect them a few seconds l
 
 ## Preconditions
 
-- The sender has a session and an active membership in the organization named by `X-Org-Id`
+- The sender has a session and an active membership in the organization named by `X-Org`
   ([ADR-012](../decisions/ADR-012-organizations-resolved-by-authorizers.md)).
 - The value is `active` in the organization.
 
@@ -81,7 +81,7 @@ organization's feed at once; the rankings of people reflect them a few seconds l
 
 | Step | Contract                                    | Data (business level)                      | Auth context                 |
 | ---- | ------------------------------------------- | ------------------------------------------ | ---------------------------- |
-| 1    | REST route of `svc-kudos` (name open)       | recipients, value, message → created kudos | cookie + `X-Org-Id`          |
+| 1    | REST route of `svc-kudos` (name open)       | recipients, value, message → created kudos | cookie + `X-Org`             |
 | 3    | `memberships` table (read-only, ARN in SSM) | (personId, orgId) × N → membership status  | `svc-kudos` role, read grant |
 | 7    | `kudos` stream → `update-stats`             | the new kudo                               | service role                 |
 
