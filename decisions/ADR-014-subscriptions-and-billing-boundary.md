@@ -219,9 +219,10 @@ avoided because the free tier and the entitlements live in the platform, not in 
    _Partly answered on 2026-11-17 by [BDR-003](../business-decisions/BDR-003-plans-priced-per-person.md):_
    plans are limited by people, and kudos are capped only on the free plan. _Answered later that day:_ the
    free plan has 5 people and 20 kudos a month, and the one paid plan costs €1 (or $1) per person and
-   month. Still open: whether paid people are a hard cap or billed per active person
-   ([BDR-003](../business-decisions/BDR-003-plans-priced-per-person.md) open item 1), and when a plan
-   change takes effect.
+   month, billed per active member (so only the free plan caps people). Still open: the definition of
+   an active member ([BDR-003](../business-decisions/BDR-003-plans-priced-per-person.md) open item 1),
+   how activity is recorded and reported to the engine (a usage meter at month end is the likely shape),
+   and when a plan change takes effect.
 5. From BDR-002: who attaches a company to its holding's billing account and whether it can leave it.
 
 ## Next Steps

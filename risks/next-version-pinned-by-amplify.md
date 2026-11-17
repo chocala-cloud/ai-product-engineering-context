@@ -2,7 +2,7 @@
 type: reference
 scope: system-wide
 section_path: arc42/§11-risks
-last_updated: 2026-11-16
+last_updated: 2026-11-17
 status: needs-review
 risk_status: accepted
 severity: low
@@ -42,3 +42,5 @@ Searched while reviewing the infrastructure against 2025–2026 practice; second
 - **Re-evaluate the hosting decision** ([ADR-004](../decisions/ADR-004-host-frontends-on-amplify-hosting.md))
   if Amplify has not announced Next 16 support when the 15 line nears its end of support, or as soon
   as the web needs streaming or on-demand revalidation.
+- **Decision (2026-11-17):** the author stays on Amplify Hosting. OpenNext with SST is revisited only on
+  one of the triggers above.

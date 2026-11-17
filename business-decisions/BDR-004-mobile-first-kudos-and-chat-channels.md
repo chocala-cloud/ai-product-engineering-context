@@ -26,7 +26,8 @@ related_docs:
 >
 > **Revised the same day** (still `proposed`): the author decided that the mobile app comes **later**, and
 > that a desktop app is to be evaluated as another option (decision 5, open item 5). Decisions 1–4 keep
-> describing the experience to aim for.
+> describing the experience to aim for. Open item 1 is answered: a new kudo keeps its message, and the
+> one-tap gestures are the like and the high five (decision 2).
 
 ## Context
 
@@ -41,7 +42,10 @@ on a phone, and writing a message, when wanted, to be just as easy.
 1. **The mobile app is the primary tool for giving kudos.** Its experience is designed first, and the web
    follows. The web remains the home of administration: values, quota, members and analytics.
 2. **Giving a kudo is as quick as a like.** Choosing the person or people and an active value and sending
-   takes a few taps. Writing a message, when there is one, is short and assisted.
+   takes a few taps, and writing the message is short and assisted. A new kudo always carries its message
+   ([BDR-001](BDR-001-kudos-recognition-rules.md) rule 1). The one-tap gestures act on an existing kudo
+   (rule 7): the **like**, and the **high five**, which repeats that kudo, with its value and its message,
+   from one more sender (decided 2026-11-17).
 3. **The recipient learns at once,** through a push notification and the app's live feed.
 4. **Slack and Teams are channels to give a kudo directly to a person without leaving the chat.** The
    same rules apply: active values, quota, one kudo per recipient
@@ -97,9 +101,8 @@ on a phone, and writing a message, when wanted, to be just as easy.
 
 ## Open items before acceptance
 
-1. **Is the message optional?** [BDR-001](BDR-001-kudos-recognition-rules.md) rule 1 says a kudo
-   "carries a message". A one-tap kudo needs either an optional message, or a default text per value that
-   the sender can edit.
+1. ~~Is the message optional?~~ — **No**, answered on 2026-11-17: a new kudo always carries its message,
+   and the one-tap gestures are the like and the high five on an existing kudo (decision 2).
 2. **Should giving kudos from Slack be included** in paid plans, and only advanced features be the
    add-on? Chat-native competitors include Slack in their $1–3.
 3. **When does Teams arrive** relative to Slack?

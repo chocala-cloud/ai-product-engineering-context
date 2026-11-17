@@ -17,5 +17,8 @@
         ]
       }
     ]
-  }
+  },
+  "worktree":{
+		"bgIsolation": "none"
+	}
 }
