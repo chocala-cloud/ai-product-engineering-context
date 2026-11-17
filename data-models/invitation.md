@@ -2,7 +2,7 @@
 type: data-model
 scope: system-wide
 section_path: arc42/§5-building-blocks
-last_updated: 2026-10-18
+last_updated: 2026-11-17
 status: needs-review
 tags: [data-model, invitation, onboarding, organizations, membership]
 related_docs:
@@ -77,7 +77,7 @@ behalf.
 
 ## Where It Lives
 
-Owned by `svc-organizations` (its own stack in the domain-services repository `cdk-svc-core-subscriptions`, not yet created), in the DynamoDB table
+Owned by `svc-organizations` (a module of the domain-services repository `cdk-modulith-core`, not created yet), in the DynamoDB table
 `invitations` (partition key `tokenHash`, GSI `byOrg` for the pending list, TTL on `ttl`), following
 [`patterns/dynamodb-table-per-entity.md`](../patterns/dynamodb-table-per-entity.md). Written by
 `invite-member` and `accept-invitation`; e-mail delivery is asynchronous by nature.

@@ -33,3 +33,5 @@ dotenvs/local/*
 .claude/settings.local.json
 # Git worktrees created under .claude/worktrees/ are local working copies, not content.
 .claude/worktrees/
+# Worktrees created by .orca/new-worktree.sh (.development/worktrees/<project>/<branch>).
+.development/worktrees/

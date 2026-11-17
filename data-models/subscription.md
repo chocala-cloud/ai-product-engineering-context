@@ -2,7 +2,7 @@
 type: data-model
 scope: system-wide
 section_path: arc42/§5-building-blocks
-last_updated: 2026-10-18
+last_updated: 2026-11-17
 status: needs-review
 tags: [data-model, subscription, plan, free-tier, catalogue, subscriptions]
 related_docs:
@@ -85,7 +85,7 @@ one under `orgId`.
 
 ## Where It Lives
 
-Owned by `svc-subscriptions` (its own stack in the domain-services repository `cdk-svc-core-subscriptions`; exists from the first organization, since it
+Owned by `svc-subscriptions` (a module of the domain-services repository `cdk-modulith-core`; exists from the first organization, since it
 provisions `free`), in the DynamoDB table `subscriptions` (partition key `orgId`), following
 [`patterns/dynamodb-table-per-entity.md`](../patterns/dynamodb-table-per-entity.md). Written by the
 `organization.created` consumer and by the `billing.*` consumers; read by `GET /v1/subscription` and by

@@ -8,10 +8,14 @@ Core domain entities, their relationships, and the **business meaning** of their
 
 ## Documents
 
-Organizations context ([`glossary/organizations.md`](../glossary/organizations.md); decided in [ADR-012](../decisions/ADR-012-organizations-resolved-by-authorizers.md), no code yet):
+Web entry (`cdk-bff-subscriptions`, implemented in AVL-5):
 
-- [Identity](identity.md) — the account a person signs in with (one Cognito user); created at registration; the only place a Cognito `sub` is stored (`svc-identity`).
-- [Person](person.md) — one human as the platform knows them, created by the person themselves; their data lives here, not in Cognito (`svc-person`).
+- [Session](session.md) — a person's signed-in presence on the web: the opaque cookie, the server-side tokens, its lifetime and revalidation.
+
+Organizations context ([`glossary/organizations.md`](../glossary/organizations.md); decided in [ADR-012](../decisions/ADR-012-organizations-resolved-by-authorizers.md); identity and person implemented in `cdk-modulith-core` since AVL-5, the rest not yet):
+
+- [Identity](identity.md) — the account a person signs in with (one Cognito user); created at registration; the only place a Cognito `sub` is stored (module `identity` of `cdk-modulith-core`).
+- [Person](person.md) — one human as the platform knows them, created by the person themselves; their data lives here, not in Cognito (module `person` of `cdk-modulith-core`).
 - [Organization](organization.md) — the customer company (the subscriber), or a holding that groups companies (`svc-organizations`).
 - [Membership](membership.md) — a person's role and scope in one organization; the source of truth the authorizers check (`svc-organizations`).
 - [Invitation](invitation.md) — an administrator's offer to an address on a channel to join an organization (`svc-organizations`).

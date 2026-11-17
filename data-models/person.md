@@ -2,7 +2,7 @@
 type: data-model
 scope: system-wide
 section_path: arc42/§5-building-blocks
-last_updated: 2026-11-06
+last_updated: 2026-11-17
 status: needs-review
 tags: [data-model, person, identity, organizations, profile]
 related_docs:
@@ -25,8 +25,9 @@ related_docs:
 > `status` is `needs-review`: AI-drafted on 2026-09-28/29 from the author's decisions
 > ([ADR-012](../decisions/ADR-012-organizations-resolved-by-authorizers.md),
 > [ADR-013](../decisions/ADR-013-onboarding-user-driven-free-tier.md)); revised on 2026-11-06 (`personId`
-> derived from `identityId`, which the person now stores); no code exists yet. Awaiting a named human's
-> curation (ADR-015).
+> derived from `identityId`, which the person now stores). Verified on 2026-11-17 against the merged code
+> for AVL-5 (`cdk-modulith-core` `eced951`, module `person`), which implements it; the differences are
+> listed under _Where It Lives_. Awaiting a named human's curation (ADR-015).
 
 ## Business Definition
 
@@ -43,7 +44,7 @@ the user context, memberships, Cedar policies, audit.
 | Field                    | Business Meaning                                             | Constraints                                                                                    |
 | ------------------------ | ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- |
 | `personId`               | The person's identity in the platform                        | Required; ULID derived from `identityId`, never sequential; immutable; never the Cognito `sub` |
-| `identityId`             | The identity that created this person                        | Required; immutable; tells a repeated `POST /v1/me` from a hash collision                      |
+| `identityId`             | The identity that created this person                        | Required; immutable; tells a repeated `POST /v1/people` from a hash collision                  |
 | `email`                  | Contact email, pre-filled from the identity used to register | Required; contact data — uniqueness as a credential belongs to the identity                    |
 | `name`                   | How the person is addressed                                  | Required — the mandatory datum of the first onboarding screen; editable                        |
 | `phone`, …               | Contact and profile data the product needs                   | Optional; collected after onboarding, never from Cognito attributes                            |
@@ -52,9 +53,9 @@ the user context, memberships, Cedar policies, audit.
 
 ## State Lifecycle
 
-Created `active` by `POST /v1/me`, with the mandatory data already given — there is no `incomplete`
-state. A repeated `POST /v1/me` by the same identity returns the existing person instead of creating
-another. Suspension, deletion and data-retention rules are not decided.
+Created `active` by `POST /v1/people`, with the mandatory data already given — there is no `incomplete`
+state. A repeated `POST /v1/people` by the same identity returns the existing person instead of creating
+another (decided; not built yet — see _Where It Lives_). Suspension, deletion and data-retention rules are not decided.
 
 ## Business Rules
 
@@ -86,7 +87,30 @@ another. Suspension, deletion and data-retention rules are not decided.
 
 ## Where It Lives
 
-Owned by `svc-person` (its own stack in the domain-services repository `cdk-svc-core-subscriptions`, not yet created), in the DynamoDB table `persons`
-(partition key `personId`, derived from `identityId`), following [`patterns/dynamodb-table-per-entity.md`](../patterns/dynamodb-table-per-entity.md).
-Created and updated through `POST /v1/me` / `PATCH /v1/me` (identity-only and person-scoped routes); read
-by `/v1/me`.
+Owned by the **`person` module of `cdk-modulith-core`** (the planned `svc-person`), in the DynamoDB table
+`persons` of `ModulithCorePersonData-<env-slug>`: partition key `personId`, derived from `identityId`; a
+`NEW_IMAGE` stream; deletion protection, point-in-time recovery and `RETAIN`
+(`${AVILA_REPOS_ROOT}/cdk-modulith-core/infra/stacks/person_data_stack.py`), following
+[`patterns/dynamodb-table-per-entity.md`](../patterns/dynamodb-table-per-entity.md).
+
+**Who touches it today** (AVL-5): `create_person`, behind `POST /v1/people` on the web HTTP API, writes it
+with a conditional put on `personId`; the `identityId` comes from the session authorizer, never from the
+body. The stream's `INSERT`s become `person.created { personId, identityId }` on the platform bus through
+an EventBridge Pipe, which the `identity` module consumes to link the identity
+([`repos/cdk-modulith-core/ARCHITECTURE.md`](../repos/cdk-modulith-core/ARCHITECTURE.md)). No route reads
+or updates a person yet.
+
+**Decided, not built yet** (confirmed by the owner on 2026-11-17): a repeated create by the same
+identity must return the existing person. Until that change ships the code answers `409 Conflict`, and the
+web treats `409` as "already created" and carries on. The routes that read and update one's own person
+are not named or built yet.
+
+**Where the code differs from this page**, for the human curating it:
+
+- The model holds more than `name`: `firstName` and `nationality` are required with `email`, and
+  `middleName`, `lastName`, `salutation`, `birthDate`, `gender`, `locale`, `externalId`, travel documents,
+  phones and addresses are optional
+  (`${AVILA_REPOS_ROOT}/cdk-modulith-core/modules/person/src/modulith_core/person/domain/model/person.py`).
+
+[ADR-017](../decisions/ADR-017-function-granularity-and-cross-boundary-communication.md) decision 6c
+removes the event link once `personId` is derived everywhere; ticket AVL-29 reconciles this page then.

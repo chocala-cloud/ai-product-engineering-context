@@ -8,6 +8,17 @@
 
 Create one folder per service: `repos/<service>/CONTEXT.md`, from [`_CONTEXT_template.md`](_CONTEXT_template.md).
 
+## Repositories documented here
+
+| Repository              | CONTEXT.md                                                | ARCHITECTURE.md                                                     |
+| ----------------------- | --------------------------------------------------------- | ------------------------------------------------------------------- |
+| `web-subscriptions`     | [`CONTEXT.md`](../repos/web-subscriptions/CONTEXT.md)     | [`ARCHITECTURE.md`](../repos/web-subscriptions/ARCHITECTURE.md)     |
+| `cdk-platform-infra`    | [`CONTEXT.md`](../repos/cdk-platform-infra/CONTEXT.md)    | —                                                                   |
+| `cdk-bff-subscriptions` | [`CONTEXT.md`](../repos/cdk-bff-subscriptions/CONTEXT.md) | [`ARCHITECTURE.md`](../repos/cdk-bff-subscriptions/ARCHITECTURE.md) |
+| `cdk-modulith-core`     | [`CONTEXT.md`](../repos/cdk-modulith-core/CONTEXT.md)     | [`ARCHITECTURE.md`](../repos/cdk-modulith-core/ARCHITECTURE.md)     |
+
+What each repository owns and its cross-repository contract are in [`repos.md`](../repos.md).
+
 ## What else can live on the repository axis
 
 Both of these are **optional** and referenced from that service's `CONTEXT.md`, so the always-loaded

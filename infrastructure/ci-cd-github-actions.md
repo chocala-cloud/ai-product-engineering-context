@@ -2,7 +2,7 @@
 type: infrastructure
 scope: system-wide
 section_path: arc42/§7-deployment
-last_updated: 2026-10-12
+last_updated: 2026-11-17
 status: needs-review
 tags:
   [
@@ -39,7 +39,7 @@ related_docs:
 
 ## Summary
 
-Everything that moves `web-subscriptions` from a pull request to a running environment is a GitHub Actions workflow in that repository: **CI** validates every change, **Deploy DEV** previews and applies the dev CDK stack, and **Deploy PROD** releases production from a version tag — **with no approval step and no tag ruleset**: the organisation is on GitHub Free and the repository is private, so required reviewers (GitHub Enterprise) and rulesets or branch protection (GitHub Pro or Team) are unavailable; the release decision is the tag itself, and anyone with write access can push one. `cdk-platform-infra` has a **CI workflow only**; its stacks are deployed **locally with `make deploy-*`** by the platform owner. Workflows reach AWS only through OIDC-issued temporary credentials, per GitHub environment. This document is the deployment-pipeline view (arc42 §7): what runs when, with which permissions, and the GitHub-side settings the pipeline assumes. **All three `web-subscriptions` workflows have run against AWS** — verified on 2026-09-27 from CloudTrail in both accounts: the dev stack's change sets were executed from GitHub runners on every merge, and the first two production releases (`v0.1.0`, `v0.1.1`) deployed the prod stack and started the Amplify jobs under the prod deploy role's `GitHubActions` session ([`risks/aws-pipeline-never-executed.md`](../risks/aws-pipeline-never-executed.md), mitigated).
+Everything that moves `web-subscriptions` from a pull request to a running environment is a GitHub Actions workflow in that repository: **CI** validates every change, **Deploy DEV** previews and applies the dev CDK stack, and **Deploy PROD** releases production from a version tag — **with no approval step and no tag ruleset**: the organisation is on GitHub Free and the repository is private, so required reviewers (GitHub Enterprise) and rulesets or branch protection (GitHub Pro or Team) are unavailable; the release decision is the tag itself, and anyone with write access can push one. `cdk-platform-infra` has a **CI workflow only**; its stacks are deployed **locally with `make deploy-*`** by the platform owner. Since AVL-5, `cdk-bff-subscriptions` has its own CI, Deploy DEV and Deploy PROD workflows and deploy role, and `cdk-modulith-core` has **no workflow at all** (see their sections below). Workflows reach AWS only through OIDC-issued temporary credentials, per GitHub environment. This document is the deployment-pipeline view (arc42 §7): what runs when, with which permissions, and the GitHub-side settings the pipeline assumes. **All three `web-subscriptions` workflows have run against AWS** — verified on 2026-09-27 from CloudTrail in both accounts: the dev stack's change sets were executed from GitHub runners on every merge, and the first two production releases (`v0.1.0`, `v0.1.1`) deployed the prod stack and started the Amplify jobs under the prod deploy role's `GitHubActions` session ([`risks/aws-pipeline-never-executed.md`](../risks/aws-pipeline-never-executed.md), mitigated).
 
 ## Current State
 
@@ -82,6 +82,37 @@ Dev frontends need no workflow step: Amplify's auto-build on `main` deploys them
 ### `cdk-platform-infra`: CI only, deploys from a workstation
 
 `${AVILA_REPOS_ROOT}/cdk-platform-infra/.github/workflows/ci.yml` runs on every pull request and push to `main` (one job, `Format, types, tests, synth`, `contents: read`, no AWS): Node 22 for the CDK CLI, `uv sync --all-groups --locked`, `pre-commit run --all-files`, `mypy` strict on `infra`, `tests` and `app.py`, `complexipy` (cognitive complexity, since AVL-4), `pytest --cov` with the 90 % gate, `npx aws-cdk@2 synth`. There is **no deploy workflow, no GitHub environment and no deploy role** for this repository: the `Platform*-<env-slug>` stacks are deployed with `make deploy-prod` / `make deploy-dev` from a workstation with the SSO profiles, prod first — the Makefile selects `Platform*-production` / `Platform*-development`, which covers the `Platform`, `PlatformGlobal` and `PlatformAuth` stacks ([`repos/cdk-platform-infra/CONTEXT.md`](../repos/cdk-platform-infra/CONTEXT.md)); its rules forbid an AI session from deploying. CloudTrail showed the first change sets executed under a workstation session on 2026-09-27, prod four minutes before dev; the slug-named stacks were created on 2026-10-12 (CloudFormation, both accounts). The author's git-ignored spec plans `deploy-dev.yml` (push to `main`) and `deploy-prod.yml` (tag `v*.*.*`) plus a `GithubAccess-<env-slug>` stack that would create the OIDC provider and one deploy role per repository — none of it is code yet.
+
+### `cdk-bff-subscriptions`: CI, Deploy DEV, Deploy PROD (since AVL-5)
+
+Added in `451cd3e` and `f35c10d`, read from the code on 2026-11-17; the run history was not read.
+
+- **`CI`** (`${AVILA_REPOS_ROOT}/cdk-bff-subscriptions/.github/workflows/ci.yml`) runs on every pull request and push to
+  `main`, on an **arm64 runner** so the Lambda artifact and its runtime image run without emulation:
+  pre-commit, mypy, import-linter, complexipy, coverage, synth, the functional tests and the packaging
+  test. No AWS access.
+- **`Deploy DEV`** (`${AVILA_REPOS_ROOT}/cdk-bff-subscriptions/.github/workflows/deploy-dev.yml`) runs on every push to
+  `main` (or by hand from `main`) in the `development` environment: it builds the artifact, runs the tests,
+  assumes the role in the `AWS_DEPLOY_ROLE_ARN` variable through OIDC and deploys every
+  `BffSubscriptions*-development` stack.
+- **`Deploy PROD`** (`${AVILA_REPOS_ROOT}/cdk-bff-subscriptions/.github/workflows/deploy-prod.yml`) runs on a `v*.*.*` tag
+  in the `production` environment: the same steps plus a `cdk diff`, then `cdk deploy` of every
+  `BffSubscriptions*-production` stack. The workflow assumes the **`production` environment's required
+  reviewers** are the human gate; whether the organisation's plan provides them for this repository was
+  not verified ([`risks/prod-release-gate-is-the-tag-ruleset.md`](../risks/prod-release-gate-is-the-tag-ruleset.md)).
+  No tag exists on 2026-11-17, so production has been deployed from a workstation.
+- **The deploy role** `github-deploy-cdk-bff-subscriptions` is **code**, unlike `web-subscriptions`':
+  the `GithubAccessBffSubscriptions-<env-slug>` stack, deployed locally only, trusts the GitHub OIDC
+  provider (created by hand in each account) for `repo:avila-labs-dev/cdk-bff-subscriptions:environment:<env-slug>`
+  and may only assume the CDK bootstrap roles
+  (`${AVILA_REPOS_ROOT}/cdk-bff-subscriptions/infra/stacks/github_access_stack.py`).
+
+### `cdk-modulith-core`: no workflow
+
+The repository has no `.github` directory: its checks run locally (`make check`) and its stacks are
+deployed with `make deploy-dev` / `make deploy-prod` from a workstation by the owner
+([`risks/modulith-and-platform-without-continuous-delivery.md`](../risks/modulith-and-platform-without-continuous-delivery.md);
+ADR-017 decision 6i).
 
 ### Credentials: OIDC, no stored keys
 

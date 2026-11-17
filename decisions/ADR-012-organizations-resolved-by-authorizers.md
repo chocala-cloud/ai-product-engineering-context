@@ -44,7 +44,7 @@ related_docs:
 # ADR-012: Customers are organizations — several per person, named on every request (`X-Org`, the organization's slug) and resolved by the API authorizers from memberships; identity, person and organization are separate services
 
 **Status:** Proposed
-**Date:** 2026-09-28 (revised 2026-10-05, 2026-10-18, 2026-11-06, 2026-11-16 and 2026-11-17)
+**Date:** 2026-09-28 (revised 2026-10-05, 2026-10-18, 2026-11-06, 2026-11-16 and twice on 2026-11-17)
 **Authors:** _to be named before acceptance_
 **Supersedes:** —
 
@@ -63,7 +63,7 @@ related_docs:
 > against the platform's DynamoDB modelling method:
 >
 > - **One person per identity is enforced by a key.** `svc-person` derives `personId` from `identityId`
->   and creates the person with a conditional put, so a repeated `POST /v1/me` returns the same person
+>   and creates the person with a conditional put, so a repeated `POST /v1/people` returns the same person
 >   instead of creating a second one (decisions 3 and 5). Until then the only guard was the conditional
 >   link in `svc-identity`, applied after the fact by event.
 > - **`identities` loses `type` and `lastLoginAt`.** A person signs in through one Cognito user, so the
@@ -88,6 +88,10 @@ related_docs:
 > `X-Org` (it was `X-Org-Id`). The authorizers resolve the slug to `orgId` and put **both** in the user
 > context (decisions 2, 4 and 6). AI-drafted from the author's decision; verify before relying on it
 > (ADR-015).
+>
+> **Revised on 2026-11-17 for AVL-28** (still `proposed`): the routes follow the code built in AVL-5 —
+> the person is created by **`POST /v1/people`** (it was `POST /v1/me`) and the identity is read by
+> **`GET /v1/identities/me`**. The routes that read and update one's own person are not named yet.
 
 ## Overview
 
@@ -102,7 +106,7 @@ the public entry — check the caller's membership in it against DynamoDB, the s
 every Lambda one user context: `{ identityId, personId?, orgId?, orgSlug?, role?, via? }`. Cognito answers only
 "who authenticated"; nothing about persons or organizations lives in Cognito groups, attributes or tokens.
 Identity, person and organizations are **three services in three stacks**, side by side in the
-domain-services repository (`cdk-svc-core-subscriptions`)
+domain-services repository (`cdk-modulith-core`)
 (`svc-identity`, `svc-person`, `svc-organizations`); organizations can be grouped under a **holding**
 (two levels at most) and platform staff act through a separate back-office — both in a later phase. The
 word **tenant** is retired: it meant "brand" in the web code and "customer" in the notes
@@ -153,11 +157,11 @@ Nothing of this exists as code on 2026-09-29: `cdk-bff-subscriptions`, `svc-iden
    `lambda-auth` invokes `svc-identity`'s `Register(sub, claims)`, which writes
    `identities[sub] = { identityId, status, createdAt }` idempotently — with no `personId` attribute yet — and
    returns **only `identityId`**. The person is created later, by the person, when they provide their
-   mandatory data (`POST /v1/me` in `svc-person`). **One person per identity is enforced by `persons`'
+   mandatory data (`POST /v1/people` in `svc-person`). **One person per identity is enforced by `persons`'
    key:** `svc-person` derives `personId` from the caller's `identityId` — a ULID that keeps the
    identity's 48-bit timestamp and takes its 80 random bits from `SHA-256("person:" + identityId)` — so
    every attempt by the same identity computes the same key. It writes the person with a conditional put,
-   and stores `identityId` on it: a repeated or concurrent `POST /v1/me` fails the condition and gets the
+   and stores `identityId` on it: a repeated or concurrent `POST /v1/people` fails the condition and gets the
    existing person back, after `svc-person` checks that the stored `identityId` is the caller's (a
    mismatch would be an 80-bit hash collision, and fails loudly). `svc-person` then publishes
    **`person.created { personId, identityId }`**, and `svc-identity` consumes it and sets
@@ -175,8 +179,8 @@ Nothing of this exists as code on 2026-09-29: `cdk-bff-subscriptions`, `svc-iden
    taken slug answers `409`. The slug is **immutable in v1**; renaming one (with redirects from the old
    one) is a later decision. Screens and URLs work with the slug; services key data by `orgId`. Nothing about the
    active organization is stored in the session or in a token. Routes come in three classes and declare
-   which they are: **identity-only** (creating the person), **person-scoped** (`/v1/me`,
-   `/v1/me/memberships`, creating an organization, accepting an invitation — no header) and
+   which they are: **identity-only** (creating the person), **person-scoped** (reading and updating one's own person — routes not named
+   yet — `/v1/me/memberships`, creating an organization, accepting an invitation — no header) and
    **organization-scoped** (everything else — header required).
 5. **Tables — one per entity, each with its owner** ([`patterns/dynamodb-table-per-entity.md`](../patterns/dynamodb-table-per-entity.md)):
 
@@ -257,7 +261,7 @@ Nothing of this exists as code on 2026-09-29: `cdk-bff-subscriptions`, `svc-iden
 12. **Repositories, stacks and Lambdas** (revised 2026-10-18).
     - **Repositories.** The domain services (`svc-identity`, `svc-person`, `svc-organizations`, and
       later `svc-subscriptions`, `svc-billing`, `svc-kudos` and every business domain) live in **one
-      repository**, `cdk-svc-core-subscriptions`. It is a `uv` workspace with one package per service and one
+      repository**, `cdk-modulith-core`. It is a `uv` workspace with one package per service and one
       shared package. The entries keep repositories of their own: `cdk-bff-subscriptions` for the web,
       the public-entry repository for the mobile app, and `cdk-platform-infra` for the platform base
       ([`repos.md`](../repos.md)).
@@ -437,7 +441,7 @@ Nothing of this exists as code on 2026-09-29: `cdk-bff-subscriptions`, `svc-iden
   and identity-only routes carry no header.
 - The Cognito `sub` appears only in the `identities` table; sessions, contexts, memberships, Cedar
   entities and API payloads carry `identityId` and `personId`.
-- A person is created only by the person themselves (`POST /v1/me`) and linked to its identity through
+- A person is created only by the person themselves (`POST /v1/people`) and linked to its identity through
   `person.created`; never on login, never by matching an unknown `sub` to an existing person's email.
 - `personId` is derived from `identityId` and the person is written with `attribute_not_exists(personId)`:
   one identity yields at most one person. When the condition fails, `svc-person` returns the existing
@@ -453,7 +457,7 @@ Nothing of this exists as code on 2026-09-29: `cdk-bff-subscriptions`, `svc-iden
   memberships in customer organizations; "act as" is explicit, bounded in time and carries `actorId`.
 - Organization, person, identity and invitation identifiers are never sequential; no provider is named
   in an attribute or table.
-- The domain services share one repository (`cdk-svc-core-subscriptions`), each its own package and its own
+- The domain services share one repository (`cdk-modulith-core`), each its own package and its own
   CDK stack, deployed independently; no service package imports another (an import-linter
   `independence` contract). The API entries and the platform base keep repositories of their own.
 - One Lambda per use case with least-privilege grants.
@@ -490,7 +494,7 @@ Nothing of this exists as code on 2026-09-29: `cdk-bff-subscriptions`, `svc-iden
 ## Next Steps
 
 - Create `svc-identity` (`identities`, `Register`, the `person.created` consumer), `svc-person`
-  (`persons`, `/v1/me`) and `svc-organizations` (`organizations`, `memberships`, `invitations`, their
+  (`persons`, `POST /v1/people`) and `svc-organizations` (`organizations`, `memberships`, `invitations`, their
   routes), publish their table and function ARNs, then write `lambda-auth`'s registration step and the two
   authorizers against this record ([`flows/onboarding.md`](../flows/onboarding.md)).
 - Rename the web code's "tenant" (brand) naming (`@repo/types` `Tenant`, the design-token `tenants/`

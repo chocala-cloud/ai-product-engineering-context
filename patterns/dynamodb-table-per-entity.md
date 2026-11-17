@@ -2,7 +2,7 @@
 type: pattern
 scope: system-wide
 section_path: arc42/§8-crosscutting
-last_updated: 2026-11-16
+last_updated: 2026-11-17
 status: needs-review
 tags:
   [
@@ -52,7 +52,7 @@ related_docs:
 
 ## Summary
 
-Every domain service of the platform is its own CDK stack (a package of the domain-services repository, `cdk-svc-core-subscriptions`), keeps its data in
+Every domain service of the platform is its own CDK stack (a package of the domain-services repository, `cdk-modulith-core`), keeps its data in
 DynamoDB **one table per entity**, and exposes its behaviour through the functions
 [`patterns/lambda-function-granularity.md`](lambda-function-granularity.md) defines: one per module's
 HTTP surface, plus its event consumers. Each function has IAM grants for exactly the tables its routes
@@ -207,7 +207,7 @@ remain separate functions.
 - **`identities.personId` is written by `svc-identity` on an event from `svc-person`** — the owner still
   writes its own table; the event is how it learns.
 - **`persons.personId` is derived, not random.** It keeps the 48-bit timestamp of `identityId` and takes
-  its 80 random bits from `SHA-256("person:" + identityId)`, so every `POST /v1/me` of one identity
+  its 80 random bits from `SHA-256("person:" + identityId)`, so every `POST /v1/people` of one identity
   computes the same key and a conditional put admits only one person. `persons` stores `identityId` too,
   to tell a retry (same identity: return the person) from a hash collision (fail and alert)
   ([ADR-012](../decisions/ADR-012-organizations-resolved-by-authorizers.md) decision 3).

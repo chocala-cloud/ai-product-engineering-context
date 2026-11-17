@@ -2,7 +2,7 @@
 type: adr
 scope: system-wide
 section_path: arc42/§9-decisions
-last_updated: 2026-10-18
+last_updated: 2026-11-17
 status: proposed
 authors: []
 tags:
@@ -41,7 +41,7 @@ related_docs:
 # ADR-002: Share infrastructure values between repositories through SSM Parameter Store, and let the repository that controls a resource's lifecycle own it
 
 **Status:** Proposed
-**Date:** 2026-09-24 (revised 2026-10-08 and 2026-10-18)
+**Date:** 2026-09-24 (revised 2026-10-08, 2026-10-18 and 2026-11-17)
 **Authors:** _to be named before acceptance_
 **Supersedes:** —
 
@@ -115,8 +115,8 @@ A resource is defined in the repository that controls when it is created, change
 `AWS::Cognito::UserPool`, no `AWS::Cognito::UserPoolClient` and no `COGNITO_` string. That has been the
 state since the base commit `fe564da` and holds at HEAD `e0b3dd3` (2026-09-27); the earlier public-client
 design that [ADR-003](ADR-003-authenticate-with-cognito-managed-login.md) replaces is no longer in the
-repository. `cdk-bff-subscriptions`, the public-entry repository and the backend services have no code yet;
-`cdk-bff-subscriptions` is registered in [`repos.md`](../repos.md) as a planned repository.
+repository. Since AVL-5 (2026-11-17, AVL-28) `cdk-bff-subscriptions` and the domain-services repository `cdk-modulith-core`
+have code and are registered in [`repos.md`](../repos.md); the public-entry repository does not exist yet.
 
 ### 2. SSM Parameter Store is the contract between repositories
 
@@ -144,14 +144,14 @@ repository. `cdk-bff-subscriptions`, the public-entry repository and the backend
   `/avila-labs/dev/web/dev-user-web-username` and `…-password`). Each repository renames them on its
   own branch (`web-subscriptions`: `refactor/AVL-2-ssm-paths-by-repo`):
 
-| Direction                                | Parameter                                                                                                                        | Owner                   |
-| ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | ----------------------- |
-| cdk-platform-infra publishes             | `/avila-labs/<env-slug>/cdk-platform-infra/dns/zone-id`, `/avila-labs/<env-slug>/cdk-platform-infra/dns/zone-name`               | `cdk-platform-infra`    |
-| web-subscriptions reads (`basicAuth` on) | `/avila-labs/development/web-subscriptions/basic-auth/username`, `…/password` (dev only)                                         | created by hand         |
-| web-subscriptions reads (proxy, target)  | `/avila-labs/<env-slug>/cdk-bff-subscriptions/api-url` — the BFF's base URL; not read since AVL-4 (proxy not rebuilt)            | `cdk-bff-subscriptions` |
-| web-subscriptions reads (`waf` on)       | `/avila-labs/<env-slug>/cdk-platform-infra/waf/amplify-web-acl-arn` — read in `us-east-1`                                        | `cdk-platform-infra`    |
-| web-subscriptions publishes              | `/avila-labs/<env-slug>/web-subscriptions/chocala-web-<app>-<env-slug>/amplify-app-id` (`<app>` is `landing` or `subscriptions`) | `web-subscriptions`     |
-| web-subscriptions publishes              | `/avila-labs/<env-slug>/web-subscriptions/chocala-web-<app>-<env-slug>/url`                                                      | `web-subscriptions`     |
+| Direction                                | Parameter                                                                                                                             | Owner                   |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- |
+| cdk-platform-infra publishes             | `/avila-labs/<env-slug>/cdk-platform-infra/dns/zone-id`, `/avila-labs/<env-slug>/cdk-platform-infra/dns/zone-name`                    | `cdk-platform-infra`    |
+| web-subscriptions reads (`basicAuth` on) | `/avila-labs/development/web-subscriptions/basic-auth/username`, `…/password` (dev only)                                              | created by hand         |
+| web-subscriptions reads (proxy)          | `/avila-labs/<env-slug>/cdk-bff-subscriptions/api-url` — the BFF's base URL; read again since AVL-5, `webApi` on in both environments | `cdk-bff-subscriptions` |
+| web-subscriptions reads (`waf` on)       | `/avila-labs/<env-slug>/cdk-platform-infra/waf/amplify-web-acl-arn` — read in `us-east-1`                                             | `cdk-platform-infra`    |
+| web-subscriptions publishes              | `/avila-labs/<env-slug>/web-subscriptions/chocala-web-<app>-<env-slug>/amplify-app-id` (`<app>` is `landing` or `subscriptions`)      | `web-subscriptions`     |
+| web-subscriptions publishes              | `/avila-labs/<env-slug>/web-subscriptions/chocala-web-<app>-<env-slug>/url`                                                           | `web-subscriptions`     |
 
 The `waf` read sits behind a flag that is off in both environments today, and the BFF URL read left the
 code with the AVL-4 rebuild (it returns with the proxy), so the web stack deploys with no producer in place
@@ -328,8 +328,9 @@ evolve without being blocked by its consumers.
 
 ## Impact
 
-With `waf` off and the proxy not rebuilt, the web stack deploys with no producer in place for them — and
-did. Rebuilding the proxy requires `cdk-bff-subscriptions` to have published its URL; enabling `waf` requires
+With `waf` off and, until AVL-5, the proxy not rebuilt, the web stack deployed with no producer in place
+for them. Rebuilding the proxy required `cdk-bff-subscriptions` to have published its URL, which it has
+done since AVL-5; enabling `waf` requires
 `cdk-platform-infra` to have published the web ACL ARN in `us-east-1` (and the account to be bootstrapped
 there). `cdk-platform-infra` must publish the Cognito parameters (`user-pool-id`, `domain`, …) before
 `cdk-bff-subscriptions` can deploy `lambda-auth`; `cdk-bff-subscriptions` creates its client secret in Secrets
