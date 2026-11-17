@@ -2,7 +2,7 @@
 type: reference
 scope: system-wide
 section_path: arc42/§11-risks
-last_updated: 2026-11-16
+last_updated: 2026-11-17
 status: needs-review
 tags: [risks, technical-debt, index]
 related_docs:
@@ -28,7 +28,6 @@ Known risks and technical debt across the system (arc42 §11), surfaced so they 
 | The login path crosses up to seven cold Lambda functions                                                    | Medium   | @avila-labs-dev/platform | open      | [`login-path-cold-start-chain.md`](login-path-cold-start-chain.md)                                             |
 | The identity mapping is split between the BFF and the modulith (direct table read, synchronous Lambda call) | Medium   | @avila-labs-dev/platform | open      | [`identity-ownership-crosses-repositories.md`](identity-ownership-crosses-repositories.md)                     |
 | Linking a new person to its identity is asynchronous, so the onboarding polls                               | Medium   | @avila-labs-dev/platform | open      | [`person-identity-link-eventual-consistency.md`](person-identity-link-eventual-consistency.md)                 |
-| `cdk-bff-subscriptions` registers the modulith's HTTP routes                                                | Medium   | @avila-labs-dev/platform | open      | [`modulith-routes-registered-by-bff.md`](modulith-routes-registered-by-bff.md)                                 |
 | The web's Cognito app client is not protected against replacement                                           | Medium   | @avila-labs-dev/platform | open      | [`cognito-app-client-not-retained.md`](cognito-app-client-not-retained.md)                                     |
 | `cdk-modulith-core` has no CI/CD and `cdk-platform-infra` is deployed by hand                               | Medium   | @avila-labs-dev/platform | open      | [`modulith-and-platform-without-continuous-delivery.md`](modulith-and-platform-without-continuous-delivery.md) |
 | The session authorizer's cache key multiplies invocations and must never serve organization routes          | Medium   | @avila-labs-dev/platform | open      | [`session-authorizer-cache-key.md`](session-authorizer-cache-key.md)                                           |
@@ -41,6 +40,7 @@ Known risks and technical debt across the system (arc42 §11), surfaced so they 
 | The delivery pipeline to AWS has never been executed end to end — verified run                              | Low      | @avila-labs-dev/platform | mitigated | [`aws-pipeline-never-executed.md`](aws-pipeline-never-executed.md)                                             |
 | Custom-domain behaviour in Amplify is unverified across accounts — verified                                 | Low      | @avila-labs-dev/platform | mitigated | [`amplify-domain-behaviour-unverified.md`](amplify-domain-behaviour-unverified.md)                             |
 | Next.js and TypeScript are pinned to the majors Amplify Hosting supports                                    | Low      | @avila-labs-dev/platform | accepted  | [`next-version-pinned-by-amplify.md`](next-version-pinned-by-amplify.md)                                       |
+| `cdk-bff-subscriptions` registers the modulith's HTTP routes                                                | Low      | @avila-labs-dev/platform | open      | [`modulith-routes-registered-by-bff.md`](modulith-routes-registered-by-bff.md)                                 |
 | `GET /v1/identities/me` calls Cognito's admin API on every request                                          | Low      | @avila-labs-dev/platform | open      | [`cognito-admin-api-on-request-path.md`](cognito-admin-api-on-request-path.md)                                 |
 | `web-subscriptions` and `cdk-bff-subscriptions` depend on each other through SSM                            | Low      | @avila-labs-dev/platform | open      | [`web-bff-ssm-dependency-cycle.md`](web-bff-ssm-dependency-cycle.md)                                           |
 | Leaving Cognito gets harder with every user; settle the identity provider early                             | Low      | @avila-labs-dev/platform | open      | [`identity-provider-lock-in.md`](identity-provider-lock-in.md)                                                 |
