@@ -2,7 +2,7 @@
 type: adr
 scope: system-wide
 section_path: arc42/§9-decisions
-last_updated: 2026-11-17
+last_updated: 2026-11-18
 status: proposed
 authors: []
 tags:
@@ -49,6 +49,11 @@ related_docs:
 > Decisions 1–4, 6a, 6b, 6c and 6d below were agreed by the author during that session. Decisions 5,
 > 6e, 6f and 7 are recommendations awaiting the author. A named human must own this record — verify
 > every claim and fill **Authors** — before it is accepted (ADR-015).
+>
+> **Revised on 2026-11-18** (still `proposed`), with the author: decision 6j records how each API
+> entry creates and reads identities — in-process, through the shared `auth` library — and
+> Alternatives E to H record the options rejected for it. The identity operation is named
+> `create_identity` (idempotent); it was `ensure_identity`.
 
 ## Overview
 
@@ -150,7 +155,8 @@ confirmed it in the code.
      refresh and logout) and the session authorizer. _Agreed 2026-11-16._
    - b. **The identity mapping (IdP subject → `identityId`) belongs to the auth component**, shared by
      the web's token handler and, later, the mobile entry's authorizer.
-     - The callback calls an idempotent `ensure_identity(sub)`, a conditional put, in its own function.
+     - The callback calls `create_identity(sub)` inside the `auth` function, never in a separate
+       Lambda. It is idempotent: a conditional put that creates the row or returns the existing one.
      - It writes `personId`, derived once, into the identity row, so a future second identity can point
        at the same person.
      - _Agreed 2026-11-16._ It amends ADR-012's ownership of `identities` once implemented.
@@ -219,10 +225,28 @@ confirmed it in the code.
      - Details:
        [`risks/modulith-and-platform-without-continuous-delivery.md`](../risks/modulith-and-platform-without-continuous-delivery.md),
        [`risks/cognito-default-email-limit.md`](../risks/cognito-default-email-limit.md).
+   - j. **Every API entry creates and reads identities in-process, through the shared `auth`
+     library.** _Agreed 2026-11-18._
+     - **Web.** The `auth` function's callback calls `create_identity` at sign-in. The session and
+       organization authorizers read identities with the same library.
+     - **Mobile, when it is built.** The app signs in with Cognito directly
+       ([ADR-007](ADR-007-api-entries-cloudfront-waf-http-apis.md) open item 4), so no callback of ours
+       sees its first sign-in. The public API's authorizer calls `create_identity` when the identity is
+       missing — only that first request writes — and builds the user context with the same library.
+     - **No entry invokes another entry's function.** The public entry never calls the web's `auth`
+       function. Its role reads and conditionally writes `identities` and reads memberships; it has
+       nothing of the web's client secret, KMS key or `sessions`.
+     - **No copied code.** The library owns the `identities` schema: key format and attributes. A schema
+       change stays backward-compatible, so each entry upgrades on its own schedule.
+     - **How the library is shared** follows where the public entry lives (ADR-007 open item 1):
+       imported from the workspace if it is a stack of `cdk-bff-subscriptions`, or a pinned, versioned
+       dependency if it has a repository of its own.
+     - **Why no other shape.** Every alternative adds a function to a sign-in path, couples
+       repositories, or recreates today's separate identity function (Alternatives E to H).
    - **Implementation tickets.** Everything decided on 2026-11-16/17 is broken into tickets AVL-9 to
      AVL-41, tracked in the improvement tracker artifact and as GitHub issues in each repository.
      AVL-36 to AVL-39 make the WAF activatable; AVL-40 records the owner's decisions of 2026-11-17;
-     AVL-41 aligns the worktree script. Each actionable ticket has a worktree under
+     AVL-41 aligns the worktree script; AVL-42 records decision 6j. Each actionable ticket has a worktree under
      `.development/worktrees/<repo>/<branch>` of its repository, with its plan in `docs/features/`.
      Blocked tickets get their worktree when unblocked.
 7. **Real-time push to clients** (direction, recorded so it is not forgotten). The first use is
@@ -283,6 +307,50 @@ confirmed it in the code.
 - **Rejected because:** The chains disappear when ownership is fixed (decision 6), and Step Functions is
   kept for real long-running processes (decision 5).
 
+### Alternative E: A Cognito trigger creates the identity for every client
+
+- **Description:** A Lambda trigger on the user pool, for example post-confirmation, writes the identity
+  row whichever client signs in.
+- **Pros:** One creation point for every client: web, mobile, a desktop app or a chat app. The entries
+  only read.
+- **Cons:**
+  - It is one more Lambda on the sign-in path. Cognito invokes it synchronously, so its cold start is
+    the user's wait: once per person at sign-up, or at every sign-in, depending on the trigger.
+  - Triggers are configured on the user pool, which `cdk-platform-infra` owns. Wiring a function of the
+    auth component into it couples the two repositories.
+  - Which triggers fire on a federated sign-in would have to be verified first.
+- **Rejected because:** It adds a function and a cross-repository coupling to replace one conditional
+  write the entries already do in-process (6j).
+
+### Alternative F: A registration route each client calls after signing in
+
+- **Description:** An identity-only route, such as `POST /v1/identities`, creates the row; the
+  authorizers only read.
+- **Pros:** Creation is an ordinary, visible route.
+- **Cons:**
+  - On the public API the route needs a function. The web's `auth` function would give the mobile
+    entry the web's permissions; a new function is today's separate `create_identity` Lambda again,
+    called by the client instead of by the callback.
+  - Every client must remember to call it, and its other routes fail until it does.
+- **Rejected because:** It recreates the shape decision 6b removes.
+
+### Alternative G: The mobile entry calls the web's `auth` function
+
+- **Description:** The public authorizer invokes the web's function to create or read identities.
+- **Pros:** No shared library.
+- **Cons:** A synchronous Lambda-to-Lambda call, and the mobile entry would depend on the web's
+  availability and get its permissions.
+- **Rejected because:** It breaks decision 2.
+
+### Alternative H: Each entry keeps its own copy of the identity code
+
+- **Description:** The public entry reimplements the identity mapping and the user context.
+- **Pros:** No dependency between the entries.
+- **Cons:** Two implementations of the key format drift apart.
+- **Rejected because:** It is the coupling
+  [`risks/identity-ownership-crosses-repositories.md`](../risks/identity-ownership-crosses-repositories.md)
+  describes, duplicated.
+
 ## Consequences
 
 ### Positive
@@ -292,6 +360,7 @@ confirmed it in the code.
 - The person link, its pipe and the web's polling disappear.
 - One deployable decides each user-facing invariant.
 - Adding an endpoint touches one repository.
+- Creating an identity adds no function to any sign-in path, web or mobile (6j).
 
 ### Negative
 
@@ -299,6 +368,8 @@ confirmed it in the code.
   case.
 - A deployment ships the whole module.
 - Boundaries inside a function depend on import-linter discipline in CI.
+- The `auth` library is a contract between entries: its schema changes must stay backward-compatible,
+  and it needs versioning once the public entry has a repository of its own.
 
 ### Constraints Introduced
 
@@ -309,6 +380,8 @@ confirmed it in the code.
   in-process call. Never through an event.
 - Modules call each other only through the callee's `api.py` facade, enforced by import-linter.
 - Events carry `orgId` and `correlationId`, and every consumer is idempotent.
+- Every API entry creates and reads identities in-process through the shared `auth` library. No entry
+  invokes another entry's function, and none keeps its own copy of the identity code.
 - A repository never writes another repository's table. It never reads one either, except for the
   authorization lookups an authorizer needs, published in SSM.
 

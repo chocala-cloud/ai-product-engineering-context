@@ -2,7 +2,7 @@
 type: bdr
 scope: business
 section_path: business-decisions
-last_updated: 2026-11-17
+last_updated: 2026-11-18
 status: proposed
 tags: [kudos, mobile, ux, slack, teams, channels, notifications, realtime]
 related_docs:
@@ -120,7 +120,8 @@ on a phone, and writing a message, when wanted, to be just as easy.
 - [ADR-007](../decisions/ADR-007-api-entries-cloudfront-waf-http-apis.md) — the public entry for the
   mobile app.
 - [ADR-017](../decisions/ADR-017-function-granularity-and-cross-boundary-communication.md) — real-time
-  push (decision 7) and the auth component shared with the mobile entry (decision 6b).
+  push (decision 7), the auth component shared with the mobile entry (decision 6b), and how the mobile
+  entry creates its users' identities: in-process with the shared `auth` library (decision 6j).
 - _To be written:_ the mobile sign-in, push notifications, and the Slack and Teams apps.
 
 ## References

@@ -48,8 +48,12 @@ schema change there breaks sign-in.
     the mobile entry's authorizer
     ([ADR-017](../decisions/ADR-017-function-granularity-and-cross-boundary-communication.md) decision 6b,
     agreed 2026-11-16).
-  - Create identities with an idempotent `ensure_identity(sub)` (a conditional put) inside the auth
+  - Create identities with an idempotent `create_identity(sub)` (a conditional put) inside the auth
     function.
+  - Let the mobile entry's authorizer use the same `auth` library in-process, never the web's function,
+    and keep the library the single owner of the table's schema
+    ([ADR-017](../decisions/ADR-017-function-granularity-and-cross-boundary-communication.md) decision 6j,
+    agreed 2026-11-18).
   - Write the derived `personId` into the row once.
   - Backfill ADR-012 decisions 5 and 12, and
     [`data-models/identity.md`](../data-models/identity.md), when implemented.

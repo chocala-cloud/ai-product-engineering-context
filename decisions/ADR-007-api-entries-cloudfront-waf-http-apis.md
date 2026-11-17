@@ -2,7 +2,7 @@
 type: adr
 scope: system-wide
 section_path: arc42/§9-decisions
-last_updated: 2026-11-17
+last_updated: 2026-11-18
 status: proposed
 authors: []
 tags:
@@ -581,6 +581,10 @@ Still open:
    what the onboarding needs before a session is still to be listed.
 4. The mobile sign-in: presumably Cognito directly, with PKCE and a public native client, and no
    `lambda-auth`. It is decided with the mobile app, in ADR-003's successor or a new ADR.
+   _Partly answered on 2026-11-18 by
+   [ADR-017](ADR-017-function-granularity-and-cross-boundary-communication.md) decision 6j:_ the public
+   API's authorizer creates a mobile-first person's identity in-process with the shared `auth`
+   library, and never invokes the web's `auth` function.
 5. **The Amplify reverse-proxy test, run before any other work on the web entry.** It must show that the
    following traverse the `/api/<*>` rewrite of an SSR app, and what source address the API sees:
    - the WAF-inserted `x-amzn-waf-origin-verify`;
