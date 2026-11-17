@@ -207,7 +207,7 @@ remain separate functions.
 - **`identities.personId` is written by `svc-identity` on an event from `svc-person`** — the owner still
   writes its own table; the event is how it learns.
 - **`persons.personId` is derived, not random.** It keeps the 48-bit timestamp of `identityId` and takes
-  its 80 random bits from `SHA-256("person:" + identityId)`, so every `POST /v1/me` of one identity
+  its 80 random bits from `SHA-256("person:" + identityId)`, so every `POST /v1/people` of one identity
   computes the same key and a conditional put admits only one person. `persons` stores `identityId` too,
   to tell a retry (same identity: return the person) from a hash collision (fail and alert)
   ([ADR-012](../decisions/ADR-012-organizations-resolved-by-authorizers.md) decision 3).

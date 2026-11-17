@@ -44,7 +44,7 @@ the user context, memberships, Cedar policies, audit.
 | Field                    | Business Meaning                                             | Constraints                                                                                    |
 | ------------------------ | ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- |
 | `personId`               | The person's identity in the platform                        | Required; ULID derived from `identityId`, never sequential; immutable; never the Cognito `sub` |
-| `identityId`             | The identity that created this person                        | Required; immutable; tells a repeated `POST /v1/me` from a hash collision                      |
+| `identityId`             | The identity that created this person                        | Required; immutable; tells a repeated `POST /v1/people` from a hash collision                  |
 | `email`                  | Contact email, pre-filled from the identity used to register | Required; contact data — uniqueness as a credential belongs to the identity                    |
 | `name`                   | How the person is addressed                                  | Required — the mandatory datum of the first onboarding screen; editable                        |
 | `phone`, …               | Contact and profile data the product needs                   | Optional; collected after onboarding, never from Cognito attributes                            |
@@ -53,9 +53,9 @@ the user context, memberships, Cedar policies, audit.
 
 ## State Lifecycle
 
-Created `active` by `POST /v1/me`, with the mandatory data already given — there is no `incomplete`
-state. A repeated `POST /v1/me` by the same identity returns the existing person instead of creating
-another. Suspension, deletion and data-retention rules are not decided.
+Created `active` by `POST /v1/people`, with the mandatory data already given — there is no `incomplete`
+state. A repeated `POST /v1/people` by the same identity returns the existing person instead of creating
+another (decided; not built yet — see _Where It Lives_). Suspension, deletion and data-retention rules are not decided.
 
 ## Business Rules
 
@@ -100,11 +100,13 @@ an EventBridge Pipe, which the `identity` module consumes to link the identity
 ([`repos/cdk-modulith-core/ARCHITECTURE.md`](../repos/cdk-modulith-core/ARCHITECTURE.md)). No route reads
 or updates a person yet.
 
+**Decided, not built yet** (confirmed by the owner on 2026-11-17): a repeated create by the same
+identity must return the existing person. Until that change ships the code answers `409 Conflict`, and the
+web treats `409` as "already created" and carries on. The routes that read and update one's own person
+are not named or built yet.
+
 **Where the code differs from this page**, for the human curating it:
 
-- The route is `POST /v1/people`, not `POST /v1/me`; `PATCH /v1/me` and `GET /v1/me` do not exist.
-- A repeated create by the same identity answers `409 Conflict` instead of returning the existing person;
-  the web treats `409` as "already created" and carries on.
 - The model holds more than `name`: `firstName` and `nationality` are required with `email`, and
   `middleName`, `lastName`, `salutation`, `birthDate`, `gender`, `locale`, `externalId`, travel documents,
   phones and addresses are optional

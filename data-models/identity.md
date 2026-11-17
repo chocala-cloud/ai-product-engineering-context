@@ -103,7 +103,6 @@ point-in-time recovery and `RETAIN`
 
 - The link checks "no `personId` yet" in the use case; the write itself is conditional only on the row
   existing, so two concurrent links are not excluded by DynamoDB.
-- The route is `GET /v1/identities/me`, not `/v1/me`.
 
 [ADR-017](../decisions/ADR-017-function-granularity-and-cross-boundary-communication.md) decisions 6b and
 6d move the identity mapping to the auth component in `cdk-bff-subscriptions` and store the email on this

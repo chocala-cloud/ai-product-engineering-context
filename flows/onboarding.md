@@ -96,7 +96,7 @@ The phone field and the done page were dropped from the screens (ADR-013).
 | `web-subscriptions`     | Middleware redirects to login; screens for person, organization, invitations; derives the next step       |
 | `cdk-bff-subscriptions` | `lambda-auth` (login, callback, refresh, logout, `GET /auth/session`), the session authorizer, `sessions` |
 | `svc-identity`          | `identities`; `Register` invoked by `lambda-auth`; consumes `person.created`                              |
-| `svc-person`            | `persons`; `POST /v1/me`; emits `person.created`                                                          |
+| `svc-person`            | `persons`; `POST /v1/people`; emits `person.created`                                                      |
 | `svc-organizations`     | `organizations`, `memberships`, `invitations`; creates the organization, invites, accepts                 |
 | `cdk-platform-infra`    | The User Pool and managed-login domain; the event bus                                                     |
 
@@ -144,7 +144,7 @@ platform's Amplify web ACL is associated and inserts the origin header.
 
 **Create the person and the organization (one screen, two requests)**
 
-8. `POST /api/v1/me { name }` — identity-only route (cookie; context `{ identityId }`, no person yet).
+8. `POST /api/v1/people { name }` — identity-only route (cookie; context `{ identityId }`, no person yet).
    `svc-person` derives `personId` from `identityId` and writes `persons[personId]` (with `identityId`) only
    if that key does not exist yet; a repeated request returns the existing person. The insert emits
    **`person.created { personId, identityId }`** on the platform bus, from the table's stream. The app
@@ -199,7 +199,7 @@ scope: self, status: active }` in one `TransactWriteItems`, emits `organization.
 | 2–4  | Cognito `/oauth2/authorize`, `/oauth2/token` ([`integrations/amazon-cognito.md`](../integrations/amazon-cognito.md)) | authorization code, tokens (read once)                                    | client secret + PKCE                       |
 | 5    | `svc-identity` `Register` (Lambda invoke)                                                                            | `sub`, claims → `identityId`                                              | `lambda-auth`'s role                       |
 | 7    | `GET /auth/session` (`cdk-bff-subscriptions`), `GET /v1/me/memberships`                                              | identity, person presence; memberships                                    | session cookie                             |
-| 8    | `POST /v1/me`                                                                                                        | name → `personId`; event `person.created`                                 | cookie; context `{ identityId }`           |
+| 8    | `POST /v1/people`                                                                                                    | name → `personId`; event `person.created`                                 | cookie; context `{ identityId }`           |
 | 10   | `POST /v1/organizations`                                                                                             | name, slug, time zone → `orgId`, `slug`; company admin membership; events | cookie; context `{ identityId, personId }` |
 | 12   | `POST /v1/organizations/{orgId}/invitations`                                                                         | channel, address, role → invitation; email sent                           | cookie + `X-Org`; owner role               |
 | 13   | `POST /v1/invitations/{token}/accept`                                                                                | token → membership                                                        | cookie; verified email in context          |

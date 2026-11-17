@@ -35,13 +35,17 @@ related_docs:
 # ADR-013: Onboarding is user-driven and synchronous — a person exists only when the human provides their data; what has one correct answer (the free subscription) is provisioned asynchronously from the organization's creation event
 
 **Status:** Proposed
-**Date:** 2026-09-29
+**Date:** 2026-09-29 (revised 2026-11-17)
 **Authors:** _to be named before acceptance_
 **Supersedes:** —
 
 > AI-drafted on 2026-09-29 from the author's decisions of 2026-09-28/29 and a short review of the industry
 > guidance cited under _References_. A named human must own this record — verify every claim and fill
 > **Authors** — before it is accepted (ADR-015).
+>
+> **Revised on 2026-11-17 for AVL-28** (still `proposed`): the routes follow the code built in AVL-5 —
+> the person is created by **`POST /v1/people`** (it was `POST /v1/me`) and the identity is read by
+> **`GET /v1/identities/me`**. The routes that read and update one's own person are not named yet.
 
 ## Overview
 
@@ -79,12 +83,12 @@ the billing integration starts at the plan picker, not at sign-up.
 
 1. **Every provisioning step is a user request, served synchronously by its owner.** Registration creates
    an identity (`svc-identity`, [ADR-012](ADR-012-organizations-resolved-by-authorizers.md)); the first
-   screen after registration creates the person (`POST /v1/me`, `svc-person`) and the organization with
+   screen after registration creates the person (`POST /v1/people`, `svc-person`) and the organization with
    its `org_admin` membership (`POST /v1/organizations`, `svc-organizations`); invitations create memberships on
    acceptance. Each write is one request with a visible result the user can retry; the only thing that
    runs in the background is what the write implies with certainty (decision 3).
 2. **A person exists only once the human provides their mandatory data.** Registration returns an
-   identity without a person; the person is created by `POST /v1/me`. There is no `incomplete` person: if
+   identity without a person; the person is created by `POST /v1/people`. There is no `incomplete` person: if
    the record exists, the mandatory data was given. **What is mandatory is minimal**: the person's name
    and the company's name, in one screen; everything else (phone, role, size, tax data) is collected
    later, where it is needed — tax and billing details by the payment provider at upgrade.
@@ -194,7 +198,7 @@ the billing integration starts at the plan picker, not at sign-up.
 
 - No workflow, queue or scheduled job creates persons, organizations, memberships or billing accounts on
   a user's behalf; each is created by a user request, by its owner.
-- A person is created only through `POST /v1/me` with the mandatory data; no `incomplete` state exists.
+- A person is created only through `POST /v1/people` with the mandatory data; no `incomplete` state exists.
 - Every organization has exactly one current subscription; the `free` one is provisioned by
   `svc-subscriptions` from `organization.created`, idempotently, and a missing row is read as `free` /
   `active` only during that window. No billing account exists before an upgrade.

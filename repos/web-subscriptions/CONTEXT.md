@@ -345,11 +345,9 @@ that needs a build script must be approved with `pnpm approve-builds` (it lands 
    `cdk-bff-subscriptions`, `deploy-prod` branch) is written in the author's **local, unversioned** learning
    notes inside the repository's git-ignored `docs/` folder. The proposed ADRs in
    [`decisions/README.md`](../../decisions/README.md) now carry it; accept them before those notes are lost.
-4. The Amplify reverse proxy has not been proven to carry `Cookie`, `Set-Cookie` and `X-Forwarded-For`
-   on an SSR app — [`risks/amplify-proxy-cookie-passthrough-unverified.md`](../../risks/amplify-proxy-cookie-passthrough-unverified.md).
-   Since AVL-5 the sign-in runs through the rebuilt rule in both environments, so the cookie half has
-   been exercised in practice; the curator should confirm it and record whether `X-Forwarded-For` and the
-   WAF-inserted header still need the echo test.
+4. _Closed 2026-11-17:_ the owner confirmed on 2026-11-17 that the echo test was run and passed: the Amplify reverse proxy carries what the design needs on an SSR
+   app — [`risks/amplify-proxy-cookie-passthrough-unverified.md`](../../risks/amplify-proxy-cookie-passthrough-unverified.md)
+   (mitigated).
 5. The stacks, parameters and secrets were read from the AWS accounts on 2026-10-12; the prod deploy
    role's grant on `/avila-labs/production/web-subscriptions/*` was updated by the author that day (not
    read from IAM here). The GitHub side — the `production` environment's branch and tag policy, the

@@ -41,7 +41,7 @@ related_docs:
 # ADR-007: Expose the platform API as API Gateway HTTP APIs — the web API reached only through the Amplify apps' `/api/*` proxy, with the origin header inserted by Amplify's WAF, and a CloudFront + WAF public entry `api.<zone>` reserved for the mobile app
 
 **Status:** Proposed
-**Date:** 2026-09-24 (revised 2026-09-29, 2026-10-08 and 2026-10-18)
+**Date:** 2026-09-24 (revised 2026-09-29, 2026-10-08, 2026-10-18 and 2026-11-17)
 **Authors:** _to be named before acceptance_
 **Supersedes:** —
 
@@ -66,6 +66,11 @@ related_docs:
 >   authorizer results (decision point 5).
 >
 > AI-drafted from the AWS documentation; nothing is in code yet (ADR-015).
+>
+> **Revised on 2026-11-17 for AVL-28** from the code of `cdk-bff-subscriptions` (`e74c30d`) and
+> `web-subscriptions` (`a591e7a`): the subscriptions app's `/api/*` rule is back and on (decision 3); the
+> authorizer IDs take the names of ADR-017 — `session` today, `org` and `origin` later — and none is
+> published yet (decisions 2 and 5); the proxy test passed (open item 5).
 
 ## Overview
 
@@ -174,11 +179,19 @@ mitigated).
      construct name `addTwinRoute()` is pending confirmation. The entry repositories own the APIs and
      their authorizers, never the routes.
    - **How a service registers a route in the web API** (decided 2026-10-18):
-     - `cdk-bff-subscriptions` publishes in SSM the API id and the ids of its authorizers:
+     - `cdk-bff-subscriptions` publishes in SSM the API id and the ids of its authorizers, named after
+       the authorizers in its code
+       ([ADR-017](ADR-017-function-granularity-and-cross-boundary-communication.md) decisions 6e and 6h):
        - `/avila-labs/<env-slug>/cdk-bff-subscriptions/web-api/api-id`;
-       - `/avila-labs/<env-slug>/cdk-bff-subscriptions/web-api/origin-authorizer-id`;
-       - `/avila-labs/<env-slug>/cdk-bff-subscriptions/web-api/session-authorizer-id`;
-       - `/avila-labs/<env-slug>/cdk-bff-subscriptions/web-api/session-org-authorizer-id`.
+       - `/avila-labs/<env-slug>/cdk-bff-subscriptions/web-api/session-authorizer-id`, for the `session`
+         authorizer, the only one in code (AVL-5);
+       - later `/avila-labs/<env-slug>/cdk-bff-subscriptions/web-api/org-authorizer-id`, for the
+         organization authorizer, and `/avila-labs/<env-slug>/cdk-bff-subscriptions/web-api/origin-authorizer-id`,
+         once the WAF enforces.
+
+       None is published yet: on 2026-11-17 the code publishes only `api-url`, and the IDs arrive with
+       ticket AVL-15. Until then `cdk-bff-subscriptions` creates the modulith's routes itself.
+
      - The service's own stack imports the API and the chosen authorizer (`HttpApi.from_http_api_attributes`,
        `HttpAuthorizer.from_http_authorizer_attributes` in CDK). It then creates the route, the Lambda
        integration and the invoke permission. The route lives and dies with the service.
@@ -189,11 +202,12 @@ mitigated).
      - The `$default` stage deploys automatically, so a service's new route goes live without
        redeploying `cdk-bff-subscriptions`. This is to be verified with the first route created from
        another stack.
+
 3. **The web entry is the Amplify proxy, with no CloudFront of our own.**
    - Both Amplify apps own an Amplify Hosting rewrite rule `/api/<*>` → `<web API URL>/<*>`, with status
-     `200`. The subscriptions app's rule was in
-     `${AVILA_REPOS_ROOT}/web-subscriptions/infra/lib/stacks/web-stack.ts` behind `webApi.enabled` until the
-     AVL-4 rebuild (2026-10-12) dropped it; both rules are target today.
+     `200`. The subscriptions app's rule is in
+     `${AVILA_REPOS_ROOT}/web-subscriptions/infra/lib/stacks/web-stack.ts` behind `webApi.enabled`, on in both
+     environments since AVL-5 (2026-11-08); the landing's rule is still target.
    - `<web API URL>` is the HTTP API's **default `execute-api` endpoint**, published by `cdk-bff-subscriptions` in SSM
      ([ADR-002](ADR-002-cross-repo-contracts-via-ssm-parameter-store.md)) and read by the web stack at
      deploy time. It is never a custom domain.
@@ -232,9 +246,12 @@ mitigated).
        user context, and revalidates the session with Cognito inline once an hour
        ([ADR-003](ADR-003-authenticate-with-cognito-managed-login.md) decision 7). It guards every route
        that needs a session.
-       - It is one Lambda function attached as **two authorizers**: `session` for identity-only and
-         person-scoped routes, `session-org` for organization-scoped routes.
-       - Their identity sources are the cookie and `$context.routeKey`; `session-org` adds `X-Org`.
+       - **In code (AVL-5)** there is one authorizer, `session`, for the identity-only and person-scoped
+         routes. Its identity sources are the cookie and `$context.routeKey`, and it does not check the
+         header yet.
+       - [ADR-017](ADR-017-function-granularity-and-cross-boundary-communication.md) decision 6h keeps
+         `session` keyed on the cookie only and adds a separate **organization authorizer**, `org`, for
+         organization-scoped routes, keyed on the cookie and `X-Org`.
          HTTP API caches an authorizer's result **for every route of the API** unless the route key is
          an identity source, and a missing identity source is a `401` without invoking the Lambda. So
          `X-Org` can be an identity source only on routes that always carry it.
@@ -571,6 +588,7 @@ Still open:
    - `X-Forwarded-For`.
 
    See [`risks/amplify-proxy-cookie-passthrough-unverified.md`](../risks/amplify-proxy-cookie-passthrough-unverified.md).
+   **Done:** the owner confirmed on 2026-11-17 that the echo test was run and passed; the design stands.
    If the header does not survive, the fallback is Alternative F; if the cookies do not, it is the
    author's web gateway variant on `api.app.<zone>`, with a `__Secure-` cookie and single-origin CORS.
 
@@ -581,7 +599,7 @@ Still open:
 
 ## Next Steps
 
-- Run the Amplify proxy test before any other work on the web entry (open item 5).
+- ~~Run the Amplify proxy test before any other work on the web entry (open item 5).~~ Done: the test passed (confirmed 2026-11-17).
 - Register the public-entry repository in [`repos.md`](../repos.md) when the mobile app starts (open
   item 1).
 - Define the user context contract shared with ADR-003 and ADR-009.

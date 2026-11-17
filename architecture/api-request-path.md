@@ -101,7 +101,7 @@ Prose first ([ADR-006](../methodology/ADR-006-writing-conventions.md)); the diag
   - to the subscriptions app, with the cookie;
   - to the landing, with anonymous reads only.
 
-  It is the same origin for the browser, so the `__Host-` cookie travels and there is no CORS. This hop is the one AWS does not document for an SSR app. It must be proven before the flag is switched on: the cookies, `X-Forwarded-For` **and the WAF-inserted origin header** have to survive it ([`risks/amplify-proxy-cookie-passthrough-unverified.md`](../risks/amplify-proxy-cookie-passthrough-unverified.md)).
+  It is the same origin for the browser, so the `__Host-` cookie travels and there is no CORS. This hop is the one AWS does not document for an SSR app. It must be proven before the flag is switched on: the cookies, `X-Forwarded-For` **and the WAF-inserted origin header** have to survive it ([`risks/amplify-proxy-cookie-passthrough-unverified.md`](../risks/amplify-proxy-cookie-passthrough-unverified.md)). Proven: the owner confirmed on 2026-11-17 that the echo test was run and passed.
 
 - **The web entry.** The HTTP API · web has no CloudFront and no custom domain ([ADR-007](../decisions/ADR-007-api-entries-cloudfront-waf-http-apis.md)). Every route has an authorizer that declares the origin header as an identity source, so a request without it gets `401` before any Lambda runs.
   - `/auth/*` and the anonymous reads go through the **origin authorizer**. `/auth/*` then reaches `lambda-auth`.
@@ -218,7 +218,7 @@ flowchart LR
 
 - **Open items** live in the decisions:
   - [ADR-003](../decisions/ADR-003-authenticate-with-cognito-managed-login.md): user context, session standard, local sign-in.
-  - [ADR-007](../decisions/ADR-007-api-entries-cloudfront-waf-http-apis.md): anonymous routes, the proxy test including the WAF-inserted header, the mobile repository. Where the web secret is stored was settled on 2026-10-08 (Secrets Manager, `avila-labs/<env-slug>/cdk-platform-infra/waf/origin-verify`).
+  - [ADR-007](../decisions/ADR-007-api-entries-cloudfront-waf-http-apis.md): anonymous routes and the mobile repository; the proxy test passed (confirmed 2026-11-17). Where the web secret is stored was settled on 2026-10-08 (Secrets Manager, `avila-labs/<env-slug>/cdk-platform-infra/waf/origin-verify`).
   - [ADR-009](../decisions/ADR-009-authorization-with-cedar-policies.md): policy location.
   - [ADR-010](../decisions/ADR-010-waf-per-entry.md): the ownership split and the `api.*` entry's rule set. The Amplify ACL's rule groups and the dev allowlist scope (it covers the dev landing too) were settled on 2026-10-08.
 

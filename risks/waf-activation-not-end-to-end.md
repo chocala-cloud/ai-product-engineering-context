@@ -61,8 +61,9 @@ basis.
    web stack also defines no Amplify SSR compute role that could read the secret ([ADR-016](../decisions/ADR-016-nextjs-server-is-the-web-view-bff.md) open
    item 1). The SSR must keep calling the API directly: through its own `/api/*`, every SSR call would
    share Amplify's egress IPs and trip the per-IP limit.
-3. **Nobody has checked that the WAF's header survives the rewrite**
-   ([`risks/amplify-proxy-cookie-passthrough-unverified.md`](amplify-proxy-cookie-passthrough-unverified.md)).
+3. ~~**Nobody has checked that the WAF's header survives the rewrite.**~~ Addressed: the owner confirmed on 2026-11-17 that the echo test was run and passed
+   ([`risks/amplify-proxy-cookie-passthrough-unverified.md`](amplify-proxy-cookie-passthrough-unverified.md),
+   mitigated). With the WAF off, the header reaches production only once the ACL is switched on.
 4. **The rate rule has no scope-down.** Static assets, React Server Component prefetches and offices
    behind one NAT all count against it.
 5. **There is no count-mode rollout.** Every rule blocks from the first day.
