@@ -1,0 +1,178 @@
+---
+type: bdr
+scope: business
+section_path: business-decisions
+last_updated: 2026-11-17
+status: proposed
+tags:
+  [
+    pricing,
+    plans,
+    freemium,
+    seats,
+    add-ons,
+    integrations,
+    rewards,
+    kudos,
+    quota,
+  ]
+related_docs:
+  [
+    business-decisions/README.md,
+    business-decisions/BDR-001-kudos-recognition-rules.md,
+    business-decisions/BDR-002-roles-and-paying-entity.md,
+    business-decisions/BDR-004-mobile-first-kudos-and-chat-channels.md,
+    decisions/ADR-013-onboarding-user-driven-free-tier.md,
+    decisions/ADR-014-subscriptions-and-billing-boundary.md,
+    decisions/ADR-015-kudos-service-and-tables.md,
+    decisions/ADR-017-function-granularity-and-cross-boundary-communication.md,
+  ]
+---
+
+# BDR-003: Plans are priced per person; only the free plan caps kudos; integrations and rewards are add-ons
+
+**Status:** Proposed
+**Date:** 2026-11-17
+**Supersedes:** —
+
+> AI-drafted on 2026-11-17 from the author's decisions of that day and a search of 2026 recognition
+> pricing. Decisions 1–3 were taken by the author. The price anchors (decision 4) and the rewards
+> direction (decision 5) are proposals to validate with customers. Prices come from aggregators and vendor
+> blogs; verify before relying on them.
+
+## Context
+
+The platform is product-led: a company finds it, tries it free with a few colleagues and upgrades if it
+earns it ([ADR-013](../decisions/ADR-013-onboarding-user-driven-free-tier.md)). Kudos are already limited
+by a quota each organization configures
+([BDR-001](BDR-001-kudos-recognition-rules.md) rule 5). What was open was what a plan sells. The catalogue
+and its limits are ADR-014's open item 4.
+
+**How the market prices recognition (2026).** Recognition and engagement products price **per person and
+month**. None found uses the number of recognitions as the price lever; how much people recognise each
+other is the customer's policy.
+
+| Segment                                   | Examples                                                                                                                                                                | Price per person and month        |
+| ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
+| Recognition inside Slack or Teams         | Matter (free, $1, $3), HeyTaco ($3, $5), Disco ($3), Bonusly ($3, or $5 with AI; free for very small teams)                                                             | **$1–3**, with $5 at the top tier |
+| Recognition with rewards                  | Applauz ($3.75–6.50), Nectar ($5–6), Guusto ($4–6 per sender, or a flat $125–150 a month), Assembly ($2–5 plus rewards), Motivosity (quote, $3,000 a year minimum)      | **$3–6**                          |
+| Engagement and performance suites         | Lattice (from $4, $4,000 a year minimum), 15Five ($4 / $10–11 / $16), Culture Amp (about $5–9), Leapsome ($3–8)                                                         | **$4–16**                         |
+| Spanish HR suites (the local competition) | Factorial (from €5.5), Sesame (€4.75–8, 15-person minimum), Kenjo (€5.40–6, €10 Growth), Nailted (annual licence per employee, quoted; recognition is one module of 16) | **€5–10** for most of HR          |
+
+Two consequences for this product:
+
+- **$5 is the top of the range for recognition alone.** Lightweight tools cluster at $1–3; $5–6 is paid
+  when rewards, analytics and integrations are bundled.
+- **In Spain a whole HR suite costs about €5–6 per person,** so a recognition product priced the same
+  would look expensive.
+
+**Rewards in the market.** Bonusly, Assembly and others let received points be redeemed:
+
+- **The two balances.** A monthly _giving_ allowance, set by the company, is separate from the
+  _redeemable_ balance a person accumulates.
+- **What can be redeemed:** gift cards at face value through a points-to-money rate, donations, and
+  **custom rewards** the company defines (a day off, merchandise).
+- **Who pays: the customer.** It pays the face value of what is redeemed ("you only pay for the points
+  your users have redeemed"). Payout providers such as Tremendous sell gift cards at face value from a
+  prepaid balance.
+- **Tax in Spain.** A gift card given as a reward is **income in kind** (article 42 of the IRPF law), and
+  the employer makes the withholding payment.
+
+## Decision
+
+1. **A free plan caps people and kudos.** It is limited to a number of people, and it is the **only plan
+   whose kudos are capped**. The organization's own quota ([BDR-001](BDR-001-kudos-recognition-rules.md)
+   rule 5) can be set only up to that cap. The number of people and the cap are not fixed yet.
+2. **Paid plans are priced per person and month.** They are limited by **number of people**, never by
+   kudos, so the organization's quota is entirely its own policy.
+3. **Add-ons are sold on top of a plan:** integrations, first **Slack and Teams**, through which kudos
+   can be given without leaving the chat ([BDR-004](BDR-004-mobile-first-kudos-and-chat-channels.md)).
+   Rewards (decision 5) will be one too.
+4. **Price anchors to validate** (proposal, not decided), with 5–10 prospective customers before fixing
+   numbers:
+
+   | Plan    | Price per person and month | Includes                                              |
+   | ------- | -------------------------- | ----------------------------------------------------- |
+   | Free    | 0                          | Up to N people, capped kudos                          |
+   | Basic   | about €1.5–2.5             | Recognition without a cap, values                     |
+   | Pro     | about €3–4                 | Analytics, integrations, custom rewards               |
+   | Add-ons | extra                      | A gift-card catalogue (with a fee), more integrations |
+
+   Levers kept open: a flat price for small teams, an annual minimum, and charging only people who give
+   recognition.
+
+5. **Rewards** (direction, its own BDR when decided):
+   - **What can be redeemed.** Kudos received can be redeemed for rewards. **The organization decides**
+     which rewards exist, their price in points and, for money rewards, the points-to-money rate.
+   - **What the platform decides:** the mechanics and the guardrails (approvals, minimums, protection
+     against two people farming points from each other, expiry).
+   - **Who pays: the customer** funds the reward value.
+   - **Start with custom rewards only.** They involve no money, no regulation and no tax handling.
+     Gift cards come later as a paid add-on, with a redemption report for payroll.
+
+## Alternatives Considered
+
+### Alternative A: Price by the number of kudos
+
+- **Description:** Plans sell more kudos per person.
+- **Pros:** It ties price to usage.
+- **Cons:** It taxes exactly the behaviour the product sells, and no competitor does it.
+- **Rejected because:** Recognition volume is the customer's policy
+  ([BDR-001](BDR-001-kudos-recognition-rules.md)). The only kudos cap is the free plan's guardrail.
+
+### Alternative B: Everything included, no add-ons
+
+- **Description:** One price per tier with every integration included.
+- **Pros:** Simple to explain.
+- **Cons:** It raises the base price toward the $5–6 range, which is expensive against Spanish HR suites.
+- **Rejected because:** Add-ons keep the base price low and charge for what only some customers use.
+
+### Alternative C: Rewards with gift cards from the start
+
+- **Description:** Launch with a gift-card catalogue funded by customers.
+- **Pros:** It is the strongest differentiator in the market.
+- **Cons:**
+  - holding or advancing customers' money (payments regulation, credit risk);
+  - tax reporting;
+  - a payout provider integration, before validating interest.
+- **Rejected for now:** Custom rewards validate interest first.
+
+## Consequences
+
+### Positive
+
+- The price sits where the market expects recognition alone.
+- Paid plans never limit recognition.
+- The free plan's cap protects the funnel against abuse.
+
+### Negative
+
+- The price anchors are unvalidated.
+- The cheapest Slack-native competitors include Slack in their price. Here it is an add-on
+  ([BDR-004](BDR-004-mobile-first-kudos-and-chat-channels.md) open items).
+
+### Constraints Introduced
+
+- A plan's limits are **people** and, only on the free plan, **kudos**. Any other limit needs a new BDR.
+- **The organization's kudos quota can never exceed its plan's kudos cap.**
+- **Plan limits are entitlements of the subscription,** owned by the subscription's catalogue
+  ([ADR-014](../decisions/ADR-014-subscriptions-and-billing-boundary.md)). Other modules learn them
+  through events, never by reading the catalogue.
+
+## Realized By (Architecture Decisions)
+
+- [ADR-014](../decisions/ADR-014-subscriptions-and-billing-boundary.md) — the catalogue and the
+  entitlements resolved into the subscription row (decision 6).
+- [ADR-015](../decisions/ADR-015-kudos-service-and-tables.md) — `kudosSettings` keeps the free plan's
+  cap.
+- [ADR-017](../decisions/ADR-017-function-granularity-and-cross-boundary-communication.md) and
+  [`patterns/communication-across-boundaries.md`](../patterns/communication-across-boundaries.md) — how
+  plan limits reach other modules (worked cases).
+
+## References
+
+- Slack and Teams recognition — [Matter: Slack apps for recognition 2026](https://matterapp.com/blog/slack-apps-for-employee-recognition); [Matter: recognition for Slack and Teams](https://matterapp.com/blog/best-employee-recognition-software-slack-teams); [HeyTaco (Capterra)](https://www.capterra.com/p/235373/HeyTaco); [HeyTaco vs Achievers](https://heytaco.com/alternatives/achievers).
+- Recognition with rewards — [Bonusly pricing](https://bonusly.com/pricing); [Bonusly pricing 2026 (noon.ai)](https://www.noon.ai/blog/articles/448-bonusly-pricing-2026); [Applauz pricing](https://applauz.me/pricing); [Guusto pricing (Capterra)](https://www.capterra.com/p/186209/Guusto/pricing/); [Motivosity vs Guusto](https://matterapp.com/blog/motivosity-vs-guusto); [Kudos: 12 best platforms 2026](https://www.kudos.com/blog/best-employee-recognition-platforms); [Assembly rewards budget calculator](https://joinassembly.com/rewards-budget-calculator).
+- Suites — [Lattice (G2)](https://www.g2.com/products/lattice-lattice/pricing); [Engagement pricing benchmarks 2026 (costbench)](https://costbench.com/stats/employee-engagement-pricing-2026/); [Engagement software pricing 2026 (happily.ai)](https://happily.ai/blog/employee-engagement-software-pricing-2026/).
+- Spain — [Nailted pricing](https://nailted.com/pricing); [Nailted pricing history (PricingSaaS)](https://pricingsaas.com/companies/nailted); [Factorial: HR software](https://factorial.es/blog/?p=200548); [Factorial: Kenjo alternatives](https://factorial.es/blog/alternativas-kenjo/); [Sesame HR pricing (toolradar)](https://toolradar.com/tools/sesame-hr/pricing); [HR software for SMEs 2026 (Hackceleration)](https://hackceleration.com/es/labs/mejor/software-rrhh-pymes).
+- Rewards — [Bonusly: how points work](https://help.bonus.ly/en/articles/357124-how-do-bonusly-points-work); [Bonusly: redeeming a reward](https://help.bonus.ly/en/articles/357138-redeeming-for-a-reward); [Tremendous pricing](https://tremendous.com/pricing); [Gift cards as a company reward (Asest)](https://asest.es/story/tarjeta-de-regalo-empresarial/); [Income in kind (Billeo)](https://www.billeo.es/blog/retribucion-en-especie).

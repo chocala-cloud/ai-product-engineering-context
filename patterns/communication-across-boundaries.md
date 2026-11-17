@@ -2,7 +2,7 @@
 type: pattern
 scope: system-wide
 section_path: arc42/§8-crosscutting
-last_updated: 2026-11-16
+last_updated: 2026-11-17
 status: needs-review
 tags:
   [
@@ -28,6 +28,10 @@ related_docs:
     patterns/cross-repo-infrastructure-contracts.md,
     decisions/ADR-017-function-granularity-and-cross-boundary-communication.md,
     decisions/ADR-012-organizations-resolved-by-authorizers.md,
+    decisions/ADR-014-subscriptions-and-billing-boundary.md,
+    decisions/ADR-015-kudos-service-and-tables.md,
+    business-decisions/BDR-001-kudos-recognition-rules.md,
+    business-decisions/BDR-003-plans-priced-per-person.md,
     risks/person-identity-link-eventual-consistency.md,
     risks/identity-ownership-crosses-repositories.md,
   ]
@@ -74,6 +78,54 @@ Two worked examples from the current code:
 - **Creating an organization.** The organization, the owner's membership and the slug reservation go in
   **one transaction** with conditions. If the slug is taken, nothing is written and the request answers
   409 at once.
+
+### Worked cases across modules (agreed 2026-11-17)
+
+Each module is its own function
+([ADR-017](../decisions/ADR-017-function-granularity-and-cross-boundary-communication.md) decision 6f),
+so none of these cases calls another module synchronously.
+
+- **A payment arrives and the subscription changes.** Nobody waits: the provider confirms asynchronously.
+  The modules **react to each other's events** (choreography,
+  [ADR-014](../decisions/ADR-014-subscriptions-and-billing-boundary.md)):
+  1. **Billing** processes the provider's event idempotently, by its event ID. It translates the price
+     into a plan (that mapping is billing's) and emits `billing.subscription.activated`.
+  2. **Subscriptions** checks the plan against its **own** catalogue and updates its row with a
+     conditional write. The condition rejects an event older than the last one applied, because the
+     provider does not guarantee order. It then emits `subscription.changed`.
+  3. **Clients** hear about it by push. After checkout the screen shows "activating…" until then.
+  - **Do not rebuild dunning.** Stripe already retries failed payments and moves the subscription's
+    status ([Smart Retries](https://docs.stripe.com/billing/revenue-recovery/smart-retries); events
+    [are not guaranteed in order](https://docs.stripe.com/webhooks#event-ordering)).
+- **Giving a kudo within the quota.** The user waits, so it is **one transaction inside kudos**: the kudo
+  plus the period's `quotaUsage` counter, conditioned on the limit
+  ([ADR-015](../decisions/ADR-015-kudos-service-and-tables.md) decision 4). The limit is the
+  organization's policy in `kudosSettings` ([BDR-001](../business-decisions/BDR-001-kudos-recognition-rules.md)).
+- **A plan limit that another module enforces.** Examples are the free plan's kudos cap and a plan's
+  number of people ([BDR-003](../business-decisions/BDR-003-plans-priced-per-person.md)).
+  - **Subscriptions** resolves its catalogue into `entitlements` on its own row and sends them with
+    `subscription.changed`.
+  - **The enforcing module** keeps a local copy and applies it **when its own configuration changes and
+    when the plan changes**, never by calling subscriptions on the hot path:
+    - kudos keeps `planCap` and bounds the quota by it;
+    - organizations keeps the people limit and accepts an invitation in a transaction that checks its
+      member counter against it.
+  - **The local copy is in the consumer's table.** Organization or kudos settings are never copied into
+    the subscription.
+- **A grace period after a failed payment** (wait, notify, restrict, suspend). It is owned by
+  **subscriptions**. Use **EventBridge Scheduler** for one or two timers (create on failure, delete on
+  payment). Use **Step Functions Standard** when there are branches and you want the history. Either way
+  the process writes only subscriptions' tables and emits events for the rest.
+- **Redeeming kudos for a reward from an external provider** (future,
+  [BDR-003](../business-decisions/BDR-003-plans-priced-per-person.md) decision 5). This is the natural
+  **orchestrated saga** with Step Functions, owned by a future `rewards` module:
+  1. reserve the points with a transaction conditioned on the balance;
+  2. call the payout provider, with retries;
+  3. on failure, release the points (compensation);
+  4. on success, confirm and notify.
+
+  The balance is an immutable ledger of entries. Kudos only emits `kudo.given`, and `rewards` credits the
+  recipient from it.
 
 ### Module boundaries are kept in code, not in infrastructure
 

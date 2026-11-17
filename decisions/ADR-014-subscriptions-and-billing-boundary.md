@@ -2,7 +2,7 @@
 type: adr
 scope: system-wide
 section_path: arc42/§9-decisions
-last_updated: 2026-10-05
+last_updated: 2026-11-17
 status: proposed
 authors: []
 tags:
@@ -20,6 +20,8 @@ related_docs:
   [
     decisions/ADR-013-onboarding-user-driven-free-tier.md,
     decisions/ADR-012-organizations-resolved-by-authorizers.md,
+    business-decisions/BDR-003-plans-priced-per-person.md,
+    patterns/communication-across-boundaries.md,
     decisions/ADR-002-cross-repo-contracts-via-ssm-parameter-store.md,
     patterns/dynamodb-table-per-entity.md,
     data-models/subscription.md,
@@ -40,6 +42,13 @@ related_docs:
 > verify every claim and fill **Authors** — before it is accepted (ADR-015). Neither service has code.
 > Revised in place on 2026-10-05 (still `proposed`): a billing account may pay for several organizations
 > ([BDR-002](../business-decisions/BDR-002-roles-and-paying-entity.md)), decision 7.
+>
+> **Revised on 2026-11-17** (still `proposed`), from [BDR-003](../business-decisions/BDR-003-plans-priced-per-person.md)
+> and [ADR-017](ADR-017-function-granularity-and-cross-boundary-communication.md):
+>
+> - **Decision 6 is now concrete.** The subscription row stores the plan's limits resolved from the
+>   catalogue. Other modules receive them with `subscription.changed` and keep the fields they need.
+> - **Open item 4 is partly answered.** The plan limits are people, and kudos only on the free plan.
 
 ## Overview
 
@@ -100,6 +109,20 @@ avoided because the free tier and the entitlements live in the platform, not in 
    The engine may be named in `svc-billing`'s code and in `integrations/` when it is decided.
 6. **Entitlements are read from the domain, never from the engine.** Cedar policies and limits consult
    `svc-subscriptions` (the read by `orgId` or its cached result), never the billing account.
+   _Made concrete on 2026-11-17:_
+   - **The subscription row holds `entitlements`**, the plan's limits resolved from the catalogue when the
+     plan changes (for example `{ maxPeople, kudosCap }`, where `kudosCap` is set only on the free plan,
+     [BDR-003](../business-decisions/BDR-003-plans-priced-per-person.md)). No other module reads the
+     catalogue.
+   - **`subscription.changed` carries the entitlements.** A module that needs one keeps a local copy in
+     its own table and applies it **when its own configuration changes and when the plan changes**, not
+     on every request:
+     - `svc-kudos` keeps `planCap` in `kudosSettings`, bounds the organization's quota by it, and lowers
+       the quota on a downgrade;
+     - `svc-organizations` keeps the people limit beside its member counter, and an invitation is accepted
+       in a transaction conditioned on it.
+   - **Worked cases** are in
+     [`patterns/communication-across-boundaries.md`](../patterns/communication-across-boundaries.md).
 7. **A billing account is the paying entity and may pay for several organizations**
    ([BDR-002](../business-decisions/BDR-002-roles-and-paying-entity.md)). It is opened by a
    `org_admin` at an organization's first upgrade and pays, by default, for that organization only;
@@ -180,6 +203,9 @@ avoided because the free tier and the entitlements live in the platform, not in 
    are kept in a history table or only as `subscription.changed` events.
 3. Whether `billing` carries an `engine` attribute beside `externalId` for the day a second engine exists.
 4. The plan catalogue and limits, and where a plan change takes effect (immediately, at period end).
+   _Partly answered on 2026-11-17 by [BDR-003](../business-decisions/BDR-003-plans-priced-per-person.md):_
+   plans are limited by people, and kudos are capped only on the free plan. Still open: the free plan's
+   numbers, the prices, and whether people are a hard cap or billed per active person.
 5. From BDR-002: who attaches a company to its holding's billing account and whether it can leave it.
 
 ## Next Steps

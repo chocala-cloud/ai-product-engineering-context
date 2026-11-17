@@ -201,7 +201,9 @@ confirmed it in the code.
      - **Revisit if** measured cold starts hurt, or if two modules keep needing synchronous calls. The
        second case means merging them into one module, not into one function.
 7. **Real-time push to clients** (direction, recorded so it is not forgotten). The first use is
-   notifying a member when they receive feedback or a like.
+   notifying a member when they receive feedback or a like. It is motivated by
+   [BDR-004](../business-decisions/BDR-004-mobile-first-kudos-and-chat-channels.md): the mobile app is
+   the main place to give kudos, and the recipient learns at once.
    - Changes reach the clients through **AWS AppSync Events** channels scoped per organization.
    - The connection is authorised with a **short-lived ticket** the BFF issues, because the session
      cookie cannot travel to AppSync's domain.

@@ -2,7 +2,7 @@
 type: adr
 scope: system-wide
 section_path: arc42/§9-decisions
-last_updated: 2026-10-18
+last_updated: 2026-11-17
 status: proposed
 authors: []
 tags:
@@ -23,6 +23,8 @@ tags:
 related_docs:
   [
     business-decisions/BDR-001-kudos-recognition-rules.md,
+    business-decisions/BDR-003-plans-priced-per-person.md,
+    decisions/ADR-014-subscriptions-and-billing-boundary.md,
     patterns/dynamodb-table-per-entity.md,
     patterns/cross-repo-infrastructure-contracts.md,
     decisions/ADR-012-organizations-resolved-by-authorizers.md,
@@ -62,6 +64,14 @@ related_docs:
 > named human must own this record
 > — verify every claim and fill **Authors** — before it is accepted (ADR-015). The service has no code
 > and no repository.
+>
+> **Revised on 2026-11-17** (still `proposed`) from
+> [BDR-003](../business-decisions/BDR-003-plans-priced-per-person.md):
+>
+> - **`kudosSettings` gains `planCap`.** It holds the free plan's kudos cap, kept from
+>   `subscription.changed` ([ADR-014](ADR-014-subscriptions-and-billing-boundary.md) decision 6), and
+>   bounds the organization's quota (decision 4).
+> - **Sending a kudo still reads only `kudosSettings`.** No other module is consulted on the hot path.
 
 ## Overview
 
@@ -161,7 +171,12 @@ and 2026-10-04, and BDR-001 records them.
    [`flows/react-to-kudo.md`](../flows/react-to-kudo.md).
 
 4. **Quota stores `used`, keyed by period.** The limit (`amount`, `periodType`, `timeZone`) lives only in
-   `kudosSettings`; each write reads it, computes the current `period` — `YYYY-MM`, `YYYY-Qn`, `YYYY-Hn`
+   `kudosSettings`. _Since 2026-11-17, `amount` is also bounded by `planCap` when present (the free plan's
+   kudos cap, [BDR-003](../business-decisions/BDR-003-plans-priced-per-person.md))._ Two moments apply it:
+   - when an administrator sets `amount`, the write is conditioned on `amount <= planCap`;
+   - when a `subscription.changed` lowers the cap, a consumer lowers `amount` to it.
+
+   Sending a kudo reads only `kudosSettings`; each write reads it, computes the current `period` — `YYYY-MM`, `YYYY-Qn`, `YYYY-Hn`
    or `YYYY` by `periodType`, in the organization's time zone — and updates `quotaUsage` with
    `SET used = if_not_exists(used, 0) + :n` under `attribute_not_exists(used) OR used <= :amountMinusN`
    (the subtraction is done in the Lambda; a condition cannot compute it). A new period is a new sort key

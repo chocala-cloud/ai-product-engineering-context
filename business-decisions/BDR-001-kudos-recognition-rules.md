@@ -2,7 +2,7 @@
 type: bdr
 scope: business
 section_path: business-decisions
-last_updated: 2026-10-05
+last_updated: 2026-11-17
 status: proposed
 tags:
   [
@@ -19,6 +19,7 @@ tags:
 related_docs:
   [
     business-decisions/BDR-002-roles-and-paying-entity.md,
+    business-decisions/BDR-003-plans-priced-per-person.md,
     business-decisions/README.md,
     decisions/ADR-015-kudos-service-and-tables.md,
     glossary/kudos.md,
@@ -76,7 +77,9 @@ company wants to see the result: who gives, who receives, and which values are r
 5. **Recognition is limited by a quota the organization configures:** an amount per period, the period
    being a month, a quarter, a half-year or a year (e.g. 20 a month, 100 a quarter). There is **one quota
    per member for all values**. Every new organization starts with **20 a month** without configuring
-   anything.
+   anything. _Since 2026-11-17:_ the quota is entirely the organization's policy on paid plans. On the free
+   plan it cannot exceed the plan's kudos cap
+   ([BDR-003](BDR-003-plans-priced-per-person.md)).
 6. **Sending a kudo to N people consumes N of the sender's quota.** When the quota is exhausted, no more
    kudos or high fives can be given until the next period.
 7. **Two reactions, with different weight:**
