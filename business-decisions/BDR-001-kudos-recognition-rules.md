@@ -2,7 +2,7 @@
 type: bdr
 scope: business
 section_path: business-decisions
-last_updated: 2026-11-17
+last_updated: 2026-11-20
 status: proposed
 tags:
   [
@@ -20,6 +20,7 @@ related_docs:
   [
     business-decisions/BDR-002-roles-and-paying-entity.md,
     business-decisions/BDR-003-plans-priced-per-person.md,
+    business-decisions/BDR-005-mvp-first-steps.md,
     business-decisions/README.md,
     decisions/ADR-015-kudos-service-and-tables.md,
     glossary/kudos.md,
@@ -48,6 +49,11 @@ related_docs:
 > may edit and delete comments; and on 2026-10-05: a 15-second undo window, suggested values for a new
 > organization, and lowering the cap with a warning. A named human must own this record — verify every rule below — before it
 > is accepted (ADR-015). No code exists.
+>
+> **Amended on 2026-11-20** by [BDR-005](BDR-005-mvp-first-steps.md) (still `proposed`): kudos given
+> during the product tour consume no quota, the only exception to rules 5 and 6. BDR-005 also proposes
+> that deleting a member who never joined removes the kudos addressed to them, an exception to rule 3
+> that is not confirmed yet.
 
 ## Context
 
