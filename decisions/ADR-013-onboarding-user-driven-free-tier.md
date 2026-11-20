@@ -2,7 +2,7 @@
 type: adr
 scope: system-wide
 section_path: arc42/§9-decisions
-last_updated: 2026-10-18
+last_updated: 2026-11-20
 status: proposed
 authors: []
 tags:
@@ -35,7 +35,7 @@ related_docs:
 # ADR-013: Onboarding is user-driven and synchronous — a person exists only when the human provides their data; what has one correct answer (the free subscription) is provisioned asynchronously from the organization's creation event
 
 **Status:** Proposed
-**Date:** 2026-09-29 (revised 2026-11-17)
+**Date:** 2026-09-29 (revised 2026-11-17 and 2026-11-20)
 **Authors:** _to be named before acceptance_
 **Supersedes:** —
 
@@ -46,6 +46,13 @@ related_docs:
 > **Revised on 2026-11-17 for AVL-28** (still `proposed`): the routes follow the code built in AVL-5 —
 > the person is created by **`POST /v1/people`** (it was `POST /v1/me`) and the identity is read by
 > **`GET /v1/identities/me`**. The routes that read and update one's own person are not named yet.
+>
+> **Revised on 2026-11-20 for AVL-29** (still `proposed`), aligned with the merged code of AVL-16 and
+> AVL-21: the identity is created in-process by the auth component and carries its derived `personId`
+> from the first login, so the onboarding step is derived from whether the person exists, not from the
+> session's `personId` (decisions 1, 2 and 5); `person.created` and its link were removed (decisions 7
+> and 8). The web's side of decision 5 ships in AVL-25. AI-drafted from the merged code; verify before
+> relying on it (ADR-015).
 
 ## Overview
 
@@ -82,13 +89,15 @@ the billing integration starts at the plan picker, not at sign-up.
 ## Decision
 
 1. **Every provisioning step is a user request, served synchronously by its owner.** Registration creates
-   an identity (`svc-identity`, [ADR-012](ADR-012-organizations-resolved-by-authorizers.md)); the first
+   an identity (the auth component of `cdk-bff-subscriptions`, in-process at the first login;
+   [ADR-012](ADR-012-organizations-resolved-by-authorizers.md)); the first
    screen after registration creates the person (`POST /v1/people`, `svc-person`) and the organization with
    its `org_admin` membership (`POST /v1/organizations`, `svc-organizations`); invitations create memberships on
    acceptance. Each write is one request with a visible result the user can retry; the only thing that
    runs in the background is what the write implies with certainty (decision 3).
 2. **A person exists only once the human provides their mandatory data.** Registration returns an
-   identity without a person; the person is created by `POST /v1/people`. There is no `incomplete` person: if
+   identity without a person — the identity already carries the `personId` the person will have, but no
+   person record exists yet; the person is created by `POST /v1/people`. There is no `incomplete` person: if
    the record exists, the mandatory data was given. **What is mandatory is minimal**: the person's name
    and the company's name, in one screen; everything else (phone, role, size, tax data) is collected
    later, where it is needed — tax and billing details by the payment provider at upgrade.
@@ -107,16 +116,17 @@ the billing integration starts at the plan picker, not at sign-up.
    `org_admin` ([BDR-002](../business-decisions/BDR-002-roles-and-paying-entity.md)); an organization starts on the free tier; defaults are defaults. Ask only what only the user
    knows: their name, the company's name, whom to invite, which plan.
 5. **The next onboarding step is derived, never stored.** The web derives it from two reads —
-   `GET /api/auth/session` (`cdk-bff-subscriptions`: `identityId`, `personId` or null) and `GET /api/v1/me/memberships`
+   whether the person exists (a read of `svc-person`, route not named yet; since AVL-16 every session
+   carries a derived `personId`, so the session cannot tell) and `GET /api/v1/me/memberships`
    (`svc-organizations`) — and from whether the login's `returnTo` carries an invitation token:
 
-   | `personId` | memberships | invitation token in `returnTo` | Next step                                                    |
-   | ---------- | ----------- | ------------------------------ | ------------------------------------------------------------ |
-   | null       | —           | —                              | person screen (name + company; two requests from one screen) |
-   | set        | 0           | yes                            | accept the invitation, then enter that organization          |
-   | set        | 0           | no                             | organization screen                                          |
-   | set        | 1           | —                              | enter the organization                                       |
-   | set        | > 1         | —                              | organization selector                                        |
+   | person | memberships | invitation token in `returnTo` | Next step                                                    |
+   | ------ | ----------- | ------------------------------ | ------------------------------------------------------------ |
+   | none   | —           | —                              | person screen (name + company; two requests from one screen) |
+   | exists | 0           | yes                            | accept the invitation, then enter that organization          |
+   | exists | 0           | no                             | organization screen                                          |
+   | exists | 1           | —                              | enter the organization                                       |
+   | exists | > 1         | —                              | organization selector                                        |
 
    No flag in `persons`, `identities` or the session records "where the user is"; the same rule serves any
    future client. Purely UI preferences (a dismissed tour) may live client-side.
@@ -124,13 +134,13 @@ the billing integration starts at the plan picker, not at sign-up.
 6. **Invitations travel by link, not by lookup.** The invitation link `app.<zone>/invite/<token>` goes
    through login as `returnTo`; the invitee registers, creates their person if needed, and accepts. The
    platform does not pre-create a person for the invitee and does not search invitations by email in v1.
-7. **Creation events come from the owner's table stream, at every step** — `person.created`,
-   `organization.created`, `membership.created`, `subscription.changed` — published on the platform bus
+7. **Creation events come from the owner's table stream, at every step** — `organization.created`, `membership.created`, `subscription.changed` — published on the platform bus
    through an EventBridge Pipe per table, never by application code after a write. They are the seam for
    later automation (sample data, analytics, CRM sync) that must not require changing the synchronous
-   flow. The event bus is platform infrastructure ([`patterns/cross-repo-infrastructure-contracts.md`](../patterns/cross-repo-infrastructure-contracts.md)).
+   flow. `person.created` existed until AVL-21 removed it: with `personId` derived on both sides, nothing
+   consumed it. The event bus is platform infrastructure ([`patterns/cross-repo-infrastructure-contracts.md`](../patterns/cross-repo-infrastructure-contracts.md)).
 8. **Asynchrony is used where the outcome is certain or external:** provisioning the `free`
-   subscription, the `person.created` link in `svc-identity`, e-mail delivery of invitations, and the
+   subscription, e-mail delivery of invitations, and the
    payment provider's webhooks. Decisions only the user can take (their data, their company, whom to
    invite, which plan) stay synchronous requests.
 
@@ -219,8 +229,9 @@ the billing integration starts at the plan picker, not at sign-up.
 
 ## Next Steps
 
-- Implement the flow in [`flows/onboarding.md`](../flows/onboarding.md) once `svc-identity`,
-  `svc-person` and `svc-organizations` exist.
+- Implement the flow in [`flows/onboarding.md`](../flows/onboarding.md) once `svc-organizations` exists;
+  the identity mapping and `svc-person` are built (AVL-16, AVL-20, AVL-21), and the web derives the step
+  from the person's existence in AVL-25.
 - Name the authors and accept.
 
 ## References

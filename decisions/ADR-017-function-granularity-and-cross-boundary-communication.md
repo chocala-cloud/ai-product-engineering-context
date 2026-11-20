@@ -2,7 +2,7 @@
 type: adr
 scope: system-wide
 section_path: arc42/§9-decisions
-last_updated: 2026-11-18
+last_updated: 2026-11-20
 status: proposed
 authors: []
 tags:
@@ -169,6 +169,13 @@ confirmed it in the code.
        - an `auth` package in the repository's workspace holds the identity mapping, the session and
          the user context. It is the piece the mobile entry reuses, or that is extracted when it
          arrives.
+     - **As built** (_2026-11-20, AVL-11 and AVL-16; the differences were agreed with the author in the
+       pull requests_): the stateful resources stay in `BffSubscriptionsData`, under that name, because a
+       `TableV2` cannot move between stacks without stack refactoring; the HTTP API stays in
+       `BffSubscriptions`; `BffSubscriptionsAuth` holds the `auth` function, its routes and the
+       authorizer; the stage keeps its own stack, deployed last; and the `auth` workspace module holds
+       only the identity mapping, while the session and the user context stay in the `web` module
+       ([`repos/cdk-bff-subscriptions/ARCHITECTURE.md`](../repos/cdk-bff-subscriptions/ARCHITECTURE.md)).
    - c. **`personId` is derived from `identityId`** (ADR-012 decision 3), so creating a person is one
      conditional write in `persons`. The link pipe, the link function and the web's polling are
      removed. _Agreed 2026-11-16._
@@ -387,18 +394,21 @@ confirmed it in the code.
 
 ## Next Steps
 
-1. Measure `Init Duration` before and after each change, with the query in
-   [`patterns/lambda-function-granularity.md`](../patterns/lambda-function-granularity.md).
-2. Merge the BFF's `/auth/*` functions (6a) and move the identity mapping to the auth component (6b).
-   Revisit the open AVL-6 plan for "one Lambda per use case" in `lambda-auth` before it is merged.
-3. Derive `personId` in code and remove the link pipe and the web's polling (6c). Store the email (6d).
-4. Let each repository register its own routes (6e). Decide the modulith's function shape (6f).
-5. When these are implemented, backfill the documents that still describe the old shape:
-   - ADR-012 decisions 5 and 12;
-   - [`data-models/identity.md`](../data-models/identity.md);
-   - [`flows/onboarding.md`](../flows/onboarding.md);
-   - the `svc-identity` row of [`repos.md`](../repos.md);
-   - [`patterns/dynamodb-table-per-entity.md`](../patterns/dynamodb-table-per-entity.md).
+Status on 2026-11-20, from the merged code:
+
+1. Measure before and after each change — **done for the baseline** (AVL-10). The after numbers of
+   AVL-19 are not recorded yet. Measure the time before init and the first invocation too, not only
+   `Init Duration` ([`patterns/lambda-function-granularity.md`](../patterns/lambda-function-granularity.md)).
+2. Merge the BFF's `/auth/*` functions (6a) and move the identity mapping to the auth component (6b) —
+   **done** (AVL-10, AVL-11, AVL-16). The open AVL-6 pull request for "one Lambda per use case" in
+   `lambda-auth` contradicts 6a and should be closed without merging.
+3. Derive `personId` in code and remove the link pipe (6c) — **done** (AVL-16, AVL-21). Still to do: the
+   web's polling (AVL-25) and the email on the identity row (6d, AVL-17).
+4. Let each repository register its own routes (6e) and give each module one HTTP function (6f) —
+   **done for the person module** (AVL-15, AVL-20). The identity route moves with AVL-17, and the
+   modulith's identity module is removed by AVL-23.
+5. Backfill the documents that described the old shape — **done on 2026-11-20** (AVL-29), except
+   [`flows/onboarding.md`](../flows/onboarding.md), which waits for AVL-25.
 
 ## References
 

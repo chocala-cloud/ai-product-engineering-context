@@ -2,7 +2,7 @@
 type: adr
 scope: system-wide
 section_path: arc42/§9-decisions
-last_updated: 2026-11-17
+last_updated: 2026-11-20
 status: proposed
 authors: []
 tags:
@@ -44,7 +44,8 @@ related_docs:
 # ADR-012: Customers are organizations — several per person, named on every request (`X-Org`, the organization's slug) and resolved by the API authorizers from memberships; identity, person and organization are separate services
 
 **Status:** Proposed
-**Date:** 2026-09-28 (revised 2026-10-05, 2026-10-18, 2026-11-06, 2026-11-16 and twice on 2026-11-17)
+**Date:** 2026-09-28 (revised 2026-10-05, 2026-10-18, 2026-11-06, 2026-11-16, twice on 2026-11-17 and on
+2026-11-20)
 **Authors:** _to be named before acceptance_
 **Supersedes:** —
 
@@ -81,7 +82,7 @@ related_docs:
 > - **The identity mapping moves to the auth component**, shared by both entries.
 > - **The derived `personId` removes the person↔identity link**, its event consumer and the web's polling.
 >
-> Decisions 5 and 8 keep their text until the code changes and a backfill aligns them.
+> Decisions 3, 5, 8 and 12 were aligned with the built code on 2026-11-20 (see the last revision note).
 >
 > **Revised on 2026-11-17** (still `proposed`): the author decided that **organizations are named by a
 > slug**. The slug is created with the organization, screens and URLs work with it, and the header is
@@ -92,6 +93,18 @@ related_docs:
 > **Revised on 2026-11-17 for AVL-28** (still `proposed`): the routes follow the code built in AVL-5 —
 > the person is created by **`POST /v1/people`** (it was `POST /v1/me`) and the identity is read by
 > **`GET /v1/identities/me`**. The routes that read and update one's own person are not named yet.
+>
+> **Revised on 2026-11-20 for AVL-29** (still `proposed`), aligned with the merged code of AVL-11, AVL-16,
+> AVL-20 and AVL-21, which implement [ADR-017](ADR-017-function-granularity-and-cross-boundary-communication.md)
+> decisions 6b, 6c, 6e, 6f and 6j as the author agreed them:
+>
+> - **The identity mapping lives in the auth component of `cdk-bff-subscriptions`** (it was `svc-identity`):
+>   the `auth` function creates the identity in-process at the first login (decisions 3 and 5).
+> - **The identity carries its derived `personId` from creation**, and nothing links identity and person
+>   afterwards: `person.created` and its consumer were removed (decisions 3 and 5, constraints).
+> - **The person module serves one HTTP function and registers its own route** (decision 12).
+>
+> AI-drafted from the merged code; verify before relying on it (ADR-015).
 
 ## Overview
 
@@ -152,23 +165,23 @@ Nothing of this exists as code on 2026-09-29: `cdk-bff-subscriptions`, `svc-iden
    ULIDs, never sequential; **no identity or billing provider is named in an attribute or a table**
    ([`patterns/dynamodb-table-per-entity.md`](../patterns/dynamodb-table-per-entity.md)).
 3. **Identity is separate from person.** Cognito's `sub` appears in exactly one place, the `identities`
-   table of `svc-identity`, keyed by the composite provider subject so that one `sub` maps to one identity
-   only. **Registration creates an identity, not a person**: on a login whose `sub` is unknown,
-   `lambda-auth` invokes `svc-identity`'s `Register(sub, claims)`, which writes
-   `identities[sub] = { identityId, status, createdAt }` idempotently — with no `personId` attribute yet — and
-   returns **only `identityId`**. The person is created later, by the person, when they provide their
-   mandatory data (`POST /v1/people` in `svc-person`). **One person per identity is enforced by `persons`'
-   key:** `svc-person` derives `personId` from the caller's `identityId` — a ULID that keeps the
-   identity's 48-bit timestamp and takes its 80 random bits from `SHA-256("person:" + identityId)` — so
-   every attempt by the same identity computes the same key. It writes the person with a conditional put,
-   and stores `identityId` on it: a repeated or concurrent `POST /v1/people` fails the condition and gets the
-   existing person back, after `svc-person` checks that the stored `identityId` is the caller's (a
-   mismatch would be an 80-bit hash collision, and fails loudly). `svc-person` then publishes
-   **`person.created { personId, identityId }`**, and `svc-identity` consumes it and sets
-   `identities.personId` with a conditional update (only while absent). No `personId` is invented before
-   its owner creates it, and an unknown `sub`
-   is **never merged into an existing person by matching the email** — the classic account-takeover path
-   with providers that do not verify email.
+   table of the auth component in `cdk-bff-subscriptions` (it was `svc-identity` until AVL-16), keyed by
+   the composite provider subject so that one `sub` maps to one identity only. **Registration creates an
+   identity, not a person**: on a login whose `sub` is unknown, the `auth` function's callback calls
+   `create_identity` in-process ([ADR-017](ADR-017-function-granularity-and-cross-boundary-communication.md)
+   decisions 6b and 6j), a conditional put that writes
+   `identities[sub] = { identityId, personId, username, status, createdAt }`; on a lost race it reads the
+   winner's row, so two concurrent first logins end on one identity. The `personId` is **derived from `identityId`** — a ULID that keeps the identity's 48-bit
+   timestamp and takes its 80 random bits from `SHA-256("person:" + identityId)` — and written once, at
+   creation, before any person exists. The person is created later, by the person, when they provide their
+   mandatory data (`POST /v1/people` in `svc-person`), on that same derived key with a conditional put: a
+   repeated or concurrent `POST /v1/people` fails the condition and gets the existing person back (`201`),
+   after `svc-person` checks that the stored `identityId` is the caller's (a mismatch would be an 80-bit
+   hash collision, and fails loudly). **One person per identity is enforced by `persons`' key**, and
+   **nothing links them afterwards**: both repositories derive the same `personId` with the same function,
+   pinned by the same test vectors, so the `person.created` link of the earlier design is gone (AVL-21). An
+   unknown `sub` is **never merged into an existing person by matching the email** — the classic
+   account-takeover path with providers that do not verify email.
 4. **Several organizations per person from day one**, each through a membership; another invitation adds
    a membership, never a second person. The organization a request acts on travels as its **slug** in the `X-Org`
    header on every **organization-scoped** call, from the browser and from the SSR alike, and in the web
@@ -184,19 +197,19 @@ Nothing of this exists as code on 2026-09-29: `cdk-bff-subscriptions`, `svc-iden
    **organization-scoped** (everything else — header required).
 5. **Tables — one per entity, each with its owner** ([`patterns/dynamodb-table-per-entity.md`](../patterns/dynamodb-table-per-entity.md)):
 
-   | Table           | Owner               | Partition key / sort key                           | Attributes                                                                                                                                                                                                                                                                                                                                     | Indexes                                            |
-   | --------------- | ------------------- | -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
-   | `identities`    | `svc-identity`      | `providerSubject` = `cognito#<poolId>#<sub>`       | `identityId`, `personId` (absent until linked), `status`, `createdAt`                                                                                                                                                                                                                                                                          | GSI `byIdentityId` (projects `personId`, `status`) |
-   | `persons`       | `svc-person`        | `personId`, derived from `identityId` (decision 3) | `identityId`, `email`, `name`, `phone`, `status`, `createdAt`, `updatedAt`                                                                                                                                                                                                                                                                     | —                                                  |
-   | `organizations` | `svc-organizations` | `orgId`                                            | `name`, `type` (`company` \| `holding`), `parentOrgId`, `orgAdminCount` (added 2026-10-05, decision 14), `timeZone` (IANA, added 2026-09-30 for [ADR-015](ADR-015-kudos-service-and-tables.md)), `createdAt`, `updatedAt` — no `status`: the customer's state is its subscription's ([ADR-014](ADR-014-subscriptions-and-billing-boundary.md)) | GSI `byParent`                                     |
-   | `memberships`   | `svc-organizations` | `personId` / `orgId`                               | `role`, `scope` (`self` \| `descendants`), `status`, `createdAt`, `updatedAt`                                                                                                                                                                                                                                                                  | GSI `byOrg`                                        |
-   | `invitations`   | `svc-organizations` | `tokenHash`                                        | `orgId`, `role`, `channel` (`EMAIL` today), `address`, `status`, `invitedByPersonId`, `createdAt`, `expiresAt`, `ttl`                                                                                                                                                                                                                          | GSI `byOrg`; DynamoDB TTL on `ttl`                 |
+   | Table           | Owner                                        | Partition key / sort key                           | Attributes                                                                                                                                                                                                                                                                                                                                     | Indexes                                            |
+   | --------------- | -------------------------------------------- | -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
+   | `identities`    | the auth component (`cdk-bff-subscriptions`) | `providerSubject` = `cognito#<poolId>#<sub>`       | `identityId`, `personId` (derived, written at creation), `username`, `status`, `createdAt`                                                                                                                                                                                                                                                     | GSI `byIdentityId` (projects `personId`, `status`) |
+   | `persons`       | `svc-person`                                 | `personId`, derived from `identityId` (decision 3) | `identityId`, `email`, `name`, `phone`, `status`, `createdAt`, `updatedAt`                                                                                                                                                                                                                                                                     | —                                                  |
+   | `organizations` | `svc-organizations`                          | `orgId`                                            | `name`, `type` (`company` \| `holding`), `parentOrgId`, `orgAdminCount` (added 2026-10-05, decision 14), `timeZone` (IANA, added 2026-09-30 for [ADR-015](ADR-015-kudos-service-and-tables.md)), `createdAt`, `updatedAt` — no `status`: the customer's state is its subscription's ([ADR-014](ADR-014-subscriptions-and-billing-boundary.md)) | GSI `byParent`                                     |
+   | `memberships`   | `svc-organizations`                          | `personId` / `orgId`                               | `role`, `scope` (`self` \| `descendants`), `status`, `createdAt`, `updatedAt`                                                                                                                                                                                                                                                                  | GSI `byOrg`                                        |
+   | `invitations`   | `svc-organizations`                          | `tokenHash`                                        | `orgId`, `role`, `channel` (`EMAIL` today), `address`, `status`, `invitedByPersonId`, `createdAt`, `expiresAt`, `ttl`                                                                                                                                                                                                                          | GSI `byOrg`; DynamoDB TTL on `ttl`                 |
 
    The tables' ARNs are published to SSM under the owner's area
    ([ADR-002](ADR-002-cross-repo-contracts-via-ssm-parameter-store.md)); readers get read-only IAM grants —
-   a stack boundary is not a data boundary. Writes go only through the owner: `lambda-auth` **reads**
-   `identities` directly on every login and **invokes** `Register` (function ARN from SSM) only for an
-   unknown `sub`.
+   a stack boundary is not a data boundary. Writes go only through the owner. Since AVL-16 the owner of
+   `identities` is the auth component, so `lambda-auth` reads and writes it in-process; the modulith's
+   former `identities` table stays, unused for sign-in, until its module is removed (AVL-23).
 
 6. **Resolution, in the authorizers.** After the entry's secret-header check
    ([ADR-007](ADR-007-api-entries-cloudfront-waf-http-apis.md)) and the identity step (web: cookie →
@@ -234,7 +247,7 @@ Nothing of this exists as code on 2026-09-29: `cdk-bff-subscriptions`, `svc-iden
    authorizer only answers who, in which organization, with which role.
 8. **A second way of signing in is linked in Cognito, at the person's request.** While signed in, the
    person chooses "link Google" (or Apple), authenticates with that provider through managed
-   login, and `svc-identity` links the provider identity to the person's native Cognito user
+   login, and the auth component links the provider identity to the person's native Cognito user
    (`AdminLinkProviderForUser`, deleting the federated user Cognito created for the attempt) — so the
    person keeps **one `sub`** and one `identities` row, and Cognito's own `identities` attribute lists the
    linked providers. Email and phone need no linking: they are sign-in aliases of the native user itself.
@@ -259,14 +272,15 @@ Nothing of this exists as code on 2026-09-29: `cdk-bff-subscriptions`, `svc-iden
     the membership and marks the invitation `accepted` in one `TransactWriteItems`. No person is
     pre-created for an invitee; `invitedPersonId` for inviting an existing person is a later option.
 12. **Repositories, stacks and Lambdas** (revised 2026-10-18).
-    - **Repositories.** The domain services (`svc-identity`, `svc-person`, `svc-organizations`, and
-      later `svc-subscriptions`, `svc-billing`, `svc-kudos` and every business domain) live in **one
-      repository**, `cdk-modulith-core`. It is a `uv` workspace with one package per service and one
+    - **Repositories.** The domain services (`svc-person`, `svc-organizations`, and later
+      `svc-subscriptions`, `svc-billing`, `svc-kudos` and every business domain) live in **one
+      repository**, `cdk-modulith-core`. The identity mapping is not one of them since AVL-16: it belongs
+      to the auth component of `cdk-bff-subscriptions` (ADR-017 decisions 6b and 6j). It is a `uv` workspace with one package per service and one
       shared package. The entries keep repositories of their own: `cdk-bff-subscriptions` for the web,
       the public-entry repository for the mobile app, and `cdk-platform-infra` for the platform base
       ([`repos.md`](../repos.md)).
-    - **One CDK stack per service**, deployed independently (`SvcIdentity-<env-slug>`,
-      `SvcPerson-<env-slug>`, …). The separation the author wanted visible on 2026-09-29 is kept by
+    - **One CDK stack pair per service**, deployed independently: a data stack and a function stack
+      (`ModulithCorePersonData-<env-slug>` and `ModulithCorePerson-<env-slug>`, …). The separation the author wanted visible on 2026-09-29 is kept by
       everything except the repository boundary:
       - each service its own stack and tables;
       - no write to another service's table;
@@ -282,7 +296,8 @@ Nothing of this exists as code on 2026-09-29: `cdk-bff-subscriptions`, `svc-iden
       module's HTTP surface, routing in-process to its use cases. Separate functions are kept only for
       authorizers, event consumers, jobs or a measured need
       ([`patterns/lambda-function-granularity.md`](../patterns/lambda-function-granularity.md)). The
-      original rule was one Lambda per use case, with no router Lambda per stack.
+      original rule was one Lambda per use case, with no router Lambda per stack. Built for the person
+      module on 2026-11-20 (AVL-20).
 13. **Phases.** v1: identity → person → organization with memberships and invitations, `X-Org` (the slug) on
     organization-scoped routes, `orgId` only from the context, `orgId` as partition key, the shared
     context contract, linking in Cognito on request. Later: holdings and the organization selector; the
@@ -441,8 +456,9 @@ Nothing of this exists as code on 2026-09-29: `cdk-bff-subscriptions`, `svc-iden
   and identity-only routes carry no header.
 - The Cognito `sub` appears only in the `identities` table; sessions, contexts, memberships, Cedar
   entities and API payloads carry `identityId` and `personId`.
-- A person is created only by the person themselves (`POST /v1/people`) and linked to its identity through
-  `person.created`; never on login, never by matching an unknown `sub` to an existing person's email.
+- A person is created only by the person themselves (`POST /v1/people`), never on login and never by
+  matching an unknown `sub` to an existing person's email. Nothing links it to its identity: both carry the
+  same `personId`, derived from `identityId`.
 - `personId` is derived from `identityId` and the person is written with `attribute_not_exists(personId)`:
   one identity yields at most one person. When the condition fails, `svc-person` returns the existing
   person only if its stored `identityId` is the caller's; otherwise it fails and alerts.
@@ -493,10 +509,11 @@ Nothing of this exists as code on 2026-09-29: `cdk-bff-subscriptions`, `svc-iden
 
 ## Next Steps
 
-- Create `svc-identity` (`identities`, `Register`, the `person.created` consumer), `svc-person`
-  (`persons`, `POST /v1/people`) and `svc-organizations` (`organizations`, `memberships`, `invitations`, their
-  routes), publish their table and function ARNs, then write `lambda-auth`'s registration step and the two
-  authorizers against this record ([`flows/onboarding.md`](../flows/onboarding.md)).
+- Built: the identity mapping in the auth component (AVL-16) and `svc-person` (`persons`,
+  `POST /v1/people`, AVL-5, AVL-20 and AVL-21).
+- Create `svc-organizations` (`organizations`, `memberships`, `invitations`, `organizationSlugs`, their
+  routes, AVL-30) and the organization authorizer (AVL-18); remove the modulith's identity module (AVL-23)
+  ([`flows/onboarding.md`](../flows/onboarding.md)).
 - Rename the web code's "tenant" (brand) naming (`@repo/types` `Tenant`, the design-token `tenants/`
   folder) to `Brand` when that code is next touched.
 - Close the open items above, name the authors and accept.

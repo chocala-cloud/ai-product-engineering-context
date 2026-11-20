@@ -2,7 +2,7 @@
 type: adr
 scope: system-wide
 section_path: arc42/§9-decisions
-last_updated: 2026-11-16
+last_updated: 2026-11-20
 status: proposed
 authors: []
 tags: [bff, view-composition, nextjs, serverless, api, read-models, lambda]
@@ -180,10 +180,10 @@ receives, never a token (ADR-003); how it reaches the API is open item 1.
   Alternative D (the Next.js server as the complete token handler).
 - [ADR-007](ADR-007-api-entries-cloudfront-waf-http-apis.md) — services create their own routes (decision
   2), twin routes on the public API, and Alternative F (the Next.js server calling the API itself).
-- [ADR-012](ADR-012-organizations-resolved-by-authorizers.md) decision 12 — one Lambda per use case and
-  independent services.
-- [ADR-013](ADR-013-onboarding-user-driven-free-tier.md) — the web derives the onboarding step from
-  `GET /auth/session`.
+- [ADR-012](ADR-012-organizations-resolved-by-authorizers.md) decision 12 — independent services, with one
+  function per module surface since [ADR-017](ADR-017-function-granularity-and-cross-boundary-communication.md).
+- [ADR-013](ADR-013-onboarding-user-driven-free-tier.md) — the web derives the onboarding step from whether
+  the person exists and from the memberships (revised 2026-11-20).
 - [ADR-015](ADR-015-kudos-service-and-tables.md) — rankings precomputed from table streams, the read-model
   precedent.
 - [`repos/web-subscriptions/CONTEXT.md`](../repos/web-subscriptions/CONTEXT.md) — the apps whose server
