@@ -2,7 +2,7 @@
 type: reference
 scope: repo:cdk-modulith-core
 section_path: arc42/§5-building-blocks
-last_updated: 2026-11-17
+last_updated: 2026-11-20
 status: needs-review
 tags:
   [
@@ -31,26 +31,30 @@ related_docs:
 
 # ARCHITECTURE.md — cdk-modulith-core
 
-> `status` is `needs-review`: AI-drafted from the merged code for AVL-5 on 2026-11-17 (`main` at
-> `eced951`); awaiting a named human's curation (ADR-015). Verify every claim below before relying on
-> it.
+> `status` is `needs-review`: AI-drafted from the merged code for AVL-5 on 2026-11-17, updated from the
+> merged code for AVL-20, AVL-21, AVL-24 and AVL-32 on 2026-11-20 (`main` at `bc81d90`); awaiting a named human's
+> curation (ADR-015). Verify every claim below before relying on it.
 
 The internal building blocks of the domain-services repository (arc42 §5, C4 Component level): a modular
 monolith whose modules are closed packages in one `uv` workspace, each with its own stacks, tables,
 functions and artifact. It exists because the structure is non-obvious: the modules share a repository
-and a namespace but never import each other, and the only link between the two modules today is an
-event that crosses the platform's bus. Commands and conventions are in
+and a namespace but never import each other, and since AVL-21 nothing links the two modules: `personId` is derived from `identityId` on both sides
+(ADR-012 decision 3, ADR-017 decision 6c). Commands and conventions are in
 [`repos/cdk-modulith-core/CONTEXT.md`](CONTEXT.md).
 
 ## Layout
 
 - `${AVILA_REPOS_ROOT}/cdk-modulith-core/app.py` builds every stack for both environments.
-- `${AVILA_REPOS_ROOT}/cdk-modulith-core/infra/stacks` holds a data stack and a function stack per module.
+- `${AVILA_REPOS_ROOT}/cdk-modulith-core/infra/stacks` holds a data stack and a function stack per module,
+  the dashboard stack and the GitHub access stack.
+- `${AVILA_REPOS_ROOT}/cdk-modulith-core/infra/web_api_route.py` is this repository's copy of the BFF's
+  route construct, with an empty anonymous list: a route without an authorizer fails synth.
 - `${AVILA_REPOS_ROOT}/cdk-modulith-core/modules/identity` — package `modulith_core.identity`: the
-  Cognito user behind each sign-in and its link to a person. Use cases `create_identity` (invoked),
-  `get_identity` (HTTP) and `link_person_to_identity` (SQS).
+  Cognito user behind each sign-in. Use cases `create_identity` (no caller since AVL-16) and
+  `get_identity` (HTTP); the link to a person was removed by AVL-21. The module is being retired (AVL-23).
 - `${AVILA_REPOS_ROOT}/cdk-modulith-core/modules/person` — package `modulith_core.person`: the person as
-  the domain knows them. Use case `create_person` (HTTP).
+  the domain knows them. Use case `create_person`, served by one HTTP function with a Powertools router
+  (`lambdas/http_function.py`, AVL-20).
 - Each module has the hexagonal layers `domain/` (model, ports, use cases), `adapter/inbound` (HTTP,
   invoke and event handlers), `adapter/outbound` (DynamoDB, and Cognito for identity), `config/` and
   `lambdas/`.
@@ -59,45 +63,45 @@ event that crosses the platform's bus. Commands and conventions are in
 
 ## How the parts relate
 
-| Stack                                 | Owns                                                                                                                                     |
-| ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `ModulithCoreIdentityData-<env-slug>` | the `identities` table (key `providerSubject`, index `byIdentityId`) and its `identities-table-arn` parameter                            |
-| `ModulithCoreIdentity-<env-slug>`     | `create_identity`, `get_identity`, `link_person_to_identity`; the `person.created` rule, queue and dead-letter queue; two ARN parameters |
-| `ModulithCorePersonData-<env-slug>`   | the `persons` table (key `personId`, stream `NEW_IMAGE`)                                                                                 |
-| `ModulithCorePerson-<env-slug>`       | `create_person` and its ARN parameter; the pipe from the `persons` stream to the platform bus, with its dead-letter queue                |
+| Stack                                 | Owns                                                                                                                                        |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ModulithCoreIdentityData-<env-slug>` | the `identities` table (key `providerSubject`, index `byIdentityId`) and its `identities-table-arn` parameter                               |
+| `ModulithCoreIdentity-<env-slug>`     | `create_identity` and `get_identity`, and their two ARN parameters                                                                          |
+| `ModulithCorePersonData-<env-slug>`   | the `persons` table (key `personId`, no stream since AVL-21)                                                                                |
+| `ModulithCorePerson-<env-slug>`       | the person HTTP function and its route `POST /v1/people` on the BFF's web API                                                               |
+| `ModulithCoreCloudWatch-<env-slug>`   | the dashboard `modulith-core-<env-slug>`: errors, duration, invocations and concurrency of every function the module stacks expose (AVL-32) |
+| `GithubAccessModulithCore-<env-slug>` | the GitHub Actions deploy and diff roles, on the account's existing OIDC provider; deployed locally only (AVL-24)                           |
 
-**The person link.** `create_person` writes a row in `persons`. The `persons` stream feeds an EventBridge
-Pipe that keeps only `INSERT`s and puts `person.created { personId, identityId }` (source
-`modulith-core.person`) on the platform bus. A rule in the identity stack sends it to an SQS queue, and
-`link_person_to_identity` sets `personId` on the identity row. Neither module knows the other: the pipe
-belongs to `person`, the rule and the queue to `identity`.
+**Creating a person** (AVL-21). `POST /v1/people` puts the person on the `personId` derived from the
+caller's `identityId`, with `attribute_not_exists(personId)`. A repeated or concurrent request reads the
+stored person and answers `201` with it, so the identity is the idempotency key; an 80-bit collision
+fails the invocation. The BFF derives the same `personId` when it creates the identity (AVL-16), so
+nothing has to link them: the `persons` stream, the pipe, the `person.created` event, the queue and
+`link_person_to_identity` are gone, and the modulith publishes no event today.
 
 ```mermaid
 flowchart LR
-  bff["cdk-bff-subscriptions<br/>routes and callback"]
+  bff["cdk-bff-subscriptions<br/>web API · identity route"]
   subgraph person["module person"]
-    cp["create_person"]
-    persons[("persons<br/>stream NEW_IMAGE")]
-    pipe["Pipe: INSERT → person.created"]
+    cp["person HTTP function"]
+    persons[("persons")]
   end
-  bus{{"platform bus<br/>cdk-platform-infra"}}
-  subgraph identity["module identity"]
-    rule["rule person.created → SQS"]
-    link["link_person_to_identity"]
+  subgraph identity["module identity (being retired)"]
     ci["create_identity"]
     gi["get_identity"]
     identities[("identities")]
   end
-  bff -->|"POST /v1/people"| cp
+  cp -->|"registers POST /v1/people"| bff
   bff -->|"GET /v1/identities/me"| gi
-  bff -->|"invoke at first login"| ci
-  cp --> persons --> pipe --> bus --> rule --> link --> identities
+  cp --> persons
   ci --> identities
   gi --> identities
 ```
 
-The diagram shows the same paths as the prose: the BFF reaches three functions directly, and the only
-module-to-module path goes through the persons stream, the pipe, the platform bus and the identity queue.
+The diagram shows the same paths as the prose. The person module registers its own route on the BFF's
+web API, and the BFF still routes `GET /v1/identities/me` to `get_identity` until AVL-17. Since AVL-16
+the BFF no longer invokes `create_identity`: it creates identities in its own table, so the identity
+module here is being retired (AVL-23). No path joins the two modules any more.
 
 ## Boundaries that must not break
 
@@ -106,15 +110,16 @@ module-to-module path goes through the persons stream, the pipe, the platform bu
 - **Each module's domain is pure**, and only its `lambdas` package wires adapters to use cases.
 - **A module's artifact never contains another module**: the build exports one workspace member at a
   time, and the packaging test runs each artifact in the arm64 Lambda image.
-- **IAM follows the module**: each function's role names only its own module's table, index, queue or the
-  Cognito user pool; the pipe's role may only read the stream and put on the bus.
+- **IAM follows the module**: each function's role names only its own module's table, index or the
+  Cognito user pool.
 
 ## Related decisions
 
 - [ADR-012](../../decisions/ADR-012-organizations-resolved-by-authorizers.md) decision 12 — the domain
   services share one repository, kept apart by stacks, tables, IAM and import-linter.
 - [ADR-017](../../decisions/ADR-017-function-granularity-and-cross-boundary-communication.md) — decisions
-  6b, 6c, 6d and 6f change this structure: one HTTP function per module, `personId` derived without the
-  link pipe, the email on the identity row, and the identity mapping moved to the auth component.
+  6b, 6c, 6d, 6e and 6f: one HTTP function per module (person done), each repository registering its own
+  routes (person done), `personId` derived without the link pipe (done, AVL-21), the email on the identity row, and the
+  identity mapping moved to the auth component (done in the BFF; this module's removal is AVL-23).
 - [`patterns/communication-across-boundaries.md`](../../patterns/communication-across-boundaries.md) and
   [`patterns/dynamodb-table-per-entity.md`](../../patterns/dynamodb-table-per-entity.md).

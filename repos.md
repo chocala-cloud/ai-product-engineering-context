@@ -2,7 +2,7 @@
 type: reference
 scope: system-wide
 section_path: arc42/§1-§5
-last_updated: 2026-11-17
+last_updated: 2026-11-20
 status: needs-review
 tags: [repositories, services, system-map, registry]
 related_docs:
@@ -68,38 +68,38 @@ is SSM Parameter Store, and each resource is owned by the repository that contro
 
 ### `cdk-bff-subscriptions`
 
-- **Responsibility:** The **web entry of the platform API**: the backend half of the web's
-  backend-for-frontend. In code and deployed in both accounts (`main` at `e74c30d`, read on
-  2026-11-17; built under AVL-5 and AVL-6; the deployment is inferred from `web-subscriptions`' `9d8a49e`,
-  which reads its production `api-url`, not read from the accounts), it owns:
+- **Responsibility:** The **web entry of the platform API** and the **auth component** every API entry
+  reuses: the backend half of the web's backend-for-frontend. In code on `main` at `de954ad` (read on
+  2026-11-20; built under AVL-5, AVL-6, AVL-10 to AVL-16 and AVL-19). Dev runs that code; production's
+  deployment of AVL-11 and AVL-16 needs manual steps by the owner and was not verified here. It owns:
   - the API Gateway **HTTP API · web** `bff-subscriptions-<env-slug>`, on its default `execute-api` URL,
     with no custom domain and no CloudFront ([ADR-007](decisions/ADR-007-api-entries-cloudfront-waf-http-apis.md));
-  - **`lambda-auth`**, the OAuth 2.0 authorization code + PKCE client of Cognito managed login with the
-    web's **confidential** app client. Today it is **five functions**, one per `/auth/*` route
-    (`login`, `callback`, `session`, `refresh`, `logout`), built from one shared artifact.
-    [ADR-017](decisions/ADR-017-function-granularity-and-cross-boundary-communication.md) decision 6a
-    merges them into one `auth` function (ticket AVL-10);
+  - the **`auth` function** (`lambda-auth`), one function behind the five `/auth/*` routes since AVL-10:
+    the OAuth 2.0 authorization code + PKCE client of Cognito managed login with the web's
+    **confidential** app client;
   - the **session authorizer** `session`, which turns the `__Host-avl-session` cookie into the user
-    context `{ identityId, personId? }` and revalidates the session with Cognito once an hour;
+    context `{ identityId, personId? }`, is cached per cookie (AVL-14) and revalidates the session with
+    Cognito once an hour;
+  - the **identity mapping** since AVL-16: the `identities` table, and the identity created in-process by
+    the callback, in the `auth` workspace module that other entries reuse
+    ([ADR-017](decisions/ADR-017-function-granularity-and-cross-boundary-communication.md) decisions 6b
+    and 6j);
   - the DynamoDB **`sessions`** table, the KMS key that encrypts refresh tokens, and the login-state
-    secret that seals the `__Host-avl-login` cookie (a secret instead of KMS since AVL-6);
-  - the web's Cognito app client, its managed-login branding and its secret in Secrets Manager
+    secret that seals the `__Host-avl-login` cookie;
+  - the web's Cognito app client (`RETAIN` since AVL-12; its URLs derived from the zone name since
+    AVL-13), its managed-login branding and its secret in Secrets Manager
     ([ADR-003](decisions/ADR-003-authenticate-with-cognito-managed-login.md));
-  - the `$default` stage (throttling, access logs), the alarms and their SNS topic, and the GitHub
-    Actions deploy role.
+  - the `$default` stage (throttling, access logs), the alarms and their SNS topic, a CloudWatch
+    dashboard, and the GitHub Actions deploy and diff roles.
 
-  **What it does that the decisions place elsewhere** (tracked, not settled here):
-  - It **creates two routes of `cdk-modulith-core`**, `GET /v1/identities/me` and `POST /v1/people`,
-    against ADR-007 decision 2 ([`risks/modulith-routes-registered-by-bff.md`](risks/modulith-routes-registered-by-bff.md);
-    ADR-017 decision 6e and ticket AVL-15 move them).
-  - On a first login the callback reads the modulith's `identities` table and invokes its
-    `create_identity` function synchronously
-    ([`risks/identity-ownership-crosses-repositories.md`](risks/identity-ownership-crosses-repositories.md),
-    [`risks/login-path-cold-start-chain.md`](risks/login-path-cold-start-chain.md)).
+  **What it still does that the decisions place elsewhere:** it registers `GET /v1/identities/me`, served
+  by the modulith's `get_identity`, until ticket AVL-17 serves it from the `auth` function
+  ([`risks/modulith-routes-registered-by-bff.md`](risks/modulith-routes-registered-by-bff.md),
+  [`risks/identity-cutover-interim-gaps.md`](risks/identity-cutover-interim-gaps.md)).
 
-  **Not built yet:** the origin authorizer (ticket AVL-36), the organization authorizer and the `X-Org`
-  resolution of [ADR-012](decisions/ADR-012-organizations-resolved-by-authorizers.md), and the `AuthData`
-  / `WebApi` / `Auth` stack split of ADR-017 decision 6b.
+  **Not built yet:** the origin authorizer (ticket AVL-36), and the organization authorizer with the
+  `X-Org` resolution of [ADR-012](decisions/ADR-012-organizations-resolved-by-authorizers.md) (ticket
+  AVL-18).
 
   **Naming history.** Named `bff-subscriptions` until 2026-09-29, then `bff-web`, and since 2026-10-18
   `cdk-bff-subscriptions`, the name the author gave the repository on GitHub.
@@ -110,64 +110,73 @@ is SSM Parameter Store, and each resource is owned by the repository that contro
   - The subscriptions app's **server-side rendering** calls the `execute-api` URL directly
     (`WEB_API_URL`), forwarding the request's `Cookie` header
     ([ADR-016](decisions/ADR-016-nextjs-server-is-the-web-view-bff.md)).
+  - Other repositories attach their routes to this API and its authorizer (ADR-007 decision 2, ADR-017
+    decision 6e).
   - No route checks an origin header today: the Amplify WAF and its origin verification are off in both
     environments ([`risks/waf-activation-not-end-to-end.md`](risks/waf-activation-not-end-to-end.md)).
   - The journey is [`flows/sign-in.md`](flows/sign-in.md).
 - **Contract:**
   - **Routes it serves itself:** `GET /auth/login`, `GET /auth/callback`, `GET /auth/session`,
     `POST /auth/refresh` and `POST /auth/logout`, with no authorizer.
-  - **Routes it creates for `cdk-modulith-core`:** `GET /v1/identities/me` and `POST /v1/people`, behind
-    the `session` authorizer.
-  - **SSM — publishes** only `/avila-labs/<env-slug>/cdk-bff-subscriptions/api-url`, the base URL of the
-    web entry, read by `web-subscriptions` for its proxy rule and `WEB_API_URL`. The `web-api/*` IDs that
-    let another repository register its own routes (ADR-007 decision 2, ADR-017 decision 6e) are **not
-    published yet**: they arrive with ticket AVL-15.
+  - **Route it registers for `cdk-modulith-core`:** `GET /v1/identities/me`, behind the `session`
+    authorizer, until AVL-17.
+  - **SSM — publishes:** `/avila-labs/<env-slug>/cdk-bff-subscriptions/api-url`, read by
+    `web-subscriptions` for its proxy rule and `WEB_API_URL`; and, since AVL-15,
+    `/avila-labs/<env-slug>/cdk-bff-subscriptions/web-api/api-id` and
+    `/avila-labs/<env-slug>/cdk-bff-subscriptions/web-api/session-authorizer-id`, read by
+    `cdk-modulith-core` to register its own routes.
   - **Secrets Manager:** `avila-labs/<env-slug>/cdk-bff-subscriptions/cognito/client-secret` and
     `avila-labs/<env-slug>/cdk-bff-subscriptions/login-state-secret`, read only by its own functions.
-  - **SSM — reads** at deploy time: the platform's `cognito/user-pool-id`, `cognito/domain` and
-    `cognito/issuer-url`; the URLs of both `web-subscriptions` apps (Cognito callback and logout); and
-    `cdk-modulith-core`'s `identity/identities-table-arn`, `identity/create-identity-function-arn`,
-    `identity/get-identity-function-arn` and `person/create-person-function-arn`.
+  - **SSM — reads** at deploy time: the platform's `cognito/user-pool-id`, `cognito/domain`,
+    `cognito/issuer-url` and `dns/zone-name`; and `cdk-modulith-core`'s
+    `identity/get-identity-function-arn`, for the identity route. Its migration script reads the
+    modulith's `identity/identities-table-arn`.
 
   The authoritative list is `${AVILA_REPOS_ROOT}/cdk-bff-subscriptions/README.md` and the stacks under
   `${AVILA_REPOS_ROOT}/cdk-bff-subscriptions/infra/stacks` (referenced, not copied); the cross-repository
   rule is [`patterns/cross-repo-infrastructure-contracts.md`](patterns/cross-repo-infrastructure-contracts.md).
 
 - **CONTEXT.md:** [`repos/cdk-bff-subscriptions/CONTEXT.md`](repos/cdk-bff-subscriptions/CONTEXT.md) ·
-  stacks and packages in [`repos/cdk-bff-subscriptions/ARCHITECTURE.md`](repos/cdk-bff-subscriptions/ARCHITECTURE.md).
+  stacks and modules in [`repos/cdk-bff-subscriptions/ARCHITECTURE.md`](repos/cdk-bff-subscriptions/ARCHITECTURE.md).
 
 ### `cdk-modulith-core`
 
 - **Responsibility:** The **domain-services repository**: one repository, independent modules. It exists
-  on GitHub as `avila-labs-dev/cdk-modulith-core` (`main` at `eced951`, read on 2026-11-17; built under
-  AVL-5) and holds two modules, `identity` and `person`, deployed in both accounts (inferred: the BFF's
-  production stacks read their ARNs; not read from the accounts). The other planned
+  on GitHub as `avila-labs-dev/cdk-modulith-core` (`main` at `bc81d90`, read on 2026-11-20; built under
+  AVL-5, AVL-20, AVL-21, AVL-24 and AVL-32) and holds two modules, `identity` and `person`. The other planned
   services (organizations, subscriptions, billing, kudos) become modules here
   ([ADR-012](decisions/ADR-012-organizations-resolved-by-authorizers.md) decision 12).
   - It is a `uv` workspace on Python 3.14, with one package per module under `modules/` and one CDK
     stack pair per module (`ModulithCoreIdentityData-<env-slug>` and `ModulithCoreIdentity-<env-slug>`,
-    `ModulithCorePersonData-<env-slug>` and `ModulithCorePerson-<env-slug>`).
+    `ModulithCorePersonData-<env-slug>` and `ModulithCorePerson-<env-slug>`), plus
+    `ModulithCoreCloudWatch-<env-slug>` (a dashboard of every function, AVL-32) and
+    `GithubAccessModulithCore-<env-slug>` (the GitHub Actions roles, AVL-24).
   - The `identities` and `persons` tables have deletion protection, point-in-time recovery and `RETAIN`.
-  - Today it has **one Lambda per use case**: `create_identity`, `get_identity`,
-    `link_person_to_identity` and `create_person`, on ARM64 with 1024 MB. ADR-017 decision 6f moves it
-    to one HTTP function per module.
-  - New persons reach the identity module through the `persons` table's stream, an EventBridge Pipe, the
-    platform bus and an SQS queue. ADR-017 decision 6c removes that link.
-- **Protocol / role:** It exposes no API of its own. `cdk-bff-subscriptions` registers its routes on the
-  web HTTP API and invokes `create_identity` synchronously at the first login (see
-  [`risks/modulith-routes-registered-by-bff.md`](risks/modulith-routes-registered-by-bff.md) and
-  [`risks/identity-ownership-crosses-repositories.md`](risks/identity-ownership-crosses-repositories.md)).
-  It has no CI/CD workflow and is deployed from a workstation
-  ([`risks/modulith-and-platform-without-continuous-delivery.md`](risks/modulith-and-platform-without-continuous-delivery.md)).
+  - The `person` module serves its HTTP routes from **one function** with a Powertools router (AVL-20,
+    ADR-017 decision 6f). Creating a person is one idempotent conditional write on the `personId` derived
+    from the caller's `identityId` (AVL-21). The `identity` module still has one Lambda per use case,
+    `create_identity` and `get_identity`, on ARM64 with 1024 MB. It is being retired: the BFF owns
+    identities since AVL-16, and ticket AVL-23 removes the module.
+  - Nothing links the two modules since AVL-21 (ADR-017 decision 6c): the `persons` stream, the pipe,
+    the `person.created` event, its queue and `link_person_to_identity` were removed, so the repository
+    publishes no event today.
+- **Protocol / role:** It exposes no API of its own. The `person` module registers `POST /v1/people` on
+  the BFF's web HTTP API, from the IDs the BFF publishes (AVL-20); `GET /v1/identities/me` is still
+  registered by the BFF. CI runs on every pull request, and GitHub Actions deploys dev on every push to
+  `main` and production from a `v*.*.*` tag, through GitHub OIDC (AVL-24); destructive changes are
+  deployed by the owner from a workstation.
 - **Contract:** It publishes in SSM:
-  - `/avila-labs/<env-slug>/cdk-modulith-core/identity/identities-table-arn`;
-  - `/avila-labs/<env-slug>/cdk-modulith-core/identity/create-identity-function-arn`;
-  - `/avila-labs/<env-slug>/cdk-modulith-core/identity/get-identity-function-arn`;
-  - `/avila-labs/<env-slug>/cdk-modulith-core/person/create-person-function-arn`.
+  - `/avila-labs/<env-slug>/cdk-modulith-core/identity/identities-table-arn` (read by the BFF's
+    migration script);
+  - `/avila-labs/<env-slug>/cdk-modulith-core/identity/create-identity-function-arn` (no reader since
+    AVL-16);
+  - `/avila-labs/<env-slug>/cdk-modulith-core/identity/get-identity-function-arn` (read by the BFF's
+    identity route).
 
-  It reads the platform's `cognito/user-pool-id`, `cognito/user-pool-arn` and `events/bus-arn`, and
-  emits `person.created` on the platform bus. The authoritative paths are in
-  `${AVILA_REPOS_ROOT}/cdk-modulith-core/infra/stacks/identity_stack.py`,
+  `person/create-person-function-arn` was removed by AVL-20. It reads the platform's
+  `cognito/user-pool-id` and `cognito/user-pool-arn` (no longer `events/bus-arn`, since AVL-21), and the
+  BFF's `web-api/api-id` and `web-api/session-authorizer-id`. The authoritative
+  paths are in `${AVILA_REPOS_ROOT}/cdk-modulith-core/infra/stacks/identity_stack.py`,
   `${AVILA_REPOS_ROOT}/cdk-modulith-core/infra/stacks/identity_data_stack.py` and
   `${AVILA_REPOS_ROOT}/cdk-modulith-core/infra/stacks/person_stack.py`. Module boundaries are checked by
   `${AVILA_REPOS_ROOT}/cdk-modulith-core/.importlinter`.

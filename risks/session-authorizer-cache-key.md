@@ -2,9 +2,9 @@
 type: reference
 scope: system-wide
 section_path: arc42/§11-risks
-last_updated: 2026-11-16
+last_updated: 2026-11-20
 status: needs-review
-risk_status: open
+risk_status: mitigating
 severity: medium
 owner: "@avila-labs-dev/platform"
 tags: [risk, authorizer, caching, multi-tenancy, organizations]
@@ -21,10 +21,12 @@ related_docs:
 > `status` is `needs-review`: AI-drafted from the code on 2026-11-16; awaiting a named human's curation
 > (ADR-015).
 
+**Status on 2026-11-20: mitigating.** AVL-14 (`cdk-bff-subscriptions#18`) keys the session authorizer's cache on the cookie only, so one session reads the store once per five minutes instead of once per route; tests pin that the decision does not depend on the route. What remains is the organization authorizer, keyed on the cookie and `X-Org`, for organization-scoped routes (AVL-18): until it exists, no such route may use the session authorizer.
+
 The session authorizer caches its result for 5 minutes, keyed on the cookie and `$context.routeKey`
 (`${AVILA_REPOS_ROOT}/cdk-bff-subscriptions/infra/stacks/bff_subscriptions_stack.py`). Its decision does
 not depend on the route
-(`${AVILA_REPOS_ROOT}/cdk-bff-subscriptions/src/bff_subscriptions/adapter/inbound/authorizer/session_authorizer_controller.py`).
+(`${AVILA_REPOS_ROOT}/cdk-bff-subscriptions/modules/web/src/bff_subscriptions/web/adapter/inbound/authorizer/session_authorizer_controller.py`).
 So the route in the key only multiplies cache misses: one per route a page touches, each repeating the
 session read.
 

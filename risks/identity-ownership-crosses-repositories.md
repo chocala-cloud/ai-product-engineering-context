@@ -2,9 +2,9 @@
 type: reference
 scope: system-wide
 section_path: arc42/§11-risks
-last_updated: 2026-11-16
+last_updated: 2026-11-20
 status: needs-review
-risk_status: open
+risk_status: mitigating
 severity: medium
 owner: "@avila-labs-dev/platform"
 tags: [risk, identity, coupling, ownership, lambda, dynamodb, bff, modulith]
@@ -23,13 +23,15 @@ related_docs:
 > `status` is `needs-review`: AI-drafted from the code on 2026-11-16; awaiting a named human's curation
 > (ADR-015).
 
+**Status on 2026-11-20: mitigating.** AVL-16 (`#23`) moved the identity mapping into the BFF's `auth` module and its own `identities` table: the callback creates identities in-process and no longer reads the modulith's table or invokes its function, and the IAM grants for both are gone. What remains: `GET /v1/identities/me` is still served by the modulith from its old table (AVL-17), the module is still deployed (AVL-23), and the migration script reads the modulith's table ARN ([`risks/identity-cutover-interim-gaps.md`](identity-cutover-interim-gaps.md)).
+
 `cdk-modulith-core` owns the `identities` table, which maps a Cognito subject to the platform's
 `identityId`. `cdk-bff-subscriptions` couples to it in two ways:
 
 - **It reads that table directly.** A `GetItem` on the key format `cognito#<poolId>#<sub>` and a `Query`
   on the `byIdentityId` index.
 - **It invokes the modulith's `create_identity` function synchronously** at a first login
-  (`${AVILA_REPOS_ROOT}/cdk-bff-subscriptions/src/bff_subscriptions/adapter/outbound/identity/modulith_identity_client.py`;
+  ([`modulith_identity_client.py` as it was at `048f8e5`](https://github.com/avila-labs-dev/cdk-bff-subscriptions/blob/048f8e5b548054a166fb4d3ac0b8e111418c7674/src/bff_subscriptions/adapter/outbound/identity/modulith_identity_client.py), removed by AVL-16;
   grants in `${AVILA_REPOS_ROOT}/cdk-bff-subscriptions/infra/stacks/bff_subscriptions_stack.py`).
 
 **Security is sound.** The read and invoke permissions are narrowly scoped, and no modulith function has a

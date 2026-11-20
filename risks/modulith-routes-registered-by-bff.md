@@ -2,9 +2,9 @@
 type: reference
 scope: system-wide
 section_path: arc42/§11-risks
-last_updated: 2026-11-17
+last_updated: 2026-11-20
 status: needs-review
-risk_status: open
+risk_status: mitigating
 severity: low
 owner: "@avila-labs-dev/platform"
 tags: [risk, api-gateway, routes, ownership, coupling, deploy-order]
@@ -22,9 +22,11 @@ related_docs:
 > `status` is `needs-review`: AI-drafted from the code on 2026-11-16; awaiting a named human's curation
 > (ADR-015).
 
+**Status on 2026-11-20: mitigating.** AVL-15 (`cdk-bff-subscriptions#20`) publishes `web-api/api-id` and `web-api/session-authorizer-id` and removed the BFF's person routes stack; AVL-20 (`cdk-modulith-core#15`) registers `POST /v1/people` from the modulith, through its own copy of `WebApiRoute`. The BFF still registers `GET /v1/identities/me` until AVL-17 serves it from the `auth` function.
+
 The BFF's stacks read the ARNs of `create_person` and `get_identity` from SSM and create `POST /v1/people`
 and `GET /v1/identities/me` on the web HTTP API. They also create the Lambda permission on those functions
-(`${AVILA_REPOS_ROOT}/cdk-bff-subscriptions/infra/stacks/bff_subscriptions_person_routes_stack.py`,
+([`bff_subscriptions_person_routes_stack.py` as it was at `feffbc1`](https://github.com/avila-labs-dev/cdk-bff-subscriptions/blob/feffbc16c5d359ddfd666a5d15c77a2fbb585e08/infra/stacks/bff_subscriptions_person_routes_stack.py), removed by AVL-15,
 `${AVILA_REPOS_ROOT}/cdk-bff-subscriptions/infra/stacks/bff_subscriptions_identity_routes_stack.py`).
 
 **Security is fine:** the permission's source is scoped to the route, and each route carries the session

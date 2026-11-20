@@ -2,7 +2,7 @@
 type: pattern
 scope: system-wide
 section_path: arc42/§8-crosscutting
-last_updated: 2026-11-16
+last_updated: 2026-11-20
 status: needs-review
 tags:
   [
@@ -53,6 +53,14 @@ into its own cold start
     `link_person_to_identity` and `create_person`
     (`${AVILA_REPOS_ROOT}/cdk-modulith-core/infra/stacks/identity_stack.py`,
     `${AVILA_REPOS_ROOT}/cdk-modulith-core/infra/stacks/person_stack.py`).
+- **Now (code read on 2026-11-20).**
+  - `cdk-bff-subscriptions` runs two functions, `auth` and the session authorizer, from a 12 MB
+    artifact (AVL-10, AVL-19).
+  - `cdk-modulith-core`'s person module runs one HTTP function (AVL-20); the identity module, being
+    retired, keeps `create_identity` and `get_identity`; `link_person_to_identity` is gone (AVL-21).
+  - The AVL-10 baseline showed that most of a cold `/auth/*` request is the first invocation and the
+    time before init, not Init Duration: measure all three
+    ([`risks/login-path-cold-start-chain.md`](../risks/login-path-cold-start-chain.md)).
 - **Target.**
   - `cdk-bff-subscriptions` keeps two functions: `auth` (`/auth/*`) and the session authorizer. The
     organization authorizer joins them when organization-scoped routes exist.

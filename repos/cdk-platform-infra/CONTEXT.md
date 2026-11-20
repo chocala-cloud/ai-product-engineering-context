@@ -2,7 +2,7 @@
 type: reference
 scope: repo:cdk-platform-infra
 section_path: arc42/§1-§5
-last_updated: 2026-11-17
+last_updated: 2026-11-20
 status: needs-review
 tags:
   [
@@ -41,6 +41,9 @@ related_docs:
 > code on `main` for AVL-2, AVL-3 and AVL-4 on 2026-10-12 (HEAD `10afadc`), with the stacks, parameters,
 > secrets, user pools and SES identities read from both accounts that day; awaiting a named human's
 > curation (ADR-015). Verify every claim below before relying on it.
+>
+> Updated on 2026-11-20 from the merged code for AVL-27 (`c480078`) and the removal of `person.created`
+> by AVL-21 in `cdk-modulith-core`.
 
 Repository root: `${AVILA_REPOS_ROOT}/cdk-platform-infra`.
 
@@ -81,20 +84,26 @@ Cognito User Pool in its own `PlatformAuth-<env-slug>` stack. Three stacks per a
   platform event bus `chocala-web-event-bus-<env-slug>`, a classic EventBridge custom bus because
   EventBridge Pipes cannot target the newer kind. It publishes
   `/avila-labs/<env-slug>/cdk-platform-infra/events/bus-arn`, read by `cdk-modulith-core` to put and
-  route domain events (`person.created`).
+  route domain events (`person.created`) until AVL-21 removed that event on 2026-11-20; nothing reads it
+  or publishes on the bus today.
 - **AVL-5** (`015baff`, the same day) renamed the User Pool's construct to `ChocalaWebUserPool`. A new
   logical ID makes CloudFormation create a **new** pool and orphan the old one (`RETAIN`), so both
   managed-login domains were replaced and `cognito/user-pool-id`, `cognito/user-pool-arn` and
   `cognito/issuer-url` changed value; every reader (`cdk-modulith-core`, `cdk-bff-subscriptions`)
   redeploys to pick them up. Nothing in the code migrates users from the old pool to the new one.
 - **AVL-41** (`809bcdd`) moved new worktrees to `.development/worktrees/<project>/<branch>`.
+- **AVL-27** (`c480078`, 2026-11-17) added continuous delivery: `GithubAccessPlatform-<env-slug>`
+  imports the account's GitHub OIDC provider by ARN and creates `github-deploy-cdk-platform-infra` and
+  `github-diff-cdk-platform-infra`; the workflows run a `cdk diff` on every pull request, deploy dev on
+  every push to `main` and production from a `v*.*.*` tag the owner pushes, with
+  `--require-approval destructive` ([`infrastructure/ci-cd-github-actions.md`](../../infrastructure/ci-cd-github-actions.md)).
 
 **Deployed — read from both accounts on 2026-10-12:** the six stacks exist (`UPDATE_COMPLETE`); the
 `cognito/domain` parameter is `auth.dev.chocala.cloud` / `auth.chocala.cloud` (custom domain on in both);
 the SES identities of both zones are verified; the origin-verify secret exists in `us-east-1` with its
 `eu-west-1` replica; `waf/origin-verify-mode` is `off` in both; **no web ACL exists** — `waf.enabled` is
-off in both environments, so `waf/amplify-web-acl-arn` is not published yet. The stacks are deployed by
-the owner from a workstation; there is no deploy workflow. The root `README.md` still says "project base
+off in both environments, so `waf/amplify-web-acl-arn` is not published yet. On that date the stacks were
+deployed by the owner from a workstation; since AVL-27 GitHub Actions deploys them. The root `README.md` still says "project base
 only — an empty `CdkPlatformInfraStack`": it is stale.
 
 ## Commands
@@ -120,8 +129,10 @@ make mutation       # mutmut on infra/ (MUTANTS='infra.stacks.x*' to narrow)
 make synth          # cdk synth --quiet — needs NO AWS credentials
 ```
 
-Deploying is the **owner's** act — always `diff` first and read it; **prod before dev**, because the
-delegation record that makes `dev.chocala.cloud` resolve lives in the prod stack:
+GitHub Actions deploys dev on every push to `main` and production from a `v*.*.*` tag (AVL-27). A
+replacement or a deletion fails those runs, and the owner deploys it from a workstation — always `diff`
+first and read it; **prod before dev**, because the delegation record that makes `dev.chocala.cloud`
+resolve lives in the prod stack:
 
 ```bash
 aws sso login --profile avila-labs-prod && aws sso login --profile avila-labs-dev

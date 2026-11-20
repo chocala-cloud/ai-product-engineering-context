@@ -2,7 +2,7 @@
 type: data-model
 scope: system-wide
 section_path: arc42/§5-building-blocks
-last_updated: 2026-11-17
+last_updated: 2026-11-20
 status: needs-review
 tags: [data-model, person, identity, organizations, profile]
 related_docs:
@@ -27,7 +27,8 @@ related_docs:
 > [ADR-013](../decisions/ADR-013-onboarding-user-driven-free-tier.md)); revised on 2026-11-06 (`personId`
 > derived from `identityId`, which the person now stores). Verified on 2026-11-17 against the merged code
 > for AVL-5 (`cdk-modulith-core` `eced951`, module `person`), which implements it; the differences are
-> listed under _Where It Lives_. Awaiting a named human's curation (ADR-015).
+> listed under _Where It Lives_. Updated on 2026-11-20 from the merged code for AVL-20 and AVL-21
+> (`main` at `bc81d90`). Awaiting a named human's curation (ADR-015).
 
 ## Business Definition
 
@@ -71,9 +72,9 @@ another (decided; not built yet — see _Where It Lives_). Suspension, deletion 
   ([ADR-012](../decisions/ADR-012-organizations-resolved-by-authorizers.md), decision 3).
 - **Never created by a login, never merged by email.** Registration creates an identity only; an unknown
   identity whose email matches an existing person is not attached to that person automatically.
-- **Linked to its identity by event.** Creating a person publishes `person.created { personId, identityId }`;
-  `svc-identity` records the link. Until then the session reports no person and the app keeps the person
-  in onboarding.
+- **Nothing links it to its identity.** The identity already carries the same derived `personId`
+  (AVL-16), so no event is published when a person is created (AVL-21). Whether a person exists is
+  answered by the person module, not by the session.
 - Profile data is edited in the platform; nothing is written back to Cognito except what Cognito itself
   needs to authenticate.
 
@@ -88,21 +89,18 @@ another (decided; not built yet — see _Where It Lives_). Suspension, deletion 
 ## Where It Lives
 
 Owned by the **`person` module of `cdk-modulith-core`** (the planned `svc-person`), in the DynamoDB table
-`persons` of `ModulithCorePersonData-<env-slug>`: partition key `personId`, derived from `identityId`; a
-`NEW_IMAGE` stream; deletion protection, point-in-time recovery and `RETAIN`
+`persons` of `ModulithCorePersonData-<env-slug>`: partition key `personId`, derived from `identityId`; no
+stream since AVL-21; deletion protection, point-in-time recovery and `RETAIN`
 (`${AVILA_REPOS_ROOT}/cdk-modulith-core/infra/stacks/person_data_stack.py`), following
 [`patterns/dynamodb-table-per-entity.md`](../patterns/dynamodb-table-per-entity.md).
 
-**Who touches it today** (AVL-5): `create_person`, behind `POST /v1/people` on the web HTTP API, writes it
-with a conditional put on `personId`; the `identityId` comes from the session authorizer, never from the
-body. The stream's `INSERT`s become `person.created { personId, identityId }` on the platform bus through
-an EventBridge Pipe, which the `identity` module consumes to link the identity
-([`repos/cdk-modulith-core/ARCHITECTURE.md`](../repos/cdk-modulith-core/ARCHITECTURE.md)). No route reads
-or updates a person yet.
+**Who touches it today** (AVL-20, AVL-21): the person module's HTTP function, behind `POST /v1/people`,
+which the module registers itself on the web HTTP API, writes it with a conditional put on `personId`;
+the `identityId` comes from the session authorizer, never from the body. No route reads or updates a
+person yet.
 
-**Decided, not built yet** (confirmed by the owner on 2026-11-17): a repeated create by the same
-identity must return the existing person. Until that change ships the code answers `409 Conflict`, and the
-web treats `409` as "already created" and carries on. The routes that read and update one's own person
+**A repeated create returns the existing person** (decided 2026-11-17, built in AVL-21): a repeated or
+concurrent request reads the stored person and answers `201` with it; the `409` is gone. The routes that read and update one's own person
 are not named or built yet.
 
 **Where the code differs from this page**, for the human curating it:

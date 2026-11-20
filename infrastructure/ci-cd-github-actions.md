@@ -2,7 +2,7 @@
 type: infrastructure
 scope: system-wide
 section_path: arc42/§7-deployment
-last_updated: 2026-11-17
+last_updated: 2026-11-20
 status: needs-review
 tags:
   [
@@ -36,6 +36,9 @@ related_docs:
 # Infrastructure: CI/CD with GitHub Actions
 
 > `status` is `needs-review`: AI-drafted from the code on 2026-09-24, updated 2026-09-27 (`web-subscriptions` HEAD `e0b3dd3`, `cdk-platform-infra` HEAD `f09e6cf`); AI-drafted again on 2026-10-12 from the merged code for `web-subscriptions` AVL-4 (HEAD `feab636`: slug stack selectors, the release gates GitHub Free allows) and from `cdk-platform-infra` `main` (`10afadc`, AVL-3 and AVL-4); awaiting a named human's curation (ADR-015). Verify every claim below before relying on it.
+>
+> Updated on 2026-11-20 from the merged code of AVL-24 (`cdk-modulith-core` `9bf1b37`), AVL-27
+> (`cdk-platform-infra` `c480078`, `cdk-bff-subscriptions` `e1549ea`) and the workflow runs of that day.
 
 ## Summary
 
@@ -79,40 +82,39 @@ Triggered by a tag matching `v*.*.*`, or manually with a choice of `all`, `landi
 
 Dev frontends need no workflow step: Amplify's auto-build on `main` deploys them on merge ([`infrastructure/frontend-hosting-amplify.md`](../infrastructure/frontend-hosting-amplify.md)). Releases so far: `v0.1.0` and `v0.1.1` (2026-09-27) and `v0.1.2` on `1ea4057` (2026-10-12), the first after the AVL-4 rebuild; the new prod apps show three successful jobs each that day (Amplify API, 2026-10-12), not attributed to a workflow run here.
 
-### `cdk-platform-infra`: CI only, deploys from a workstation
+### The three CDK repositories: the same pipeline since AVL-24 and AVL-27
 
-`${AVILA_REPOS_ROOT}/cdk-platform-infra/.github/workflows/ci.yml` runs on every pull request and push to `main` (one job, `Format, types, tests, synth`, `contents: read`, no AWS): Node 22 for the CDK CLI, `uv sync --all-groups --locked`, `pre-commit run --all-files`, `mypy` strict on `infra`, `tests` and `app.py`, `complexipy` (cognitive complexity, since AVL-4), `pytest --cov` with the 90 % gate, `npx aws-cdk@2 synth`. There is **no deploy workflow, no GitHub environment and no deploy role** for this repository: the `Platform*-<env-slug>` stacks are deployed with `make deploy-prod` / `make deploy-dev` from a workstation with the SSO profiles, prod first — the Makefile selects `Platform*-production` / `Platform*-development`, which covers the `Platform`, `PlatformGlobal` and `PlatformAuth` stacks ([`repos/cdk-platform-infra/CONTEXT.md`](../repos/cdk-platform-infra/CONTEXT.md)); its rules forbid an AI session from deploying. CloudTrail showed the first change sets executed under a workstation session on 2026-09-27, prod four minutes before dev; the slug-named stacks were created on 2026-10-12 (CloudFormation, both accounts). The author's git-ignored spec plans `deploy-dev.yml` (push to `main`) and `deploy-prod.yml` (tag `v*.*.*`) plus a `GithubAccess-<env-slug>` stack that would create the OIDC provider and one deploy role per repository — none of it is code yet.
+`cdk-platform-infra` (AVL-27, `c480078`), `cdk-modulith-core` (AVL-24, `9bf1b37`) and
+`cdk-bff-subscriptions` (AVL-5, hardened in `e1549ea` under AVL-27) run the same four workflows, read
+from the code on 2026-11-20:
 
-### `cdk-bff-subscriptions`: CI, Deploy DEV, Deploy PROD (since AVL-5)
+| Workflow      | Trigger                                      | What it does                                                                                                                                                       | AWS access                                                      |
+| ------------- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------- |
+| `CI`          | every pull request and push to `main`        | pre-commit (with actionlint and zizmor), mypy, import-linter where the repository has it, complexipy, coverage, synth; the packaging tests where there are Lambdas | none                                                            |
+| `CDK diff`    | every pull request                           | `cdk diff --method=template` of both environments, in the job summary                                                                                              | the diff role: read the repository's stacks only                |
+| `Deploy DEV`  | every push to `main`, or by hand from `main` | the tests, then `cdk deploy '<Prefix>*-development' --require-approval destructive`                                                                                | the deploy role, trusted for `refs/heads/main`                  |
+| `Deploy PROD` | a `v*.*.*` tag, or by hand from a tag        | the tests, a diff, then `cdk deploy '<Prefix>*-production' --require-approval destructive`                                                                         | the deploy role, trusted for `refs/tags/v*` pushed by the owner |
 
-Added in `451cd3e` and `f35c10d`, read from the code on 2026-11-17; the run history was not read.
+- **The gates live in AWS, not in GitHub.** The organisation is on GitHub Free and the repositories are
+  private, so there are no required reviewers, environment variables or deployment branch policies. Each
+  repository's `GithubAccess<Repo>-<env-slug>` stack, deployed locally only, imports the account's
+  existing GitHub OIDC provider by ARN and creates `github-deploy-<repo>` and `github-diff-<repo>`; their
+  trust policies are the gates. No job declares `environment:`, because it would replace `ref:` in the
+  OIDC subject; a pre-commit hook rejects it.
+- **The deploy role may only assume the CDK bootstrap roles** of its account; the diff role may only read
+  the repository's own stacks. Each repository's selector (`Platform*`, `ModulithCore*`,
+  `BffSubscriptions*`) leaves out its access stack, so CI never deploys the roles it runs as.
+- **Destructive changes are deployed by hand.** `--require-approval destructive` makes a replacement or a
+  deletion fail the run; the owner deploys it with `make deploy-dev` or `make deploy-prod`, and deletes a
+  stack the app no longer declares before the deploy that needs its names.
+- **Supply chain:** actions are pinned by commit SHA, Dependabot updates the pins, and a hook keeps
+  `--require-approval destructive` in every deploy workflow.
+- **What differs per repository:** the BFF runs on an arm64 runner; the modulith runs its packaging tests
+  under QEMU on x86 runners, in a test job separate from the job that assumes the deploy role; the
+  platform deploys to two regions (`us-east-1` for `PlatformGlobal`).
 
-- **`CI`** (`${AVILA_REPOS_ROOT}/cdk-bff-subscriptions/.github/workflows/ci.yml`) runs on every pull request and push to
-  `main`, on an **arm64 runner** so the Lambda artifact and its runtime image run without emulation:
-  pre-commit, mypy, import-linter, complexipy, coverage, synth, the functional tests and the packaging
-  test. No AWS access.
-- **`Deploy DEV`** (`${AVILA_REPOS_ROOT}/cdk-bff-subscriptions/.github/workflows/deploy-dev.yml`) runs on every push to
-  `main` (or by hand from `main`) in the `development` environment: it builds the artifact, runs the tests,
-  assumes the role in the `AWS_DEPLOY_ROLE_ARN` variable through OIDC and deploys every
-  `BffSubscriptions*-development` stack.
-- **`Deploy PROD`** (`${AVILA_REPOS_ROOT}/cdk-bff-subscriptions/.github/workflows/deploy-prod.yml`) runs on a `v*.*.*` tag
-  in the `production` environment: the same steps plus a `cdk diff`, then `cdk deploy` of every
-  `BffSubscriptions*-production` stack. The workflow assumes the **`production` environment's required
-  reviewers** are the human gate; whether the organisation's plan provides them for this repository was
-  not verified ([`risks/prod-release-gate-is-the-tag-ruleset.md`](../risks/prod-release-gate-is-the-tag-ruleset.md)).
-  No tag exists on 2026-11-17, so production has been deployed from a workstation.
-- **The deploy role** `github-deploy-cdk-bff-subscriptions` is **code**, unlike `web-subscriptions`':
-  the `GithubAccessBffSubscriptions-<env-slug>` stack, deployed locally only, trusts the GitHub OIDC
-  provider (created by hand in each account) for `repo:avila-labs-dev/cdk-bff-subscriptions:environment:<env-slug>`
-  and may only assume the CDK bootstrap roles
-  (`${AVILA_REPOS_ROOT}/cdk-bff-subscriptions/infra/stacks/github_access_stack.py`).
-
-### `cdk-modulith-core`: no workflow
-
-The repository has no `.github` directory: its checks run locally (`make check`) and its stacks are
-deployed with `make deploy-dev` / `make deploy-prod` from a workstation by the owner
-([`risks/modulith-and-platform-without-continuous-delivery.md`](../risks/modulith-and-platform-without-continuous-delivery.md);
-ADR-017 decision 6i).
+`web-subscriptions` keeps its own workflows, described above; the same hardening is a follow-up noted in
+AVL-27's pull request.
 
 ### Credentials: OIDC, no stored keys
 

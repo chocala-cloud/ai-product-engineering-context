@@ -2,7 +2,7 @@
 type: data-model
 scope: repo:cdk-bff-subscriptions
 section_path: arc42/§5-building-blocks
-last_updated: 2026-11-17
+last_updated: 2026-11-20
 status: needs-review
 tags:
   [
@@ -55,7 +55,7 @@ the API can serve a request without asking the identity module each time. The jo
 | `expiresAt`             | The latest moment the session can live                             | 30 days after sign-in; kept by a refresh; the row's TTL is set a margin after it    |
 
 The timings are in
-`${AVILA_REPOS_ROOT}/cdk-bff-subscriptions/src/bff_subscriptions/domain/model/session_policy.py`.
+`${AVILA_REPOS_ROOT}/cdk-bff-subscriptions/modules/web/src/bff_subscriptions/web/domain/model/session_policy.py`.
 
 ## State Lifecycle
 

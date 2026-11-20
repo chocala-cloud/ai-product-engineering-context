@@ -2,7 +2,7 @@
 type: adr
 scope: system-wide
 section_path: arc42/§9-decisions
-last_updated: 2026-11-17
+last_updated: 2026-11-20
 status: proposed
 authors: []
 tags:
@@ -397,7 +397,7 @@ attached — and Next.js documents the same pattern for its route handlers.
     saving over a native JWT authorizer is smaller than it looks.
   - **The token half is already built.** `cdk-bff-subscriptions` has `lambda-auth` and the session
     authorizer in code (for example
-    `${AVILA_REPOS_ROOT}/cdk-bff-subscriptions/src/bff_subscriptions/lambdas/session_authorizer_function.py`),
+    `${AVILA_REPOS_ROOT}/cdk-bff-subscriptions/modules/web/src/bff_subscriptions/web/lambdas/session_authorizer_function.py`),
     so switching rebuilds the login, the session and the proxy.
 - **Rejected because:** It is a defensible pattern, not a wrong one. On this platform, though, it
   concentrates the client secret and the tokens in the runtime most exposed to framework flaws, and it

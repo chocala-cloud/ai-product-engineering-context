@@ -2,7 +2,7 @@
 type: infrastructure
 scope: system-wide
 section_path: arc42/§7-deployment
-last_updated: 2026-11-17
+last_updated: 2026-11-20
 status: needs-review
 tags:
   [
@@ -45,7 +45,9 @@ related_docs:
 
 > `status` is `needs-review`: AI-drafted from the merged code of `cdk-platform-infra` (`809bcdd`),
 > `cdk-bff-subscriptions` (`e74c30d`), `cdk-modulith-core` (`eced951`) and `web-subscriptions`
-> (`a591e7a`) on 2026-11-17; the accounts were not read. Awaiting a named human's curation (ADR-015).
+> (`a591e7a`) on 2026-11-17; the current state updated from `cdk-bff-subscriptions` `de954ad` and
+> `cdk-modulith-core` `bc81d90` on 2026-11-20 (AVL-10 to AVL-16, AVL-19 to AVL-21, AVL-32); the
+> accounts were not read. Awaiting a named human's curation (ADR-015).
 > Verify every claim below before relying on it.
 
 ## Summary
@@ -61,6 +63,9 @@ a glance; the journeys are in [`flows/sign-in.md`](../flows/sign-in.md) and
 
 ## Current State
 
+What `main` of each repository deploys on 2026-11-20. Dev runs it; the destructive steps of AVL-11,
+AVL-16 and AVL-21 are deployed by hand, and production's state was not read.
+
 ### The components
 
 Everything runs in one AWS account per environment, in `eu-west-1`, grouped here by the repository that
@@ -73,15 +78,17 @@ deploys it.
 - **Identity.** An **Amazon Cognito User Pool** with its managed-login screens at `auth.<zone>`
   (`cdk-platform-infra`).
 - **Web entry** (`cdk-bff-subscriptions`). An **API Gateway HTTP API** reached on its `execute-api` URL;
-  **Lambda** functions — `lambda-auth` as five functions (`login`, `callback`, `session`, `refresh`,
-  `logout`) and the session authorizer; a **DynamoDB** table `sessions`; a **KMS** key that encrypts the
-  refresh tokens; two **Secrets Manager** secrets (the Cognito client secret and the login-state secret);
-  and **CloudWatch** alarms that publish to an **SNS** topic.
-- **Domain** (`cdk-modulith-core`). The `identity` module — **Lambda** `get_identity`, `create_identity`
-  and `link_person_to_identity`, the **DynamoDB** table `identities` and an **SQS** queue with its
-  dead-letter queue — and the `person` module — **Lambda** `create_person`, the **DynamoDB** table
-  `persons` with a stream, and an **EventBridge Pipe** with its dead-letter queue.
-- **Events.** An **EventBridge** custom bus, the platform event bus (`cdk-platform-infra`).
+  two **Lambda** functions — `auth` (`lambda-auth`, one function behind the five `/auth/*` routes since
+  AVL-10) and the session authorizer; the **DynamoDB** tables `sessions` and `identities` (the identity
+  mapping moved here in AVL-16); a **KMS** key that encrypts the refresh tokens; two **Secrets Manager**
+  secrets (the Cognito client secret and the login-state secret); **CloudWatch** alarms that publish to
+  an **SNS** topic, and a CloudWatch dashboard.
+- **Domain** (`cdk-modulith-core`). The `person` module — one **Lambda** HTTP function and the
+  **DynamoDB** table `persons`; the `identity` module, being retired — **Lambda** `get_identity` and
+  `create_identity` (no caller since AVL-16) and its own **DynamoDB** table `identities`; a CloudWatch
+  dashboard.
+- **Events.** An **EventBridge** custom bus, the platform event bus (`cdk-platform-infra`). Nothing
+  publishes on it since AVL-21 removed `person.created`.
 
 ### How they connect at runtime
 
@@ -89,23 +96,23 @@ deploys it.
 2. To sign in, the browser is redirected to Cognito's managed login at `auth.<zone>`.
 3. The subscriptions app forwards the browser's `/api/*` calls to the HTTP API through an Amplify rewrite;
    its server-side rendering calls the same API directly.
-4. The HTTP API sends `/auth/*` to `lambda-auth`, which exchanges codes and refreshes tokens at Cognito's
-   token endpoint, keeps sessions in `sessions` (refresh tokens encrypted with KMS, secrets from Secrets
-   Manager), reads `identities`, and invokes `create_identity` synchronously on a first login.
-5. Every `/v1/*` route runs the session authorizer first. It reads `sessions` and `identities`, and
-   revalidates with Cognito once an hour.
-6. `GET /v1/identities/me` reaches `get_identity`, which reads `identities` and asks Cognito for the email
-   (`AdminGetUser`). `POST /v1/people` reaches `create_person`, which writes `persons`.
-7. A new row in `persons` leaves through the table stream; the EventBridge Pipe turns it into
-   `person.created` on the platform bus; a rule delivers it to the SQS queue; `link_person_to_identity`
-   writes the `personId` into `identities`.
-8. The API's and the functions' metrics feed the CloudWatch alarms, which publish to the SNS topic.
+4. The HTTP API sends `/auth/*` to the `auth` function, which exchanges codes and refreshes tokens at
+   Cognito's token endpoint, keeps sessions in `sessions` (refresh tokens encrypted with KMS, secrets
+   from Secrets Manager), and finds or creates the identity in its own `identities` table with a
+   conditional put.
+5. Every `/v1/*` route runs the session authorizer first. It reads `sessions` and the BFF's `identities`,
+   and revalidates with Cognito once an hour.
+6. `GET /v1/identities/me` reaches the modulith's `get_identity`, which reads the modulith's
+   `identities` and asks Cognito for the email (`AdminGetUser`). `POST /v1/people`, a route the person
+   module registers itself, reaches the person function, which writes `persons` with one conditional put.
+7. The API's and the functions' metrics feed the CloudWatch alarms, which publish to the SNS topic, and
+   the two dashboards.
 
 ### Diagram
 
 The same components and connections as the two lists above. Solid arrows are calls on the request path;
-dashed arrows are reads and calls that are secondary to the request: the authorizer step, table reads
-across modules, the hourly revalidation, the Cognito lookup and the metrics.
+dashed arrows are reads and calls that are secondary to the request: the authorizer step, the hourly
+revalidation, the Cognito lookup and the metrics.
 
 ```mermaid
 flowchart LR
@@ -115,27 +122,24 @@ flowchart LR
     r53["Route 53<br/>hosted zone"]:::network
     amplify["Amplify Hosting<br/>landing · subscriptions (SSR)"]:::frontend
     cognito["Cognito User Pool<br/>managed login auth.&lt;zone&gt;"]:::security
-    bus["EventBridge<br/>platform event bus"]:::integration
+    bus["EventBridge<br/>platform event bus (no publisher)"]:::integration
 
     subgraph bff["cdk-bff-subscriptions"]
       api["API Gateway<br/>HTTP API"]:::integration
       authz["Lambda<br/>session authorizer"]:::compute
-      auth["Lambda × 5<br/>lambda-auth"]:::compute
+      auth["Lambda<br/>auth (lambda-auth)"]:::compute
       sessions[("DynamoDB<br/>sessions")]:::database
+      bffids[("DynamoDB<br/>identities")]:::database
       kms["KMS<br/>session key"]:::security
       secrets["Secrets Manager<br/>client and login-state secrets"]:::security
-      alarms["CloudWatch alarms<br/>→ SNS topic"]:::management
+      alarms["CloudWatch alarms<br/>→ SNS topic · dashboard"]:::management
     end
 
     subgraph modulith["cdk-modulith-core"]
       getid["Lambda<br/>get_identity"]:::compute
-      createid["Lambda<br/>create_identity"]:::compute
-      link["Lambda<br/>link_person_to_identity"]:::compute
-      identities[("DynamoDB<br/>identities")]:::database
-      queue["SQS<br/>person-created + DLQ"]:::integration
-      createp["Lambda<br/>create_person"]:::compute
-      persons[("DynamoDB<br/>persons + stream")]:::database
-      pipe["EventBridge Pipe<br/>+ DLQ"]:::integration
+      modids[("DynamoDB<br/>identities (being retired)")]:::database
+      createp["Lambda<br/>person HTTP function"]:::compute
+      persons[("DynamoDB<br/>persons")]:::database
     end
   end
 
@@ -151,20 +155,13 @@ flowchart LR
   auth --> sessions
   auth --> kms
   auth --> secrets
-  auth -->|"invoke on first login"| createid
-  auth -.->|read| identities
+  auth -->|"find or create"| bffids
   authz --> sessions
-  authz -.->|read| identities
+  authz -.->|read| bffids
   authz -.->|hourly refresh| cognito
-  getid --> identities
+  getid --> modids
   getid -.->|AdminGetUser| cognito
-  createid --> identities
   createp --> persons
-  persons -->|stream| pipe
-  pipe -->|person.created| bus
-  bus -->|rule| queue
-  queue --> link
-  link --> identities
   api -.->|metrics| alarms
 
   classDef compute fill:#ED7100,stroke:#ED7100,color:#ffffff
@@ -176,8 +173,11 @@ flowchart LR
   classDef management fill:#E7157B,stroke:#E7157B,color:#ffffff
 ```
 
+`create_identity` is not drawn: it still exists in the modulith, but nothing calls it since AVL-16. The
+bus is drawn because it exists; nothing publishes on it today.
+
 **Legend.** Colours follow the AWS architecture icon categories: orange is compute (Lambda), magenta is
-databases (DynamoDB), pink is application integration and management (API Gateway, EventBridge, SQS,
+databases (DynamoDB), pink is application integration and management (API Gateway, EventBridge,
 CloudWatch, SNS), purple is networking (Route 53), red is security, identity and front-end (Cognito, KMS,
 Secrets Manager, Amplify).
 
@@ -194,7 +194,8 @@ Left out on purpose, because they are not on the runtime path or not active:
 - **AWS WAF** — the Amplify web ACL is in code behind a switch that is off, so no ACL exists; its
   origin-verify secret does exist in Secrets Manager
   ([`risks/waf-activation-not-end-to-end.md`](../risks/waf-activation-not-end-to-end.md)).
-- **CloudWatch Logs, X-Ray, IAM roles, the GitHub OIDC deploy role and the CDK bootstrap stacks.**
+- **CloudWatch Logs, X-Ray, IAM roles, the GitHub OIDC deploy and diff roles of each repository and the
+  CDK bootstrap stacks.**
 
 ## Target — agreed in the ADRs and BDRs, not built yet
 

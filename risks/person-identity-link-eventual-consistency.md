@@ -2,9 +2,9 @@
 type: reference
 scope: system-wide
 section_path: arc42/§11-risks
-last_updated: 2026-11-16
+last_updated: 2026-11-20
 status: needs-review
-risk_status: open
+risk_status: mitigating
 severity: medium
 owner: "@avila-labs-dev/platform"
 tags:
@@ -30,6 +30,8 @@ related_docs:
 
 > `status` is `needs-review`: AI-drafted from the code on 2026-11-16; awaiting a named human's curation
 > (ADR-015).
+
+**Status on 2026-11-20: mitigating.** AVL-16 derives `personId` when the identity is created, and AVL-21 (`cdk-modulith-core#16`) creates the person in one idempotent conditional write on that key and removes the link: the stream, the pipe, `person.created`, the queue and `link_person_to_identity`. Nothing is eventually consistent any more. What remains is the web, which still polls for the link (AVL-25).
 
 When a person is created, `cdk-modulith-core` links it to its identity through five asynchronous hops: the
 `persons` table's stream, an EventBridge Pipe, the platform bus, an SQS queue and the

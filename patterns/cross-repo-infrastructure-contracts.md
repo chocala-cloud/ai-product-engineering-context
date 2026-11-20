@@ -2,7 +2,7 @@
 type: pattern
 scope: system-wide
 section_path: arc42/§8-crosscutting
-last_updated: 2026-11-17
+last_updated: 2026-11-20
 status: needs-review
 tags:
   [
@@ -72,22 +72,25 @@ Three repositories are wired to exchange values, each with AWS CDK v2 — TypeSc
     `/avila-labs/<env-slug>/cdk-platform-infra/waf/origin-verify-secret-name`, and require the header only
     when `/avila-labs/<env-slug>/cdk-platform-infra/waf/origin-verify-mode` says `enforce`.
 - **`cdk-modulith-core`** (registered in [`repos.md`](../repos.md); modules `identity` and `person` in
-  code and deployed since AVL-5, `main` at `eced951`) **publishes**
+  code and deployed since AVL-5, `main` at `bc81d90` on 2026-11-20) **publishes**
   `/avila-labs/<env-slug>/cdk-modulith-core/identity/identities-table-arn`,
-  `/avila-labs/<env-slug>/cdk-modulith-core/identity/create-identity-function-arn`,
-  `/avila-labs/<env-slug>/cdk-modulith-core/identity/get-identity-function-arn` and
-  `/avila-labs/<env-slug>/cdk-modulith-core/person/create-person-function-arn`, written in
+  `/avila-labs/<env-slug>/cdk-modulith-core/identity/create-identity-function-arn` and
+  `/avila-labs/<env-slug>/cdk-modulith-core/identity/get-identity-function-arn`
+  (`person/create-person-function-arn` was removed by AVL-20), written in
   `${AVILA_REPOS_ROOT}/cdk-modulith-core/infra/stacks/identity_stack.py` and its siblings. The area segment is the
-  module. It **reads** the platform's `cognito/user-pool-id`, `cognito/user-pool-arn` and
-  `events/bus-arn`. `cdk-bff-subscriptions` reads `identities` read-only at every login and invokes
-  `create_identity` on an unknown `sub` ([ADR-012](../decisions/ADR-012-organizations-resolved-by-authorizers.md);
-  ADR-017 decision 6b moves that mapping to the auth component).
+  module. It **reads** the platform's `cognito/user-pool-id` and `cognito/user-pool-arn`, and
+  `cdk-bff-subscriptions`' `web-api/api-id` and `web-api/session-authorizer-id` to register its own
+  routes (AVL-20). Since AVL-16 the BFF owns the identity mapping in its own table and neither reads the
+  modulith's `identities` at login nor invokes `create_identity`; its migration script reads
+  `identities-table-arn`, and its identity route reads `get-identity-function-arn` until AVL-17
+  ([ADR-017](../decisions/ADR-017-function-granularity-and-cross-boundary-communication.md) decision 6b).
 - **The planned modules** — organizations, subscriptions, billing, kudos (working names `svc-*`) — follow
   the same shape in `cdk-modulith-core`: each publishes the ARNs of the tables another repository's
   authorizer may read, such as the future
   `/avila-labs/<env-slug>/cdk-modulith-core/organizations/memberships-table-arn`, with read-only grants;
   nobody but the owner writes them ([ADR-014](../decisions/ADR-014-subscriptions-and-billing-boundary.md)).
-  Domain events (`person.created` today; `organization.created`, `billing.*`, … later) travel on the
+  Domain events (`organization.created`, `billing.*`, … later; `person.created` existed until AVL-21
+  removed it) travel on the
   platform event bus that `cdk-platform-infra` publishes at
   `/avila-labs/<env-slug>/cdk-platform-infra/events/bus-arn`.
 
@@ -98,8 +101,8 @@ Three repositories are wired to exchange values, each with AWS CDK v2 — TypeSc
 | `cdk-platform-infra`                                                                         | Route 53 zones (imported; created by hand) and the records the platform owns in them (the dev delegation, the future `auth.` alias); the Cognito User Pool and its `auth.<zone>` domain; WAF web ACLs and IP sets (`us-east-1`, CloudFront scope), including the Amplify ACL's insertion of the web API's origin header and that header's secret value (the Secrets Manager secret `avila-labs/<env-slug>/cdk-platform-infra/waf/origin-verify` and its `eu-west-1` replica); wildcard certificates; the shared SSM parameters. |
 | `cdk-bff-subscriptions` (deployed since AVL-5)                                               | The **web entry**: the HTTP API · web on its default `execute-api` URL (published in SSM; no CloudFront, no custom domain); `lambda-auth`; the origin and session authorizers; DynamoDB `sessions`; the KMS key that seals the login cookie and encrypts refresh tokens; the web's confidential Cognito client and its secret (a Secrets Manager secret, because the stack generates it).                                                                                                                                       |
 | Public API entry repository (name pending)                                                   | The **public entry**, for the mobile app only and built with it: CloudFront + WAF for `api.<zone>` with its own origin header; the HTTP API · public; its authorizer.                                                                                                                                                                                                                                                                                                                                                           |
-| `cdk-modulith-core` · module `identity` (deployed since AVL-5)                               | The `identities` table (the Cognito `sub` → identity → person mapping), `create_identity` (the `Register` of ADR-012), `get_identity`, the `person.created` consumer. Cognito provider linking on request is target.                                                                                                                                                                                                                                                                                                            |
-| `cdk-modulith-core` · module `person` (deployed since AVL-5)                                 | The `persons` table and `POST /v1/people`; emits `person.created` from its table stream.                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `cdk-modulith-core` · module `identity` (deployed since AVL-5)                               | The `identities` table (the Cognito `sub` → identity → person mapping), `create_identity` (the `Register` of ADR-012), `get_identity`, the `person.created` consumer. Cognito provider linking on request is target. _Since AVL-16 the mapping lives in `cdk-bff-subscriptions` (ADR-017 decision 6b); the consumer went with AVL-21, and AVL-23 removes the module._                                                                                                                                                           |
+| `cdk-modulith-core` · module `person` (deployed since AVL-5)                                 | The `persons` table and `POST /v1/people`; registers that route itself (AVL-20); emits no event since AVL-21.                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `cdk-modulith-core` · module `organizations` (planned)                                       | The `organizations`, `memberships` and `invitations` tables and their routes.                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `cdk-modulith-core` · modules `subscriptions`, `billing` (planned, with the first paid plan) | The `subscriptions` table, the plan catalogue and limits; the `billing` table, the payment engine's secrets, checkout and webhooks ([ADR-014](../decisions/ADR-014-subscriptions-and-billing-boundary.md)).                                                                                                                                                                                                                                                                                                                     |
 | Further domain modules of `cdk-modulith-core`                                                | The business Lambdas — each service **registers its own routes** (web API now, public API once it exists) — the Cedar policies (evaluated in-process by the Cedar library), the DynamoDB data tables of that domain.                                                                                                                                                                                                                                                                                                            |

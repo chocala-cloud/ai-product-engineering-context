@@ -2,9 +2,9 @@
 type: reference
 scope: system-wide
 section_path: arc42/§11-risks
-last_updated: 2026-11-16
+last_updated: 2026-11-20
 status: needs-review
-risk_status: open
+risk_status: mitigated
 severity: medium
 owner: "@avila-labs-dev/platform"
 tags: [risk, cognito, app-client, sessions, removal-policy]
@@ -20,6 +20,8 @@ related_docs:
 
 > `status` is `needs-review`: AI-drafted from the code on 2026-11-16; awaiting a named human's curation
 > (ADR-015).
+
+**Status on 2026-11-20: mitigated.** AVL-12 (`cdk-bff-subscriptions#17`) gives the app client `RemovalPolicy.RETAIN`, and its logical ID was already pinned by a test. `RETAIN` keeps the client when the stack is deleted; it does not stop a replacement, so the pinned logical ID and the rule against changing `GenerateSecret` or `UserPoolId` remain the guard. The branding and the client secret keep `DESTROY`.
 
 The confidential app client lives in `cdk-bff-subscriptions`, which is the right owner: the token handler
 is the OAuth client. But it is created without `RemovalPolicy.RETAIN`, and no test pins its logical ID

@@ -2,9 +2,9 @@
 type: reference
 scope: system-wide
 section_path: arc42/§11-risks
-last_updated: 2026-11-16
+last_updated: 2026-11-20
 status: needs-review
-risk_status: open
+risk_status: mitigated
 severity: medium
 owner: "@avila-labs-dev/platform"
 tags: [risk, ci-cd, github-actions, deploy, drift]
@@ -21,6 +21,8 @@ related_docs:
 
 > `status` is `needs-review`: AI-drafted from the repositories on 2026-11-16; awaiting a named human's
 > curation (ADR-015).
+
+**Status on 2026-11-20: mitigated.** AVL-27 (`cdk-platform-infra#13`) and AVL-24 (`cdk-modulith-core#14`) add CI, a `cdk diff` on every pull request, dev deploys on every push to `main` and production deploys from a `v*.*.*` tag, through GitHub OIDC roles whose trust policies are the gates. Destructive changes still fail the run on purpose and are deployed by the owner ([`infrastructure/ci-cd-github-actions.md`](../infrastructure/ci-cd-github-actions.md)).
 
 - **`cdk-modulith-core` has no GitHub Actions workflow at all.** Tests, import-linter and deploys run from
   a laptop.

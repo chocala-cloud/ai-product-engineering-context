@@ -2,9 +2,9 @@
 type: reference
 scope: system-wide
 section_path: arc42/§11-risks
-last_updated: 2026-11-16
+last_updated: 2026-11-20
 status: needs-review
-risk_status: open
+risk_status: mitigating
 severity: medium
 owner: "@avila-labs-dev/platform"
 tags: [risk, lambda, cold-start, login, bff, latency]
@@ -23,6 +23,8 @@ related_docs:
 > `d72f20e`, `cdk-modulith-core` at `8c8d45d`); awaiting a named human's curation (ADR-015). Durations
 > were not measured.
 
+**Status on 2026-11-20: mitigating.** AVL-10 (`#19`) merged the five `/auth/*` functions into one, AVL-16 (`#23`) removed the synchronous call to the modulith's `create_identity`, and AVL-19 (`#21`) halved the artifact (25 MB to 12 MB zipped) with precompiled bytecode and the runtime's `boto3`. A cold sign-in now crosses the `auth` function and the authorizer. The baseline measured before AVL-10 was about 14.3 s for a cold login across five hops, most of it in the first invocation and the time before init rather than in Init Duration; the after numbers of AVL-19 were not recorded on `main` when this was written. The modulith is still not traced.
+
 After a few idle minutes, a login cold-starts one function per step, because `cdk-bff-subscriptions`
 deploys one function per use case.
 
@@ -31,7 +33,7 @@ deploys one function per use case.
 - **The shared artifact.** All six come from one shared 26 MB zip that bundles `botocore` (25 MB
   unpacked) and `cryptography` (14 MB), so splitting them does not even make the packages smaller.
 - **What the callback does on a cold start, in sequence**
-  (`${AVILA_REPOS_ROOT}/cdk-bff-subscriptions/src/bff_subscriptions/lambdas/callback_function.py`):
+  ([`callback_function.py` as it was at `bb0a50f`](https://github.com/avila-labs-dev/cdk-bff-subscriptions/blob/bb0a50face0b02a1f2a09458b87b0dc2f6df8e69/src/bff_subscriptions/lambdas/callback_function.py), removed by AVL-10):
   - two Secrets Manager reads;
   - the Cognito token exchange;
   - a JWKS download;
