@@ -2,7 +2,7 @@
 type: bdr
 scope: business
 section_path: business-decisions
-last_updated: 2026-11-17
+last_updated: 2026-11-20
 status: proposed
 tags:
   [
@@ -22,6 +22,7 @@ related_docs:
     business-decisions/BDR-001-kudos-recognition-rules.md,
     business-decisions/BDR-002-roles-and-paying-entity.md,
     business-decisions/BDR-004-mobile-first-kudos-and-chat-channels.md,
+    business-decisions/BDR-005-mvp-first-steps.md,
     decisions/ADR-013-onboarding-user-driven-free-tier.md,
     decisions/ADR-014-subscriptions-and-billing-boundary.md,
     decisions/ADR-015-kudos-service-and-tables.md,
@@ -40,6 +41,11 @@ related_docs:
 > fixed the free plan's numbers (decision 1) and the launch price (decision 4), and chose custom rewards as
 > the starting point (decision 5). The rewards mechanics are still a direction. Market prices come from
 > aggregators and vendor blogs; verify before relying on them.
+>
+> **Revised on 2026-11-20** (still `proposed`) by [BDR-005](BDR-005-mvp-first-steps.md): in the MVP
+> every organization is on the free plan, with no trial. After the MVP the author wants a time-limited
+> trial with more capacity, after which the organization moves to a reduced free plan (for example
+> 5 kudos per member a month instead of 20). Its numbers are decided in a later revision of this record.
 
 ## Context
 
