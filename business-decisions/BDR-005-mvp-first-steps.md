@@ -49,7 +49,10 @@ related_docs:
 > - the free plan's numbers: three people and ten kudos per person a month, unused kudos lost
 >   (decision 8);
 > - the values: the five every organization starts with, the free plan's cap, team values aligned with
->   the organization's, and which values a kudo can use (decision 9).
+>   the organization's, and which values a kudo can use (decision 9);
+> - later the same day: the free plan does not expire (decision 8); a kudo's values are offered in the
+>   order organization, recipient's teams, giver's teams; and removing or replacing an organization
+>   value reassigns its team values (decision 9).
 >
 > The open items left concern the paid plan and do not block the MVP. A named human must own this record
 > before it is accepted (ADR-015).
@@ -159,7 +162,8 @@ a sports team, a group of friends or a small community can recognise each other 
    - **ten kudos per person a month**, high fives included
      ([BDR-001](BDR-001-kudos-recognition-rules.md) rule 7). It is the default quota and the most the
      organization can set;
-   - **kudos not given in a month are lost.** Nothing carries over to the next month.
+   - **kudos not given in a month are lost.** Nothing carries over to the next month;
+   - **it does not expire**, for now: an organization may stay on it as long as it wants.
 
    The numbers let a small group try the product and give a larger one a reason to pay. Once paying, the
    organization sets the kudos per member or per team as it wants, and the price grows with its members,
@@ -181,9 +185,13 @@ a sports team, a group of friends or a small community can recognise each other 
      ([BDR-001](BDR-001-kudos-recognition-rules.md) rule 9) then work at two levels: an organization
      value counts its own kudos plus those of every team value aligned with it, and each team value also
      has its own ranking.
-   - **When giving a kudo, the giver chooses among three sets of values**: the organization's, those of
-     the teams the giver belongs to, and those of the teams the recipient belongs to. Recognising someone
-     from another team can therefore use that team's own values.
+   - **When giving a kudo, the giver chooses among three sets of values**, shown in this order: the
+     organization's, those of the teams the recipient belongs to, and those of the teams the giver
+     belongs to. Recognising someone from another team can therefore use that team's own values. A team
+     the giver and the recipient share appears once.
+   - **Removing or replacing an organization value requires reassigning its team values.** Each team
+     value aligned with it moves to another organization value, which the administrator chooses, before
+     the change completes. Renaming it keeps the alignment, since it is the same value.
 
 ## Alternatives Considered
 
@@ -227,7 +235,8 @@ a sports team, a group of friends or a small community can recognise each other 
 - **Pros:** It pushes toward paying sooner.
 - **Cons:** It needs the `trialing` state, end dates and notices before the MVP, and the paid plan has
   nothing extra to try yet.
-- **Deferred:** Decided after the MVP (open item 1).
+- **Rejected for now:** the free plan does not expire (decided 2026-11-21). A trial can return when the
+  paid plan has something to try.
 
 ### Alternative F: A slug derived from the name, never asked
 
@@ -272,10 +281,11 @@ a sports team, a group of friends or a small community can recognise each other 
 - Kudos given during the product tour consume no quota. No other exception to the quota exists.
 - In the MVP every organization is on the free plan.
 - The free plan allows at most three people and ten kudos per person a month. Kudos not given in a month
-  are lost.
+  are lost. The free plan does not expire.
 - On the free plan an organization has at most five values, editable and organization-wide; values per
   team, and more than five, belong to the paid plan.
 - Every team value is aligned with exactly one organization value, and counts toward it in the rankings.
+  An organization value is removed or replaced only after its team values are reassigned.
 - A kudo's value is an active value of the organization, of a team the giver belongs to, or of a team
   the recipient belongs to.
 
@@ -283,14 +293,19 @@ a sports team, a group of friends or a small community can recognise each other 
 
 None blocks this record. Three questions concern the paid plan and are decided after the MVP:
 
-1. **Whether the free plan also ends after a time** (Alternative E), and how a paying organization
-   limits kudos per team beside the per-member quota of
+1. **How a paying organization limits kudos per team**, beside the per-member quota of
    [BDR-001](BDR-001-kudos-recognition-rules.md) rule 5. Decided in a revision of
    [BDR-003](BDR-003-plans-priced-per-person.md).
-2. **What happens to a team value when the organization value it is aligned with is removed or
-   deactivated**: whether removal waits until the team values are moved, or moves them.
-3. **One kudo to people of different teams** ([BDR-001](BDR-001-kudos-recognition-rules.md) rule 2):
-   whether a value of one recipient's team can be used for every recipient of the same send.
+2. **One kudo to people of different teams.** Every recipient receives the same value
+   ([BDR-001](BDR-001-kudos-recognition-rules.md) rule 2), so a value of one recipient's team would reach
+   recipients outside it. Proposal: the send offers the organization's values, those of the teams
+   **every** recipient belongs to, and the giver's, in that order. Each kudo of the send is then valid
+   on its own. Recipients of one team see that team's values; recipients of different teams see the
+   organization's and the giver's.
+3. **Deactivating an organization value that has team values aligned with it, and the rankings'
+   history after a reassignment.** Proposal: deactivating keeps the alignment, because it can be
+   undone; and each kudo counts under the alignment it had when it was given, as the team feed counts the
+   teams a member had then (decision 3).
 
 ## Realized By (Architecture Decisions)
 
@@ -308,8 +323,9 @@ _To be written in AVL-43, before this record is merged:_
   live in the browser; the quota exemption needs it on the server.
 - An amendment to [ADR-015](../decisions/ADR-015-kudos-service-and-tables.md) for values:
   - the free plan's cap of five values, seeded with the five of decision 9;
-  - values defined per team on the paid plan, each aligned with one organization value;
-  - the values a kudo may use: the organization's, the giver's teams' and the recipient's teams';
+  - values defined per team on the paid plan, each aligned with one organization value, and reassigned
+    when that organization value is removed or replaced;
+  - the values a kudo may use: the organization's, the recipient's teams' and the giver's teams';
   - the rankings by organization value, counting the team values aligned with it.
 - An amendment to [ADR-014](../decisions/ADR-014-subscriptions-and-billing-boundary.md) and
   [ADR-015](../decisions/ADR-015-kudos-service-and-tables.md) for the free plan's numbers. They are

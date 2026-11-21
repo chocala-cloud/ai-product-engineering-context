@@ -63,7 +63,8 @@ related_docs:
 > - **The five suggested values** are teamwork, effort, creativity, a positive attitude and excellence.
 >   This answers open item 1.
 > - **A team value is aligned with one organization value.** The rankings by value of rule 9 count it
->   toward that organization value, and on its own.
+>   toward that organization value, and on its own. Removing or replacing an organization value requires
+>   reassigning the team values aligned with it.
 > - **The values a kudo may name** (rule 1) are the organization's active values plus those of the
 >   giver's teams and the recipient's teams.
 > - **The default quota of rule 5 is 10 a month**, the free plan's cap (20 until then). Kudos not given in
