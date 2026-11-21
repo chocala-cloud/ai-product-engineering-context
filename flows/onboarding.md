@@ -2,7 +2,7 @@
 type: flow
 scope: system-wide
 section_path: arc42/§6-runtime
-last_updated: 2026-11-17
+last_updated: 2026-11-21
 status: needs-review
 tags:
   [
@@ -161,7 +161,7 @@ scope: self, status: active }` in one `TransactWriteItems`, emits `organization.
     `membership.created` (from its tables' streams), and returns `orgId` and `slug`. `svc-subscriptions` consumes
     `organization.created` and provisions the `free` subscription within milliseconds; until then readers
     treat the organization as `free` / `active`; `svc-kudos` consumes the same event and provisions the
-    default kudos settings (20 kudos a month and 5 active values, in the organization's `timeZone` — detected from the browser
+    default kudos settings (10 kudos a month and 5 active values, in the organization's `timeZone` — detected from the browser
     and confirmed on the same screen)
     ([ADR-013](../decisions/ADR-013-onboarding-user-driven-free-tier.md), [ADR-014](../decisions/ADR-014-subscriptions-and-billing-boundary.md), [ADR-015](../decisions/ADR-015-kudos-service-and-tables.md)).
 11. The app navigates to the organization's URL (its slug); every organization-scoped call from now on

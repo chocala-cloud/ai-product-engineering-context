@@ -2,7 +2,7 @@
 type: data-model
 scope: system-wide
 section_path: arc42/§5-building-blocks
-last_updated: 2026-10-05
+last_updated: 2026-11-21
 status: needs-review
 tags: [data-model, kudos-settings, quota, time-zone, kudos]
 related_docs:
@@ -28,7 +28,7 @@ related_docs:
 ## Business Definition
 
 The organization's configuration of the kudos context, in one record: how many kudos and high fives each
-member may give per period (20 a month, 100 a quarter) and how many of its values may be active at once
+member may give per period (10 a month, 100 a quarter) and how many of its values may be active at once
 (5 by default). It also holds the organization's time zone, which sets where every quota period and
 ranking window begins, and how many values are active right now. Every organization has exactly one,
 from its creation: the defaults are provisioned from `organization.created`, the same way the free
@@ -41,7 +41,7 @@ rhythm of change (rarely) and a moment of creation.
 | Field                    | Business Meaning                                    | Constraints                                                                 |
 | ------------------------ | --------------------------------------------------- | --------------------------------------------------------------------------- |
 | `orgId`                  | The organization                                    | Required; one record per organization                                       |
-| `amount`                 | Kudos plus high fives a member may give per period  | Required; positive; default 20                                              |
+| `amount`                 | Kudos plus high fives a member may give per period  | Required; positive; default 10                                              |
 | `periodType`             | The quota period                                    | `month` · `quarter` · `half` · `year`; default `month`                      |
 | `timeZone`               | The organization's IANA time zone (`Europe/Madrid`) | Required; a copy of the organization's, updated from `organization.changed` |
 | `maxActiveValues`        | How many values may be active at once               | Required; positive; default 5                                               |
@@ -56,7 +56,7 @@ None: provisioned once, then changed in place.
 
 - There is one record per organization, one quota for all values and one cap for all values.
 - A reader that finds no record (the milliseconds after the organization's creation) applies the
-  defaults: 20 a month, 5 active values.
+  defaults: 10 a month, 5 active values.
 - Raising or lowering `amount` takes effect immediately for the current period.
 - Changing `periodType` starts consumption from zero in the new period type (accepted in BDR-001).
 - Activating a value increments `activeValueCount` only while it is below `maxActiveValues`, in the same

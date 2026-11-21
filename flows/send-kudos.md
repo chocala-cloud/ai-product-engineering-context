@@ -2,7 +2,7 @@
 type: flow
 scope: system-wide
 section_path: arc42/§6-runtime
-last_updated: 2026-11-17
+last_updated: 2026-11-21
 status: needs-review
 tags: [flow, kudos, send, quota, transaction, rankings, target]
 related_docs:
@@ -63,7 +63,7 @@ organization's feed at once; the rankings of people reflect them a few seconds l
 2. `send-kudos` rejects a list that includes the sender, has duplicates, or exceeds 98 recipients.
 3. It reads the recipients' memberships with one `BatchGetItem` on `memberships (personId, orgId)`; any
    recipient without an active membership rejects the whole send.
-4. It reads the organization's kudos settings (`GetItem kudosSettings`) — or applies 20 a month if the
+4. It reads the organization's kudos settings (`GetItem kudosSettings`) — or applies 10 a month if the
    row does not exist yet — and computes the current quota `period` (month, quarter, half-year or year)
    in the settings' time zone. If N is
    greater than `amount`, it rejects without writing.

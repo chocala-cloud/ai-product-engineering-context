@@ -2,7 +2,7 @@
 type: adr
 scope: system-wide
 section_path: arc42/§9-decisions
-last_updated: 2026-11-17
+last_updated: 2026-11-21
 status: proposed
 authors: []
 tags:
@@ -72,8 +72,15 @@ related_docs:
 >   `subscription.changed` ([ADR-014](ADR-014-subscriptions-and-billing-boundary.md) decision 6), and
 >   bounds the organization's quota (decision 4).
 > - **Sending a kudo still reads only `kudosSettings`.** No other module is consulted on the hot path.
-
-## Overview
+>
+> **Revised on 2026-11-21** (still `proposed`) from
+> [BDR-005](../business-decisions/BDR-005-mvp-first-steps.md) decisions 8 and 9:
+>
+> - **The default quota is 10 a month**, the free plan's cap (decision 6).
+> - **The suggested values are named** (decision 6).
+>
+> The rest of BDR-005 (team values aligned with organization values, the values a kudo may use, rankings
+> by organization value, the tour's quota exemption) is amended in AVL-43.
 
 The kudos capability of [BDR-001](../business-decisions/BDR-001-kudos-recognition-rules.md) — kudos
 tied to company values, a cap on active values, a quota per member and period, likes, high fives that
@@ -197,13 +204,15 @@ and 2026-10-04, and BDR-001 records them.
 
 6. **`kudosSettings` is provisioned from `organization.created`**, like the free subscription
    ([ADR-013](ADR-013-onboarding-user-driven-free-tier.md)): `provision-kudos-settings` (rule → SQS →
-   Lambda, DLQ) writes `{ amount: 20, periodType: month, timeZone, maxActiveValues: 5,
+   Lambda, DLQ) writes `{ amount: 10, periodType: month, timeZone, maxActiveValues: 5,
 activeValueCount: 0 }` with `attribute_not_exists(orgId)`; the event carries the organization's
    `timeZone`. Until the row exists, readers apply the same defaults. `organization.changed` updates the
    copied `timeZone`. The settings have no sort key: there is one item per organization. The same
    consumer creates the organization's **suggested values** with conditional puts (deterministic ids, so a
    retried event creates nothing twice); if it activates some, it sets `activeValueCount` to match in the
-   same write. Which values, and whether they arrive active, is BDR-001 open item 1.
+   same write. The values are the five of
+   [BDR-005](../business-decisions/BDR-005-mvp-first-steps.md) decision 9 (teamwork, effort, creativity,
+   a positive attitude and excellence); whether they arrive active is BDR-001 open item 1.
 
 7. **Rankings are precomputed asynchronously and idempotently.** `update-stats` consumes the streams of
    `kudos` (`INSERT`, filtered at the event source), `highFives` and `likes` (`INSERT` adds, `REMOVE`

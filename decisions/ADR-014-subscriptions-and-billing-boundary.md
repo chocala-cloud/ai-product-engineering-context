@@ -2,7 +2,7 @@
 type: adr
 scope: system-wide
 section_path: arc42/§9-decisions
-last_updated: 2026-11-17
+last_updated: 2026-11-21
 status: proposed
 authors: []
 tags:
@@ -56,6 +56,10 @@ related_docs:
 >   Amazon EventBridge destination, not a webhook route (decision 4).
 > - **The free plan's numbers and the launch price are fixed** in
 >   [BDR-003](../business-decisions/BDR-003-plans-priced-per-person.md) (open item 4).
+>
+> **Revised on 2026-11-21** (still `proposed`) from
+> [BDR-005](../business-decisions/BDR-005-mvp-first-steps.md) decision 8: the free plan's numbers are
+> lowered to 3 people and 10 kudos a month (open item 4). No mechanism changes.
 
 ## Overview
 
@@ -219,7 +223,9 @@ avoided because the free tier and the entitlements live in the platform, not in 
    _Partly answered on 2026-11-17 by [BDR-003](../business-decisions/BDR-003-plans-priced-per-person.md):_
    plans are limited by people, and kudos are capped only on the free plan. _Answered later that day:_ the
    free plan has 5 people and 20 kudos a month, and the one paid plan costs €1 (or $1) per person and
-   month, billed per active member (so only the free plan caps people). Still open: the definition of
+   month, billed per active member (so only the free plan caps people). _Lowered on 2026-11-21_ by
+   [BDR-005](../business-decisions/BDR-005-mvp-first-steps.md) decision 8: the free plan has **3 people
+   and 10 kudos a month**, so its resolved entitlements are a people limit of 3 and a kudos cap of 10. Still open: the definition of
    an active member ([BDR-003](../business-decisions/BDR-003-plans-priced-per-person.md) open item 1),
    how activity is recorded and reported to the engine (a usage meter at month end is the likely shape),
    and when a plan change takes effect.
