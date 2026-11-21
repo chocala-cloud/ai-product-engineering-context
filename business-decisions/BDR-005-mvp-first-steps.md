@@ -16,6 +16,8 @@ tags:
     kudos,
     feed,
     free-plan,
+    values,
+    rankings,
   ]
 related_docs:
   [
@@ -39,10 +41,18 @@ related_docs:
 **Supersedes:** —
 
 > AI-drafted on 2026-11-20 from the author's decisions of 2026-11-19 and 2026-11-20. **Revised on
-> 2026-11-21** with the author's answers to six of the eight open items (now decisions 3 to 6), and a
-> change of mind on the slug: the person types it, as with a repository on GitHub (decision 2). Revised
-> again the same day: the kind of group comes first and brings its own fields (decision 2), and the values
-> depend on the plan (decision 9). Three items stay open. A named human must own this record before it is accepted (ADR-015).
+> 2026-11-21** with the author's answers to every open item:
+>
+> - teams, members, deleting and inactivating them, and the tour (decisions 3 to 6);
+> - the slug typed like a repository name on GitHub, reversing the draft, and the kind of group with its
+>   own fields (decision 2);
+> - the free plan's numbers: three people and ten kudos per person a month, unused kudos lost
+>   (decision 8);
+> - the values: the five every organization starts with, the free plan's cap, team values aligned with
+>   the organization's, and which values a kudo can use (decision 9).
+>
+> The open items left concern the paid plan and do not block the MVP. A named human must own this record
+> before it is accepted (ADR-015).
 
 ## Context
 
@@ -62,8 +72,9 @@ What was already decided before this record:
 - Every organization receives suggested values when it is created
   ([BDR-001](BDR-001-kudos-recognition-rules.md) rule 4). The feed can already be filtered by value
   ([ADR-015](../decisions/ADR-015-kudos-service-and-tables.md), access pattern A1).
-- An organization starts on the free plan: up to 5 people and 20 kudos per member a month
-  ([BDR-003](BDR-003-plans-priced-per-person.md)).
+- An organization starts on the free plan of [BDR-003](BDR-003-plans-priced-per-person.md), set on
+  2026-11-17 at up to 5 people and 20 kudos per member a month. Decision 8 lowers both.
+- The rankings already count kudos per value ([BDR-001](BDR-001-kudos-recognition-rules.md) rule 9).
 
 Nothing groups members inside an organization, nothing lets an administrator create or remove a member,
 and nothing guides a new person to their first kudo. The author also sees the product beyond companies:
@@ -142,21 +153,37 @@ a sports team, a group of friends or a small community can recognise each other 
    automatically.
 
 8. **Plans in the MVP.** Every organization is on the free plan of
-   [BDR-003](BDR-003-plans-priced-per-person.md): up to 5 people and 20 kudos per member a month.
-   - **Direction after the MVP** (the author, 2026-11-21): the entry plan gives a number of people and a
-     number of kudos chosen so that a group can try the product but has a reason to pay. Once paying, the
-     organization sets the kudos per member or per team as it wants, and the price grows with its
-     members, which is what BDR-003 already decided for the paid plan.
-   - The numbers, whether the entry plan also ends after a time, and kudos limits per team are open
-     item 3.
+   [BDR-003](BDR-003-plans-priced-per-person.md), the entry plan, with these numbers (decided 2026-11-21,
+   replacing the 5 people and 20 kudos of 2026-11-17):
+   - **at most three people** in the organization, the person who created it included;
+   - **ten kudos per person a month**, high fives included
+     ([BDR-001](BDR-001-kudos-recognition-rules.md) rule 7). It is the default quota and the most the
+     organization can set;
+   - **kudos not given in a month are lost.** Nothing carries over to the next month.
+
+   The numbers let a small group try the product and give a larger one a reason to pay. Once paying, the
+   organization sets the kudos per member or per team as it wants, and the price grows with its members,
+   which is what BDR-003 already decided for the paid plan.
+
 9. **The values to give kudos with depend on the plan** (decided 2026-11-21).
-   - **On the free plan an organization has at most five values, for the whole organization.** Every
-     organization starts with the same five, chosen by the platform for any kind of group (open item 1),
-     and may rename, replace or remove them; it may keep fewer, never more.
+   - **Every organization starts with the same five values**, chosen to fit any kind of group:
+     **teamwork**, **effort**, **creativity**, **a positive attitude** and **excellence**, for whoever does
+     the best work or stands out. Excellence replaced the proposed "helping others", which overlapped
+     teamwork. This answers [BDR-001](BDR-001-kudos-recognition-rules.md) open item 1.
+   - **On the free plan an organization has at most five values, for the whole organization.** It may
+     rename, replace or remove the five it starts with; it may keep fewer, never more.
    - **On the paid plan the organization configures its values as it wants**: for the whole
      organization, per team, or both, beyond five. The rules of
      [BDR-001](BDR-001-kudos-recognition-rules.md) rule 4 (created inactive, a maximum of active values
      the organization sets) apply to them.
+   - **Every team value is aligned with one organization value.** A team that defines its own value
+     chooses which of the organization's values it belongs to. The rankings by value
+     ([BDR-001](BDR-001-kudos-recognition-rules.md) rule 9) then work at two levels: an organization
+     value counts its own kudos plus those of every team value aligned with it, and each team value also
+     has its own ranking.
+   - **When giving a kudo, the giver chooses among three sets of values**: the organization's, those of
+     the teams the giver belongs to, and those of the teams the recipient belongs to. Recognising someone
+     from another team can therefore use that team's own values.
 
 ## Alternatives Considered
 
@@ -200,7 +227,7 @@ a sports team, a group of friends or a small community can recognise each other 
 - **Pros:** It pushes toward paying sooner.
 - **Cons:** It needs the `trialing` state, end dates and notices before the MVP, and the paid plan has
   nothing extra to try yet.
-- **Deferred:** Decided with the entry plan's numbers after the MVP (decision 8, open item 3).
+- **Deferred:** Decided after the MVP (open item 1).
 
 ### Alternative F: A slug derived from the name, never asked
 
@@ -229,6 +256,11 @@ a sports team, a group of friends or a small community can recognise each other 
 - Exempting tour kudos from the quota means the platform, not only the browser, must know whether the
   tour is running.
 - Checking slug availability as the person types needs a rate-limited lookup.
+- With three people, most of a bulk import on the free plan cannot join. Every row becomes an
+  invitation, but only two can be accepted before the organization pays
+  ([BDR-003](BDR-003-plans-priced-per-person.md) open item 2 decides what the others see).
+- A kudo given with a team value updates two rankings by value: the team value's and that of the
+  organization value it is aligned with.
 
 ### Constraints Introduced
 
@@ -239,20 +271,26 @@ a sports team, a group of friends or a small community can recognise each other 
 - No email reaches a member created during the tour until the person confirms it at the end.
 - Kudos given during the product tour consume no quota. No other exception to the quota exists.
 - In the MVP every organization is on the free plan.
+- The free plan allows at most three people and ten kudos per person a month. Kudos not given in a month
+  are lost.
 - On the free plan an organization has at most five values, editable and organization-wide; values per
   team, and more than five, belong to the paid plan.
+- Every team value is aligned with exactly one organization value, and counts toward it in the rankings.
+- A kudo's value is an active value of the organization, of a team the giver belongs to, or of a team
+  the recipient belongs to.
 
-## Open items before acceptance
+## Open items
 
-1. **The five values of the free plan.** Proposal: values that fit any kind of group — teamwork, effort,
-   helping others, creativity and a positive attitude. This closes
-   [BDR-001](BDR-001-kudos-recognition-rules.md) open item 1.
-2. **How team values combine with the organization's** on the paid plan: which values a member may pick
-   when recognising someone from another team.
-3. **The entry plan's numbers.** How many people and kudos it allows, whether it also ends after a time,
-   and whether a paying organization can limit kudos per team as well as per member. Decided in a
-   revision of [BDR-003](BDR-003-plans-priced-per-person.md), whose benchmark already shows recognition
-   tools capping their free tiers by people.
+None blocks this record. Three questions concern the paid plan and are decided after the MVP:
+
+1. **Whether the free plan also ends after a time** (Alternative E), and how a paying organization
+   limits kudos per team beside the per-member quota of
+   [BDR-001](BDR-001-kudos-recognition-rules.md) rule 5. Decided in a revision of
+   [BDR-003](BDR-003-plans-priced-per-person.md).
+2. **What happens to a team value when the organization value it is aligned with is removed or
+   deactivated**: whether removal waits until the team values are moved, or moves them.
+3. **One kudo to people of different teams** ([BDR-001](BDR-001-kudos-recognition-rules.md) rule 2):
+   whether a value of one recipient's team can be used for every recipient of the same send.
 
 ## Realized By (Architecture Decisions)
 
@@ -268,9 +306,14 @@ _To be written in AVL-43, before this record is merged:_
 - An amendment to [ADR-015](../decisions/ADR-015-kudos-service-and-tables.md): kudos given during the
   tour consume no quota, and where the tour's state is kept. ADR-013 decision 5 lets a dismissed tour
   live in the browser; the quota exemption needs it on the server.
-- An amendment to [ADR-015](../decisions/ADR-015-kudos-service-and-tables.md): values defined per team
-  on the paid plan, beside the organization's, and the free plan's cap of five values, seeded with the
-  same five for every organization.
+- An amendment to [ADR-015](../decisions/ADR-015-kudos-service-and-tables.md) for values:
+  - the free plan's cap of five values, seeded with the five of decision 9;
+  - values defined per team on the paid plan, each aligned with one organization value;
+  - the values a kudo may use: the organization's, the giver's teams' and the recipient's teams';
+  - the rankings by organization value, counting the team values aligned with it.
+- An amendment to [ADR-014](../decisions/ADR-014-subscriptions-and-billing-boundary.md) and
+  [ADR-015](../decisions/ADR-015-kudos-service-and-tables.md) for the free plan's numbers. They are
+  applied in place on 2026-11-21: three people and a cap of ten kudos.
 - The data models (the organization's kind of group and its fields, teams, membership statuses,
   invitations) follow the
   implementation ([ADR-018](../methodology/ADR-018-versioning-main-source-of-truth.md)).

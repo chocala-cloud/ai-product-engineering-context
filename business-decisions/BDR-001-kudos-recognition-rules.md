@@ -57,6 +57,17 @@ related_docs:
 > five suggested values, which it may rename, replace or remove; on the free plan it has at most five,
 > for the whole organization, so "creating values is not limited" in rule 4 holds only on the paid plan,
 > where values may also be defined per team.
+>
+> **Revised again on 2026-11-21** from BDR-005 decisions 8 and 9:
+>
+> - **The five suggested values** are teamwork, effort, creativity, a positive attitude and excellence.
+>   This answers open item 1.
+> - **A team value is aligned with one organization value.** The rankings by value of rule 9 count it
+>   toward that organization value, and on its own.
+> - **The values a kudo may name** (rule 1) are the organization's active values plus those of the
+>   giver's teams and the recipient's teams.
+> - **The default quota of rule 5 is 10 a month**, the free plan's cap (20 until then). Kudos not given in
+>   a period are lost; rule 6 already resets the quota every period, so nothing carries over on any plan.
 
 ## Context
 
@@ -84,9 +95,9 @@ company wants to see the result: who gives, who receives, and which values are r
    day. **Lowering the maximum below the number of active values is allowed**: the screen warns, no value
    is deactivated, and no value can be activated until the count is below the new maximum.
 5. **Recognition is limited by a quota the organization configures:** an amount per period, the period
-   being a month, a quarter, a half-year or a year (e.g. 20 a month, 100 a quarter). There is **one quota
-   per member for all values**. Every new organization starts with **20 a month** without configuring
-   anything. _Since 2026-11-17:_ the quota is entirely the organization's policy on paid plans. On the free
+   being a month, a quarter, a half-year or a year (e.g. 10 a month, 100 a quarter). There is **one quota
+   per member for all values**. Every new organization starts with **10 a month** without configuring
+   anything (20 until 2026-11-21, BDR-005 decision 8). _Since 2026-11-17:_ the quota is entirely the organization's policy on paid plans. On the free
    plan it cannot exceed the plan's kudos cap
    ([BDR-003](BDR-003-plans-priced-per-person.md)).
 6. **Sending a kudo to N people consumes N of the sender's quota.** When the quota is exhausted, no more
@@ -186,7 +197,10 @@ company wants to see the result: who gives, who receives, and which values are r
 ## Open items before acceptance
 
 1. The suggested values a new organization receives, and whether they arrive active (up to the default
-   maximum of 5) or inactive.
+   maximum of 5) or inactive. _Partly answered on 2026-11-21_ by
+   [BDR-005](BDR-005-mvp-first-steps.md) decision 9: teamwork, effort, creativity, a positive attitude
+   and excellence. Whether they arrive active is still open; rule 4's "kudos from the first day" implies
+   that they do.
 2. ~~Which administrator role administers the kudos context~~ — decided on 2026-10-05: the intranet
    admin, and the company admin through inclusion ([BDR-002](BDR-002-roles-and-paying-entity.md)).
 

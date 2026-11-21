@@ -32,7 +32,7 @@ Kudos context ([`glossary/kudos.md`](../glossary/kudos.md); decided in [BDR-001]
 - [Like](like.md) — a free reaction anyone can give and remove; counts only in the most-liked ranking.
 - [High five](high-five.md) — "chócala": joining a kudo; consumes quota and counts as one more kudo in the rankings.
 - [Comment](comment.md) — a reply to a kudo.
-- [Kudos settings](kudos-settings.md) — the organization's quota (20 a month by default), maximum of active values (5 by default) and time zone.
+- [Kudos settings](kudos-settings.md) — the organization's quota (10 a month by default), maximum of active values (5 by default) and time zone.
 - [Quota usage](quota-usage.md) — what a member used in one quota period.
 - [Member ranking](member-ranking.md) — precomputed given/received counts per window and value.
 - [Kudo ranking](kudo-ranking.md) — precomputed most-liked kudos per window and value.

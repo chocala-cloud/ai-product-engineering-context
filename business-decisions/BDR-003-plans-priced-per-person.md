@@ -46,10 +46,13 @@ related_docs:
 > every organization is on the free plan, with no trial. Revised on 2026-11-21: after the MVP the entry
 > plan gives a number of people and kudos chosen to let a group try the product while giving it a reason
 > to pay; a paying organization sets the kudos per member or per team, and the price grows with its
-> members. The numbers, whether the entry plan ends after a time, and kudos limits per team are decided
-> in a later revision of this record (BDR-005 open item 3). The free plan allows at most five values, for
-> the whole organization and editable; values per team, and more than five, are capabilities of the paid
-> plan (BDR-005 decision 9).
+> members. The free plan allows at most five values, for the whole organization and editable; values per
+> team, and more than five, are capabilities of the paid plan (BDR-005 decision 9).
+>
+> **Revised again on 2026-11-21** with the author's numbers (BDR-005 decision 8): the free plan, which is
+> the entry plan, allows **3 people and 10 kudos per member a month**, down from 5 and 20, and kudos not
+> given in a month are lost (decision 1 and the table in decision 4). Whether the free plan ends after a
+> time, and kudos limits per team on the paid plan, are decided after the MVP (BDR-005 open item 1).
 
 ## Context
 
@@ -91,10 +94,12 @@ Two consequences for this product:
 
 ## Decision
 
-1. **A free plan caps people and kudos: up to 5 people and 20 kudos a month** (decided 2026-11-17). It is
+1. **A free plan caps people and kudos: up to 3 people and 10 kudos a month** (decided 2026-11-17 at 5
+   people and 20 kudos; lowered on 2026-11-21, [BDR-005](BDR-005-mvp-first-steps.md) decision 8). It is
    the **only plan whose kudos are capped**. The cap is per member, like the quota it bounds: the
    organization's own quota ([BDR-001](BDR-001-kudos-recognition-rules.md) rule 5) can be set only up to
-   20 a month, which is also the default every organization starts with.
+   10 a month, which is also the default every organization starts with. Kudos not given in a month are
+   lost. The 3 people include the person who created the organization.
 2. **Paid plans are priced per person and month.** They are limited by **number of people**, never by
    kudos, so the organization's quota is entirely its own policy.
 3. **Add-ons are sold on top of a plan:** integrations, first **Slack and Teams**, through which kudos
@@ -106,13 +111,13 @@ Two consequences for this product:
 
    | Plan    | Price per person and month | Includes                                                 |
    | ------- | -------------------------- | -------------------------------------------------------- |
-   | Free    | 0                          | Up to 5 people, 20 kudos per member a month              |
+   | Free    | 0                          | Up to 3 people, 10 kudos per member a month              |
    | Paid    | €1 / $1                    | Everything available, kudos set by the organization only |
    | Add-ons | later                      | Slack and Teams, then rewards with gift cards            |
 
    **The paid plan is billed per active member** (decided 2026-11-17), monthly in arrears: the
    organization pays for the members who used the product in the month, has no cap on members, and is
-   never blocked from inviting. The free plan keeps its hard cap of 5 members, active or not, because it
+   never blocked from inviting. The free plan keeps its hard cap of 3 members, active or not, because it
    is the funnel's guardrail.
 
    The earlier proposal of two tiers (about €1.5–2.5 and €3–4) is the reference for when add-ons and
@@ -188,7 +193,7 @@ Two consequences for this product:
    at least once in the calendar month; receiving a kudo alone does not count. Also open: a minimum
    monthly invoice against the card fee on small teams, and showing administrators the month's active
    count as it grows.
-2. **What the free plan's sixth person sees.** An invitation that would exceed 5 people cannot be accepted
+2. **What the free plan's fourth person sees.** An invitation that would exceed 3 people cannot be accepted
    ([ADR-014](../decisions/ADR-014-subscriptions-and-billing-boundary.md), decision 6). Whether the screen
    offers the upgrade at that point is a product decision.
 
