@@ -40,8 +40,9 @@ related_docs:
 
 > AI-drafted on 2026-11-20 from the author's decisions of 2026-11-19 and 2026-11-20. **Revised on
 > 2026-11-21** with the author's answers to six of the eight open items (now decisions 3 to 6), and a
-> change of mind on the slug: the person types it, as with a repository on GitHub (decision 2). Two items
-> stay open. A named human must own this record before it is accepted (ADR-015).
+> change of mind on the slug: the person types it, as with a repository on GitHub (decision 2). Revised
+> again the same day: the kind of group comes first and brings its own fields (decision 2), and the values
+> depend on the plan (decision 9). Three items stay open. A named human must own this record before it is accepted (ADR-015).
 
 ## Context
 
@@ -79,8 +80,21 @@ a sports team, a group of friends or a small community can recognise each other 
      slug is taken the screen suggests free alternatives. This is the behaviour
      [ADR-012](../decisions/ADR-012-organizations-resolved-by-authorizers.md) decision 4 already
      describes.
-   - **The kind of group** comes from a fixed list that covers both a company's sector and groups that are
-     not companies, such as a sports team or a group of friends. The list is open item 1.
+   - **First the kind of group, then the fields of that kind** (decided 2026-11-21). The person picks what
+     kind of group it is, and the screen asks for the details of that kind, which the platform keeps as
+     the organization's data. The lists aim to cover every kind of group; they start as below and can grow
+     without a new decision:
+     - **Company** — its sector (technology and software; retail and e-commerce; health and care;
+       education and training; finance and insurance; manufacturing and industry; construction and real
+       estate; hospitality, tourism and food service; transport and logistics; professional services;
+       marketing, media and communication; energy and utilities; agriculture and food; public sector;
+       non-profit; other) and its size, as a range of people;
+     - **Sports team or club** — its sport;
+     - **School, class or academy** — its level;
+     - **Community, association or NGO** — its focus;
+     - **Friends or family** — nothing more;
+     - **Other** — a short description.
+   - The kind of group describes the organization. It does not choose the values (decision 9).
    - The time zone is still detected from the browser
      ([ADR-013](../decisions/ADR-013-onboarding-user-driven-free-tier.md)).
 3. **Teams group members inside an organization.**
@@ -134,7 +148,15 @@ a sports team, a group of friends or a small community can recognise each other 
      organization sets the kudos per member or per team as it wants, and the price grows with its
      members, which is what BDR-003 already decided for the paid plan.
    - The numbers, whether the entry plan also ends after a time, and kudos limits per team are open
-     item 2.
+     item 3.
+9. **The values to give kudos with depend on the plan** (decided 2026-11-21).
+   - **On the free plan an organization has at most five values, for the whole organization.** Every
+     organization starts with the same five, chosen by the platform for any kind of group (open item 1),
+     and may rename, replace or remove them; it may keep fewer, never more.
+   - **On the paid plan the organization configures its values as it wants**: for the whole
+     organization, per team, or both, beyond five. The rules of
+     [BDR-001](BDR-001-kudos-recognition-rules.md) rule 4 (created inactive, a maximum of active values
+     the organization sets) apply to them.
 
 ## Alternatives Considered
 
@@ -178,7 +200,7 @@ a sports team, a group of friends or a small community can recognise each other 
 - **Pros:** It pushes toward paying sooner.
 - **Cons:** It needs the `trialing` state, end dates and notices before the MVP, and the paid plan has
   nothing extra to try yet.
-- **Deferred:** Decided with the entry plan's numbers after the MVP (decision 8, open item 2).
+- **Deferred:** Decided with the entry plan's numbers after the MVP (decision 8, open item 3).
 
 ### Alternative F: A slug derived from the name, never asked
 
@@ -217,14 +239,17 @@ a sports team, a group of friends or a small community can recognise each other 
 - No email reaches a member created during the tour until the person confirms it at the end.
 - Kudos given during the product tour consume no quota. No other exception to the quota exists.
 - In the MVP every organization is on the free plan.
+- On the free plan an organization has at most five values, editable and organization-wide; values per
+  team, and more than five, belong to the paid plan.
 
 ## Open items before acceptance
 
-1. **The kinds of group and their suggested values.** The fixed list for decision 2 — a company's
-   sectors and groups that are not companies — and whether each kind suggests its own starting values
-   (for example "Teamwork" for a company, "Effort" for a sports team), which closes
+1. **The five values of the free plan.** Proposal: values that fit any kind of group — teamwork, effort,
+   helping others, creativity and a positive attitude. This closes
    [BDR-001](BDR-001-kudos-recognition-rules.md) open item 1.
-2. **The entry plan's numbers.** How many people and kudos it allows, whether it also ends after a time,
+2. **How team values combine with the organization's** on the paid plan: which values a member may pick
+   when recognising someone from another team.
+3. **The entry plan's numbers.** How many people and kudos it allows, whether it also ends after a time,
    and whether a paying organization can limit kudos per team as well as per member. Decided in a
    revision of [BDR-003](BDR-003-plans-priced-per-person.md), whose benchmark already shows recognition
    tools capping their free tiers by people.
@@ -243,7 +268,11 @@ _To be written in AVL-43, before this record is merged:_
 - An amendment to [ADR-015](../decisions/ADR-015-kudos-service-and-tables.md): kudos given during the
   tour consume no quota, and where the tour's state is kept. ADR-013 decision 5 lets a dismissed tour
   live in the browser; the quota exemption needs it on the server.
-- The data models (the organization's kind of group, teams, membership statuses, invitations) follow the
+- An amendment to [ADR-015](../decisions/ADR-015-kudos-service-and-tables.md): values defined per team
+  on the paid plan, beside the organization's, and the free plan's cap of five values, seeded with the
+  same five for every organization.
+- The data models (the organization's kind of group and its fields, teams, membership statuses,
+  invitations) follow the
   implementation ([ADR-018](../methodology/ADR-018-versioning-main-source-of-truth.md)).
 
 ## References

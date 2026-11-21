@@ -47,7 +47,9 @@ related_docs:
 > plan gives a number of people and kudos chosen to let a group try the product while giving it a reason
 > to pay; a paying organization sets the kudos per member or per team, and the price grows with its
 > members. The numbers, whether the entry plan ends after a time, and kudos limits per team are decided
-> in a later revision of this record (BDR-005 open item 2).
+> in a later revision of this record (BDR-005 open item 3). The free plan allows at most five values, for
+> the whole organization and editable; values per team, and more than five, are capabilities of the paid
+> plan (BDR-005 decision 9).
 
 ## Context
 
