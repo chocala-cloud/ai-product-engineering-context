@@ -46,10 +46,12 @@ related_docs:
     flows/send-kudos.md,
     flows/react-to-kudo.md,
     repos.md,
+    business-decisions/BDR-005-mvp-first-steps.md,
+    decisions/ADR-018-teams-and-team-feed.md,
   ]
 ---
 
-# ADR-015: Kudos is its own service (`svc-kudos`) with ten DynamoDB tables; business rules are enforced as write conditions and rankings are precomputed from the tables' streams
+# ADR-015: Kudos is its own service (`svc-kudos`) with eleven DynamoDB tables; business rules are enforced as write conditions and rankings are precomputed from the tables' streams
 
 **Status:** Proposed
 **Date:** 2026-09-30 (revised 2026-10-04 and 2026-10-05)
@@ -79,13 +81,28 @@ related_docs:
 > - **The default quota is 10 a month**, the free plan's cap (decision 6).
 > - **The suggested values are named** (decision 6).
 >
-> The rest of BDR-005 (team values aligned with organization values, the values a kudo may use, rankings
-> by organization value, the tour's quota exemption) is amended in AVL-43.
+> **Amended again on 2026-11-21 for AVL-43** (still `proposed`), from BDR-005 decisions 5, 6 and 9 and
+> the author's choice of a `memberId` ([ADR-012](ADR-012-organizations-resolved-by-authorizers.md)
+> decision 15):
+>
+> - **Organization-scoped kudos data refers to members by `memberId`**, not `personId`, so a member who
+>   has not joined can receive kudos (decisions 2 and 3).
+> - **A value belongs to the organization or to a team**; a team value is aligned with one organization
+>   value, and the free plan caps the organization's values at five (decision 5).
+> - **A kudo may use the organization's values, its recipients' teams' and its giver's teams'**
+>   (decision 3).
+> - **Rankings by organization value include the team values aligned with it**, under the alignment each
+>   kudo had when it was given (decision 7).
+> - **A kudo to a member held by the product tour consumes no quota** (decision 12).
+> - **Deleting a member who never joined deletes the kudos given to them** (decision 13).
+> - **`teamKudos` holds each team's feed** ([ADR-018](ADR-018-teams-and-team-feed.md)).
+>
+> AI-drafted from the author's decisions; verify before relying on it (ADR-015).
 
 The kudos capability of [BDR-001](../business-decisions/BDR-001-kudos-recognition-rules.md) — kudos
 tied to company values, a cap on active values, a quota per member and period, likes, high fives that
 count as kudos, comments and rankings per period — is realised by one domain service, **`svc-kudos`**, in
-its own stack in the domain-services repository (`cdk-modulith-core`), with **ten DynamoDB tables** designed from the access patterns under the
+its own stack in the domain-services repository (`cdk-modulith-core`), with **eleven DynamoDB tables** (ten until `teamKudos` was added on 2026-11-21) designed from the access patterns under the
 platform rules of [`patterns/dynamodb-table-per-entity.md`](../patterns/dynamodb-table-per-entity.md).
 Three choices carry the design: every business rule (uniqueness, quota, cap on active values, who may
 high-five, the undo window) is a **condition of the write itself**, inside one `TransactWriteItems`,
@@ -134,25 +151,34 @@ and 2026-10-04, and BDR-001 records them.
    ([ADR-012](ADR-012-organizations-resolved-by-authorizers.md)); authorization — including who is an
    administrator — is Cedar ([ADR-009](ADR-009-authorization-with-cedar-policies.md)).
 
+   _Since 2026-11-21_ ([BDR-005](../business-decisions/BDR-005-mvp-first-steps.md)): also
+   `rename-value`, `remove-value` (with the reassignment of its team values), `list-values-for-kudo`,
+   `list-team-feed`, and the consumers `index-team-feed`
+   ([ADR-018](ADR-018-teams-and-team-feed.md)) and `remove-member-kudos` (decision 13). They are grouped
+   into functions as [ADR-017](ADR-017-function-granularity-and-cross-boundary-communication.md) decides.
+
 2. **The tables** — all on-demand, camelCase, identifiers ULIDs, every organization-scoped partition key
    `orgId` or beginning with `orgId`:
 
-   | Table             | Partition key / sort key                                                              | Indexes                                                                                                                                                                                                                                                                                                                                  | Stream                              |
-   | ----------------- | ------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
-   | `kudos`           | `orgId` / `kudoId`                                                                    | GSIs `byRecipient` (`recipientKey` = `orgId#toPersonId`), `byGiver` (`giverKey` = `orgId#fromPersonId`), `byValue` (`valueKey` = `orgId#valueId`), `byRecipientValue` (`recipientValueKey` = `orgId#toPersonId#valueId`), `byGiverValue` (`giverValueKey` = `orgId#fromPersonId#valueId`) — all with sort key `kudoId`, projection `ALL` | `INSERT` → `update-stats`           |
-   | `likes`           | `orgKudoId` (`orgId#kudoId`) / `personId`                                             | LSI `byCreatedAt` (`orgKudoId` / `createdAt`)                                                                                                                                                                                                                                                                                            | `INSERT`, `REMOVE` → `update-stats` |
-   | `highFives`       | `orgKudoId` / `personId`                                                              | LSI `byCreatedAt`, as on `likes`                                                                                                                                                                                                                                                                                                         | `INSERT`, `REMOVE` → `update-stats` |
-   | `comments`        | `orgKudoId` / `commentId`                                                             | —                                                                                                                                                                                                                                                                                                                                        | —                                   |
-   | `values`          | `orgId` / `valueId`                                                                   | sparse GSI `byActive` (`activeOrgId` / `name`), projection `ALL`                                                                                                                                                                                                                                                                         | —                                   |
-   | `kudosSettings`   | `orgId` (no sort key: one item per organization)                                      | —                                                                                                                                                                                                                                                                                                                                        | —                                   |
-   | `quotaUsage`      | `orgPersonId` (`orgId#personId`) / `period` (`2026-10`, `2026-Q4`, `2026-H2`, `2026`) | —                                                                                                                                                                                                                                                                                                                                        | —                                   |
-   | `memberStats`     | `boardKey` (`orgId#window#given\|received#valueId\|ALL`) / `personId`                 | GSI `byKudoCount` (`boardKey` / `kudoCount`)                                                                                                                                                                                                                                                                                             | —                                   |
-   | `topKudos`        | `boardKey` (`orgId#window#valueId\|ALL`) / `kudoId`                                   | GSI `byLikes` (`boardKey` / `likeCount`)                                                                                                                                                                                                                                                                                                 | —                                   |
-   | `processedEvents` | `eventId`                                                                             | — ; TTL on `ttl` (48 h)                                                                                                                                                                                                                                                                                                                  | —                                   |
+   | Table             | Partition key / sort key                                                                              | Indexes                                                                                                                                                                                                                                                                                                                                  | Stream                              |
+   | ----------------- | ----------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
+   | `kudos`           | `orgId` / `kudoId`                                                                                    | GSIs `byRecipient` (`recipientKey` = `orgId#toMemberId`), `byGiver` (`giverKey` = `orgId#fromMemberId`), `byValue` (`valueKey` = `orgId#valueId`), `byRecipientValue` (`recipientValueKey` = `orgId#toMemberId#valueId`), `byGiverValue` (`giverValueKey` = `orgId#fromMemberId#valueId`) — all with sort key `kudoId`, projection `ALL` | `INSERT` → `update-stats`           |
+   | `likes`           | `orgKudoId` (`orgId#kudoId`) / `memberId`                                                             | LSI `byCreatedAt` (`orgKudoId` / `createdAt`)                                                                                                                                                                                                                                                                                            | `INSERT`, `REMOVE` → `update-stats` |
+   | `highFives`       | `orgKudoId` / `memberId`                                                                              | LSI `byCreatedAt`, as on `likes`                                                                                                                                                                                                                                                                                                         | `INSERT`, `REMOVE` → `update-stats` |
+   | `comments`        | `orgKudoId` / `commentId`                                                                             | —                                                                                                                                                                                                                                                                                                                                        | —                                   |
+   | `values`          | `orgId` / `valueId`                                                                                   | sparse GSI `byActive` (`activeOrgId` / `name`), projection `ALL`; since 2026-11-21 sparse GSIs `byActiveTeam` (`activeTeamKey` = `orgId#teamId` / `name`) and `byAligned` (`alignedKey` = `orgId#alignedValueId` / `valueId`)                                                                                                            | —                                   |
+   | `kudosSettings`   | `orgId` (no sort key: one item per organization)                                                      | —                                                                                                                                                                                                                                                                                                                                        | —                                   |
+   | `quotaUsage`      | `orgMemberId` (`orgId#memberId`) / `period` (`2026-10`, `2026-Q4`, `2026-H2`, `2026`)                 | —                                                                                                                                                                                                                                                                                                                                        | —                                   |
+   | `memberStats`     | `boardKey` (`orgId#window#given\|received#valueId\|ALL`) / `memberId`                                 | GSI `byKudoCount` (`boardKey` / `kudoCount`)                                                                                                                                                                                                                                                                                             | —                                   |
+   | `topKudos`        | `boardKey` (`orgId#window#valueId\|ALL`) / `kudoId`                                                   | GSI `byLikes` (`boardKey` / `likeCount`)                                                                                                                                                                                                                                                                                                 | —                                   |
+   | `teamKudos`       | `orgTeamId` (`orgId#teamId`) / `kudoId` (added 2026-11-21, [ADR-018](ADR-018-teams-and-team-feed.md)) | —                                                                                                                                                                                                                                                                                                                                        | —                                   |
+   | `processedEvents` | `eventId`                                                                                             | — ; TTL on `ttl` (48 h)                                                                                                                                                                                                                                                                                                                  | —                                   |
 
    Every composite key attribute has its own name (`recipientKey`, `valueKey`, …) and never reuses the
    name of a plain attribute: the kudo's `valueId` holds `val_OWN`, its `valueKey` holds
-   `org_ACME#val_OWN`. A ranking _window_ is `2026-10`, `2026-Q4`, `2026-H2`, `2026` or `ALL`, in the
+   `org_ACME#val_OWN`. _Since 2026-11-21:_ a value carries `scope` (`organization` or `team`), and a team
+   value its `teamId` and `alignedValueId` (decision 5); a kudo carries `orgValueId` (decision 7) and
+   `toTeamIds` ([ADR-018](ADR-018-teams-and-team-feed.md)). A ranking _window_ is `2026-10`, `2026-Q4`, `2026-H2`, `2026` or `ALL`, in the
    organization's time zone. The business meaning of every entity is in `data-models/` (linked under
    References); the physical shape is pinned by the repository's CDK template tests once it exists.
 
@@ -161,17 +187,24 @@ and 2026-10-04, and BDR-001 records them.
    - The quota is a condition on the `quotaUsage` item; the cap on active values a condition on the
      `kudosSettings` item.
    - "Neither the sender nor the recipient may high-five" is a condition on the `kudos` item
-     (`toPersonId <> :me AND fromPersonId <> :me`).
+     (`toMemberId <> :me AND fromMemberId <> :me`).
    - "Undo a high five only within the window" is a condition on the `highFives` item
      (`createdAt >= :cutoff`, the cutoff being now minus **15 seconds**, computed in the Lambda); the quota is returned to the period the
      high five recorded in `period`, which matters when the window straddles a period boundary.
-   - "Edit a comment only as its author" is `personId = :me` on the comment; deleting is the same
+   - "Edit a comment only as its author" is `memberId = :me` on the comment; deleting is the same
      condition for the author, and no ownership condition for an administrator, whom Cedar authorises.
    - A value state change is conditioned on the value's current status (`IF status = inactive` to
      activate, `IF status = active` to deactivate), so a repeated request never moves the counter twice.
-   - Recipients are validated against `memberships` (`BatchGetItem`, read-only, through the ARN
+   - Recipients are validated against `members` (`BatchGetItem`, read-only, through the ARN
      `svc-organizations` publishes in SSM —
-     [ADR-002](ADR-002-cross-repo-contracts-via-ssm-parameter-store.md)) before the transaction.
+     [ADR-002](ADR-002-cross-repo-contracts-via-ssm-parameter-store.md)) before the transaction: each
+     must be `invited` or `active`, never `inactive`. It was `memberships` until 2026-11-21; a member who
+     has not joined has no membership ([ADR-012](ADR-012-organizations-resolved-by-authorizers.md)
+     decision 15). The same read returns the giver's and the recipients' `teamIds` and `held`.
+   - **The value must be one the kudo may use** (BDR-005 decision 9), checked on that read before the
+     transaction: an active organization value, or an active team value of a team the giver belongs to,
+     or of a team every recipient belongs to. `list-values-for-kudo` offers them in that order: the
+     organization's, the recipients' common teams', then the giver's teams'.
    - Sending to N people is `2 + N` actions, so a send is capped at **98 recipients**.
 
    The step-by-step writes are in [`flows/send-kudos.md`](../flows/send-kudos.md) and
@@ -202,6 +235,26 @@ and 2026-10-04, and BDR-001 records them.
    `activeValueCount` is accepted without a condition: the interface warns, no value is deactivated, and
    the activation condition blocks new activations until the count is below the new maximum.
 
+   _Amended on 2026-11-21_ ([BDR-005](../business-decisions/BDR-005-mvp-first-steps.md) decision 9):
+
+   - **A value belongs to the organization or to a team.** A team value carries `teamId` and
+     `alignedValueId`, the organization value it belongs to. An active team value has `activeTeamKey`
+     (`orgId#teamId`) instead of `activeOrgId`, so `byActive` keeps only the organization's active values
+     and `byActiveTeam` holds each team's. The cap on active values counts organization values.
+   - **The free plan caps the organization's values at five.** `kudosSettings` keeps `valueCount` and,
+     from `subscription.changed`, `planMaxValues` (5 on the free plan, absent on the paid plan) and
+     `planTeamValues` (false on the free plan), applied like `planCap` (decision 4). Creating an
+     organization value is conditioned on `valueCount < planMaxValues` when present, and creating a team
+     value on `planTeamValues`. A missing `kudosSettings` row means the free plan's defaults.
+   - **Renaming** changes `name` only: the alignment and past kudos stay as they are.
+   - **Removing** marks the value `removed`, which leaves the pickers and the settings and decrements
+     `valueCount`. The item is never deleted, so past kudos keep showing its name. Replacing is removing
+     one value and creating another.
+   - **Removing or replacing an organization value reassigns its team values.** The request names the
+     new organization value for each team value aligned with it, which are read through `byAligned`. One
+     transaction removes the value and sets each team value's `alignedValueId`, conditioned on the old
+     one, so a team value is never left without an organization value. Deactivating keeps the alignment.
+
 6. **`kudosSettings` is provisioned from `organization.created`**, like the free subscription
    ([ADR-013](ADR-013-onboarding-user-driven-free-tier.md)): `provision-kudos-settings` (rule → SQS →
    Lambda, DLQ) writes `{ amount: 10, periodType: month, timeZone, maxActiveValues: 5,
@@ -221,8 +274,18 @@ activeValueCount: 0 }` with `attribute_not_exists(orgId)`; the event carries the
    kudo or high five (5 windows × given/received × total/value) and **10** `topKudos` rows per like
    (5 windows × total/value). Windows come from the **item's** time — the high five's `createdAt`, the
    kudo's time encoded in its ULID — never from the event's processing time. A high five updates the
-   same `given`/`received` rows as a kudo of the kudo's value; `highFives` copies `toPersonId` and
+   same `given`/`received` rows as a kudo of the kudo's value; `highFives` copies `toMemberId` and
    `valueId` (and `likes` copies `valueId`) so that a `REMOVE` record carries everything needed.
+
+   _Amended on 2026-11-21_ ([BDR-005](../business-decisions/BDR-005-mvp-first-steps.md) decision 9):
+
+   - A kudo also carries `orgValueId`: the organization value its value was aligned with when it was
+     given, or its own `valueId` for an organization value. `highFives` and `likes` copy it too.
+   - When `valueId` and `orgValueId` differ, `update-stats` also writes the rows of `orgValueId`: **30**
+     `memberStats` rows per kudo or high five and **15** `topKudos` rows per like.
+   - A reassignment never moves past kudos between organization values.
+   - The `kudos` stream's `REMOVE` records (decision 13) are consumed too, and subtract what the `INSERT`
+     added.
 
 8. **Top-N reads come from a GSI whose sort key is the counter** (`byKudoCount`, `byLikes`):
    `Query boardKey, ScanIndexForward=false, Limit=N`. No ranking is computed on read.
@@ -240,6 +303,33 @@ activeValueCount: 0 }` with `attribute_not_exists(orgId)`; the event carries the
 
 11. **Free-form analytics are not served by these tables.** When needed, they are a separate decision
     (e.g. DynamoDB export to S3 queried with Athena), recorded in its own ADR.
+
+12. **A kudo to a member held by the product tour consumes no quota** (added 2026-11-21,
+    [BDR-005](../business-decisions/BDR-005-mvp-first-steps.md) decision 6). The platform decides it, not
+    the browser:
+    - a member added during the tour is written `held`
+      ([ADR-012](ADR-012-organizations-resolved-by-authorizers.md) decision 11), and `send-kudos` reads it
+      with the recipients (decision 3);
+    - a send to a single held member writes no `quotaUsage`; any other send consumes quota as usual;
+    - each held member receives at most one such kudo: the transaction puts
+      `quotaUsage[orgId#<held memberId>, tour]` with `attribute_not_exists`, and when that item already
+      exists the send consumes quota as usual (proposed guard, open item 6).
+
+    Nothing server-side records whether the tour is running; the tour's screens may keep their own state
+    in the browser ([ADR-013](ADR-013-onboarding-user-driven-free-tier.md) decision 5).
+
+13. **Deleting a member who never joined deletes the kudos given to them** (added 2026-11-21,
+    [BDR-005](../business-decisions/BDR-005-mvp-first-steps.md) decision 5, the one exception to
+    [BDR-001](../business-decisions/BDR-001-kudos-recognition-rules.md) rule 3).
+    - `remove-member-kudos` consumes `member.deleted`
+      ([ADR-012](ADR-012-organizations-resolved-by-authorizers.md) decision 15) through a rule, a queue and
+      a dead-letter queue.
+    - It reads the member's kudos through `byRecipient` and deletes them with their likes, high fives and
+      comments.
+    - The streams' `REMOVE` records let `update-stats` subtract them from the rankings and
+      `index-team-feed` remove them from the team feeds.
+    - The quota those kudos consumed is not returned (proposed, open item 7): the period may have closed,
+      and a kudo to a held member consumed none.
 
 ## Alternatives Considered
 
@@ -333,14 +423,15 @@ activeValueCount: 0 }` with `attribute_not_exists(orgId)`; the event carries the
 
 ### Constraints Introduced
 
-- Only `svc-kudos` writes its ten tables; other services read them only through an SSM-published ARN and
+- Only `svc-kudos` writes its eleven tables; other services read them only through an SSM-published ARN and
   a read-only grant.
 - Every kudos table's partition key is `orgId` or begins with `orgId`; the value comes only from the
   authorizer context, never from the request body or a client-supplied cursor.
 - Uniqueness, quota, the cap on active values, who may high-five, the undo window and comment ownership
   are enforced as `ConditionExpression`s of the write, inside the use case's transaction; a check in code
   before writing is not a substitute.
-- Every limit is a counter in a single item (`quotaUsage.used` per period, `kudosSettings.activeValueCount`);
+- Every limit is a counter in a single item (`quotaUsage.used` per period, `kudosSettings.activeValueCount`,
+  `kudosSettings.valueCount`);
   limits are never enforced by counting items.
 - `quotaUsage` stores `used` keyed by `period`; the limit is read from `kudosSettings`, never stored per
   member.
@@ -348,12 +439,19 @@ activeValueCount: 0 }` with `attribute_not_exists(orgId)`; the event carries the
 - Composite key attributes have their own names and never reuse a plain attribute's name.
 - Rankings are written only by `update-stats`, from the streams, in a transaction that includes the
   `processedEvents` marker; ranking windows are derived from the item's time, not from processing time.
-- `highFives` copies `toPersonId` and `valueId`, and `likes` copies `valueId`, from the kudo at write time;
+- `highFives` copies `toMemberId`, `valueId` and `orgValueId`, and `likes` copies `valueId` and `orgValueId`,
+  from the kudo at write time;
   these are the only denormalised copies, valid because a kudo is immutable.
 - DynamoDB expressions use attribute-name aliases generated by a helper.
 - `likes` and `highFives` declare the LSI `byCreatedAt` in their first deploy.
 - No kudo is ever updated except its counters (`likeCount`, `highFiveCount`, `commentCount`) and never
-  deleted.
+  deleted, except the kudos given to a member who never joined, when that member is deleted
+  (decision 13).
+- Organization-scoped kudos data refers to members by `memberId`; a recipient is `invited` or `active`.
+- A kudo's value is an active organization value, or an active team value of a team of the giver or of
+  every recipient, checked before the transaction.
+- A kudo's `orgValueId` and `toTeamIds` are fixed when it is given and never recomputed.
+- Only a send to a single held member skips the quota; no flag from the client does.
 
 ## Open items before acceptance
 
@@ -366,6 +464,10 @@ activeValueCount: 0 }` with `attribute_not_exists(orgId)`; the event carries the
    `organization.changed` (reflected in [`data-models/organization.md`](../data-models/organization.md) and
    [ADR-013](ADR-013-onboarding-user-driven-free-tier.md)).
 5. Final repository name.
+6. **The tour exemption's guard** (decision 12): one exempt kudo per held member. Proposed on 2026-11-21
+   so that held members cannot become a way around the quota; to confirm.
+7. **The quota consumed by the kudos of a deleted member** (decision 13). Proposed: not returned.
+8. **Whether team values have a cap on active values of their own** on the paid plan.
 
 ## Next Steps
 

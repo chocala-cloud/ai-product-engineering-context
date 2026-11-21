@@ -311,32 +311,23 @@ None blocks this record. One question concerns the paid plan and is decided afte
 
 ## Realized By (Architecture Decisions)
 
-_To be written in AVL-43, before this record is merged:_
+Drafted in AVL-43 on 2026-11-21, all `proposed`:
 
-- A new ADR for teams and team memberships in `svc-organizations`, and the team feed (the kudos
-  received by a team's members), which amends
-  [ADR-015](../decisions/ADR-015-kudos-service-and-tables.md)'s access patterns.
-- Amendments to [ADR-012](../decisions/ADR-012-organizations-resolved-by-authorizers.md) and
-  [ADR-013](../decisions/ADR-013-onboarding-user-driven-free-tier.md): membership statuses (active,
-  inactive) and deletion before joining; invitations with pre-filled data and an optional title, one by
-  one or from a CSV; members created during the tour held without an email.
-- An amendment to [ADR-015](../decisions/ADR-015-kudos-service-and-tables.md): kudos given during the
-  tour consume no quota, and where the tour's state is kept. ADR-013 decision 5 lets a dismissed tour
-  live in the browser; the quota exemption needs it on the server.
-- An amendment to [ADR-015](../decisions/ADR-015-kudos-service-and-tables.md) for values:
-  - the free plan's cap of five values, seeded with the five of decision 9;
-  - values defined per team on the paid plan, each aligned with one organization value, and reassigned
-    when that organization value is removed or replaced;
-  - the values a kudo may use: the organization's, the recipient's teams' and the giver's teams', and in
-    a send to several people only the team values every recipient shares;
-  - the rankings by organization value, counting the team values aligned with it under the alignment
-    each kudo had when it was given.
-- An amendment to [ADR-014](../decisions/ADR-014-subscriptions-and-billing-boundary.md) and
-  [ADR-015](../decisions/ADR-015-kudos-service-and-tables.md) for the free plan's numbers. They are
-  applied in place on 2026-11-21: three people and a cap of ten kudos.
-- The data models (the organization's kind of group and its fields, teams, membership statuses,
-  invitations) follow the
-  implementation ([ADR-018](../methodology/ADR-018-versioning-main-source-of-truth.md)).
+- [ADR-018](../decisions/ADR-018-teams-and-team-feed.md) — teams and team memberships in
+  `svc-organizations`, and each team's feed, indexed from the kudos stream (decision 3).
+- [ADR-012](../decisions/ADR-012-organizations-resolved-by-authorizers.md) decisions 11 and 15 — members
+  known by a `memberId` before they join, their statuses, deleting and inactivating them, invitations
+  that pre-fill the person, one by one or from a CSV, and members held by the tour (decisions 4 to 6).
+- [ADR-013](../decisions/ADR-013-onboarding-user-driven-free-tier.md) — the organization screen's slug and
+  kind of group, and the tour's progress kept as a UI preference (decisions 2 and 6).
+- [ADR-015](../decisions/ADR-015-kudos-service-and-tables.md) decisions 3, 5, 7, 12 and 13 — kudos by
+  `memberId`, the values a kudo may use, team values and the free plan's cap of five, rankings by
+  organization value, the tour's quota exemption, and the kudos of a deleted member (decisions 5, 6
+  and 9).
+- [ADR-014](../decisions/ADR-014-subscriptions-and-billing-boundary.md) — the free plan's entitlements
+  (decision 8).
+- The data models (the organization's kind of group and its fields, members, teams, invitations) follow
+  the implementation ([ADR-018](../methodology/ADR-018-versioning-main-source-of-truth.md)).
 
 ## References
 
