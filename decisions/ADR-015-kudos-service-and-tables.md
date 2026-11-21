@@ -313,7 +313,7 @@ activeValueCount: 0 }` with `attribute_not_exists(orgId)`; the event carries the
     - a send to a single held member writes no `quotaUsage`; any other send consumes quota as usual;
     - each held member receives at most one such kudo: the transaction puts
       `quotaUsage[orgId#<held memberId>, tour]` with `attribute_not_exists`, and when that item already
-      exists the send consumes quota as usual (proposed guard, open item 6).
+      exists the send consumes quota as usual (decided 2026-11-21: one trial kudo per held member).
 
     Nothing server-side records whether the tour is running; the tour's screens may keep their own state
     in the browser ([ADR-013](ADR-013-onboarding-user-driven-free-tier.md) decision 5).
@@ -328,8 +328,8 @@ activeValueCount: 0 }` with `attribute_not_exists(orgId)`; the event carries the
       comments.
     - The streams' `REMOVE` records let `update-stats` subtract them from the rankings and
       `index-team-feed` remove them from the team feeds.
-    - The quota those kudos consumed is not returned (proposed, open item 7): the period may have closed,
-      and a kudo to a held member consumed none.
+    - The quota those kudos consumed is not returned (decided 2026-11-21). The quota is the giver's, per
+      member and per period; the period may have closed, and a kudo to a held member consumed none.
 
 ## Alternatives Considered
 
@@ -464,9 +464,10 @@ activeValueCount: 0 }` with `attribute_not_exists(orgId)`; the event carries the
    `organization.changed` (reflected in [`data-models/organization.md`](../data-models/organization.md) and
    [ADR-013](ADR-013-onboarding-user-driven-free-tier.md)).
 5. Final repository name.
-6. **The tour exemption's guard** (decision 12): one exempt kudo per held member. Proposed on 2026-11-21
-   so that held members cannot become a way around the quota; to confirm.
-7. **The quota consumed by the kudos of a deleted member** (decision 13). Proposed: not returned.
+6. ~~The tour exemption's guard~~ — decided on 2026-11-21 (decision 12): one exempt kudo per held member,
+   so that held members cannot become a way around the quota.
+7. ~~The quota consumed by the kudos of a deleted member~~ — decided on 2026-11-21 (decision 13): not
+   returned.
 8. **Whether team values have a cap on active values of their own** on the paid plan.
 
 ## Next Steps
