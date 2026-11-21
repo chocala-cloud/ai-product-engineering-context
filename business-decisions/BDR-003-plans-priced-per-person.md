@@ -51,8 +51,8 @@ related_docs:
 >
 > **Revised again on 2026-11-21** with the author's numbers (BDR-005 decision 8): the free plan, which is
 > the entry plan, allows **3 people and 10 kudos per member a month**, down from 5 and 20, and kudos not
-> given in a month are lost (decision 1 and the table in decision 4). Whether the free plan ends after a
-> time, and kudos limits per team on the paid plan, are decided after the MVP (BDR-005 open item 1).
+> given in a month are lost (decision 1 and the table in decision 4). The free plan does not expire, for
+> now. Kudos limits per team on the paid plan are decided after the MVP (BDR-005 open item 1).
 
 ## Context
 
@@ -99,7 +99,8 @@ Two consequences for this product:
    the **only plan whose kudos are capped**. The cap is per member, like the quota it bounds: the
    organization's own quota ([BDR-001](BDR-001-kudos-recognition-rules.md) rule 5) can be set only up to
    10 a month, which is also the default every organization starts with. Kudos not given in a month are
-   lost. The 3 people include the person who created the organization.
+   lost. The 3 people include the person who created the organization. The free plan does not expire,
+   for now (decided 2026-11-21).
 2. **Paid plans are priced per person and month.** They are limited by **number of people**, never by
    kudos, so the organization's quota is entirely its own policy.
 3. **Add-ons are sold on top of a plan:** integrations, first **Slack and Teams**, through which kudos
