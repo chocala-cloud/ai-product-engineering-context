@@ -51,10 +51,12 @@ related_docs:
 > - the values: the five every organization starts with, the free plan's cap, team values aligned with
 >   the organization's, and which values a kudo can use (decision 9);
 > - later the same day: the free plan does not expire (decision 8); a kudo's values are offered in the
->   order organization, recipient's teams, giver's teams; and removing or replacing an organization
->   value reassigns its team values (decision 9).
+>   order organization, recipient's teams, giver's teams; a send to several people offers only the team
+>   values every recipient shares; removing or replacing an organization value reassigns its team
+>   values, while deactivating it keeps them; and rankings keep each kudo's alignment at the time it
+>   was given (decision 9).
 >
-> The open items left concern the paid plan and do not block the MVP. A named human must own this record
+> The one open item left concerns the paid plan and does not block the MVP. A named human must own this record
 > before it is accepted (ADR-015).
 
 ## Context
@@ -189,9 +191,18 @@ a sports team, a group of friends or a small community can recognise each other 
      organization's, those of the teams the recipient belongs to, and those of the teams the giver
      belongs to. Recognising someone from another team can therefore use that team's own values. A team
      the giver and the recipient share appears once.
+   - **A kudo to several people offers only the team values every recipient shares.** Every recipient
+     receives the same value ([BDR-001](BDR-001-kudos-recognition-rules.md) rule 2), so the send offers
+     the organization's values, those of the teams every recipient belongs to, and the giver's, in that
+     order. Each kudo of the send is then valid on its own. Recipients of one team see that team's
+     values; recipients of different teams see the organization's and the giver's.
    - **Removing or replacing an organization value requires reassigning its team values.** Each team
      value aligned with it moves to another organization value, which the administrator chooses, before
-     the change completes. Renaming it keeps the alignment, since it is the same value.
+     the change completes. Renaming it keeps the alignment, since it is the same value. Deactivating it
+     also keeps the alignment, because it can be undone.
+   - **Rankings keep each kudo's alignment at the time it was given.** A reassignment does not move past
+     kudos from one organization value to another, as the team feed counts the teams a member had when
+     each kudo was given (decision 3).
 
 ## Alternatives Considered
 
@@ -287,25 +298,16 @@ a sports team, a group of friends or a small community can recognise each other 
 - Every team value is aligned with exactly one organization value, and counts toward it in the rankings.
   An organization value is removed or replaced only after its team values are reassigned.
 - A kudo's value is an active value of the organization, of a team the giver belongs to, or of a team
-  the recipient belongs to.
+  the recipient belongs to. Every kudo of a send to several people meets this on its own.
+- A kudo counts in the rankings under the alignment its value had when the kudo was given.
 
 ## Open items
 
-None blocks this record. Three questions concern the paid plan and are decided after the MVP:
+None blocks this record. One question concerns the paid plan and is decided after the MVP:
 
 1. **How a paying organization limits kudos per team**, beside the per-member quota of
    [BDR-001](BDR-001-kudos-recognition-rules.md) rule 5. Decided in a revision of
    [BDR-003](BDR-003-plans-priced-per-person.md).
-2. **One kudo to people of different teams.** Every recipient receives the same value
-   ([BDR-001](BDR-001-kudos-recognition-rules.md) rule 2), so a value of one recipient's team would reach
-   recipients outside it. Proposal: the send offers the organization's values, those of the teams
-   **every** recipient belongs to, and the giver's, in that order. Each kudo of the send is then valid
-   on its own. Recipients of one team see that team's values; recipients of different teams see the
-   organization's and the giver's.
-3. **Deactivating an organization value that has team values aligned with it, and the rankings'
-   history after a reassignment.** Proposal: deactivating keeps the alignment, because it can be
-   undone; and each kudo counts under the alignment it had when it was given, as the team feed counts the
-   teams a member had then (decision 3).
 
 ## Realized By (Architecture Decisions)
 
@@ -325,8 +327,10 @@ _To be written in AVL-43, before this record is merged:_
   - the free plan's cap of five values, seeded with the five of decision 9;
   - values defined per team on the paid plan, each aligned with one organization value, and reassigned
     when that organization value is removed or replaced;
-  - the values a kudo may use: the organization's, the recipient's teams' and the giver's teams';
-  - the rankings by organization value, counting the team values aligned with it.
+  - the values a kudo may use: the organization's, the recipient's teams' and the giver's teams', and in
+    a send to several people only the team values every recipient shares;
+  - the rankings by organization value, counting the team values aligned with it under the alignment
+    each kudo had when it was given.
 - An amendment to [ADR-014](../decisions/ADR-014-subscriptions-and-billing-boundary.md) and
   [ADR-015](../decisions/ADR-015-kudos-service-and-tables.md) for the free plan's numbers. They are
   applied in place on 2026-11-21: three people and a cap of ten kudos.
