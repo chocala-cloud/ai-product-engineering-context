@@ -53,7 +53,10 @@ related_docs:
 > **Amended on 2026-11-20** by [BDR-005](BDR-005-mvp-first-steps.md) (still `proposed`): kudos given
 > during the product tour consume no quota, the only exception to rules 5 and 6. Revised on 2026-11-21:
 > deleting a member who never joined removes the kudos given to them, the one exception to rule 3
-> (BDR-005 decision 5).
+> (BDR-005 decision 5). Also on 2026-11-21 (BDR-005 decision 9): every organization starts with the same
+> five suggested values, which it may rename, replace or remove; on the free plan it has at most five,
+> for the whole organization, so "creating values is not limited" in rule 4 holds only on the paid plan,
+> where values may also be defined per team.
 
 ## Context
 
