@@ -64,7 +64,10 @@ related_docs:
 >   This answers open item 1.
 > - **A team value is aligned with one organization value.** The rankings by value of rule 9 count it
 >   toward that organization value, and on its own. Removing or replacing an organization value requires
->   reassigning the team values aligned with it.
+>   reassigning the team values aligned with it; deactivating it does not. A reassignment never moves
+>   past kudos between organization values in the rankings.
+> - **A send to several people (rule 2)** offers only the team values every recipient shares, plus the
+>   giver's, so each of its kudos is valid on its own.
 > - **The values a kudo may name** (rule 1) are the organization's active values plus those of the
 >   giver's teams and the recipient's teams.
 > - **The default quota of rule 5 is 10 a month**, the free plan's cap (20 until then). Kudos not given in
