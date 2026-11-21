@@ -2,7 +2,7 @@
 type: bdr
 scope: business
 section_path: business-decisions
-last_updated: 2026-11-20
+last_updated: 2026-11-21
 status: proposed
 tags:
   [
@@ -43,9 +43,11 @@ related_docs:
 > aggregators and vendor blogs; verify before relying on them.
 >
 > **Revised on 2026-11-20** (still `proposed`) by [BDR-005](BDR-005-mvp-first-steps.md): in the MVP
-> every organization is on the free plan, with no trial. After the MVP the author wants a time-limited
-> trial with more capacity, after which the organization moves to a reduced free plan (for example
-> 5 kudos per member a month instead of 20). Its numbers are decided in a later revision of this record.
+> every organization is on the free plan, with no trial. Revised on 2026-11-21: after the MVP the entry
+> plan gives a number of people and kudos chosen to let a group try the product while giving it a reason
+> to pay; a paying organization sets the kudos per member or per team, and the price grows with its
+> members. The numbers, whether the entry plan ends after a time, and kudos limits per team are decided
+> in a later revision of this record (BDR-005 open item 2).
 
 ## Context
 

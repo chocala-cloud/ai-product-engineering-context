@@ -2,7 +2,7 @@
 type: bdr
 scope: business
 section_path: business-decisions
-last_updated: 2026-11-20
+last_updated: 2026-11-21
 status: proposed
 tags:
   [
@@ -51,9 +51,9 @@ related_docs:
 > is accepted (ADR-015). No code exists.
 >
 > **Amended on 2026-11-20** by [BDR-005](BDR-005-mvp-first-steps.md) (still `proposed`): kudos given
-> during the product tour consume no quota, the only exception to rules 5 and 6. BDR-005 also proposes
-> that deleting a member who never joined removes the kudos addressed to them, an exception to rule 3
-> that is not confirmed yet.
+> during the product tour consume no quota, the only exception to rules 5 and 6. Revised on 2026-11-21:
+> deleting a member who never joined removes the kudos given to them, the one exception to rule 3
+> (BDR-005 decision 5).
 
 ## Context
 
