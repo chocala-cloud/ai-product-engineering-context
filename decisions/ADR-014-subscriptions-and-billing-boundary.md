@@ -59,7 +59,9 @@ related_docs:
 >
 > **Revised on 2026-11-21** (still `proposed`) from
 > [BDR-005](../business-decisions/BDR-005-mvp-first-steps.md) decision 8: the free plan's numbers are
-> lowered to 3 people and 10 kudos a month (open item 4). No mechanism changes.
+> lowered to 3 people and 10 kudos a month (open item 4). For BDR-005 decision 9 the resolved
+> entitlements also gain `maxValues` (5 on the free plan) and `teamValues` (false on the free plan), which
+> `svc-kudos` keeps beside `planCap` ([ADR-015](ADR-015-kudos-service-and-tables.md) decision 5).
 
 ## Overview
 
