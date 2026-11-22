@@ -2,7 +2,7 @@
 type: reference
 scope: repo:cdk-platform-infra
 section_path: arc42/§1-§5
-last_updated: 2026-11-20
+last_updated: 2026-11-22
 status: needs-review
 tags:
   [
@@ -43,7 +43,8 @@ related_docs:
 > curation (ADR-015). Verify every claim below before relying on it.
 >
 > Updated on 2026-11-20 from the merged code for AVL-27 (`c480078`) and the removal of `person.created`
-> by AVL-21 in `cdk-modulith-core`.
+> by AVL-21 in `cdk-modulith-core`; and on 2026-11-22 from the merged code for AVL-26 (`4a7036f`: Cognito
+> email through SES, the sender domain's DNS records, `PlatformCloudWatch-<env-slug>`).
 
 Repository root: `${AVILA_REPOS_ROOT}/cdk-platform-infra`.
 
@@ -97,6 +98,17 @@ Cognito User Pool in its own `PlatformAuth-<env-slug>` stack. Three stacks per a
   `github-diff-cdk-platform-infra`; the workflows run a `cdk diff` on every pull request, deploy dev on
   every push to `main` and production from a `v*.*.*` tag the owner pushes, with
   `--require-approval destructive` ([`infrastructure/ci-cd-github-actions.md`](../../infrastructure/ci-cd-github-actions.md)).
+- **AVL-26** (`4a7036f`, 2026-11-22) sends Cognito's email **through SES in both environments**
+  (`cognito.ses_email_enabled` on), from `Chocala <no-reply@<zone>>`. The SES identity gets the custom
+  MAIL FROM domain `mail.<zone>`, whose MX and SPF records CDK writes, and the zone publishes DMARC
+  (`_dmarc.<zone>`, `p=quarantine`); DKIM was already verified. Production has SES production access
+  (granted 2026-11-21, 50,000 emails a day); development stays in the SES **sandbox**, so it delivers only
+  to verified addresses. The user pool delivers its `userNotification` errors to a vended log group, and a
+  fifth stack, **`PlatformCloudWatch-<env-slug>`**, draws the `platform-email-<env-slug>` dashboard (SES
+  sends, deliveries, bounces, complaints, rejects and their rates, and the Cognito email errors). The owner
+  chose a dashboard over an alarm. On 2026-11-22 the repository has no `v*.*.*` tag, so production waits
+  for one; the pull request leaves the DNS records' status and the SES metric names to verify after the
+  deploy.
 
 **Deployed — read from both accounts on 2026-10-12:** the six stacks exist (`UPDATE_COMPLETE`); the
 `cognito/domain` parameter is `auth.dev.chocala.cloud` / `auth.chocala.cloud` (custom domain on in both);
@@ -142,7 +154,8 @@ make diff-dev       # cdk diff 'Platform*-development' --profile avila-labs-dev
 make deploy-dev
 ```
 
-The `Platform*` selector picks all three stacks of an environment. Every Make target passes its profile
+The `Platform*` selector picks every platform stack of an environment (five since AVL-26), and not
+`GithubAccessPlatform-<env-slug>`. Every Make target passes its profile
 explicitly; `.envrc` only sets the default for ad-hoc `aws` calls. Verify a deploy with
 `aws ssm get-parameters-by-path --path /avila-labs/<env-slug> --recursive` in the right account and
 region (the certificate ARN is in `us-east-1`, the rest in `eu-west-1`) and

@@ -2,7 +2,7 @@
 type: adr
 scope: system-wide
 section_path: arc42/§9-decisions
-last_updated: 2026-11-20
+last_updated: 2026-11-22
 status: proposed
 authors: []
 tags:
@@ -182,6 +182,10 @@ confirmed it in the code.
    - d. **The identity row stores `email` and `email_verified`** from the ID token at login, refreshed
      when the session revalidates. `GET /v1/identities/me` stops calling Cognito `AdminGetUser` on
      every request. _Agreed 2026-11-16._
+     - **As built** (_2026-11-22, AVL-17; the projection confirmed by the author that day_): the row
+       stores `email` and `email_verified` at every login, revalidation and `POST /auth/refresh`; the
+       `byIdentityId` index projects `ALL`, so the authorizer and `GET /v1/identities/me` read the email
+       in the same query and a later attribute needs no index rebuild.
    - e. **Each repository defines its own routes** on the shared web API, against the IDs
      `cdk-bff-subscriptions` publishes. The BFF stops importing other repositories' function ARNs.
      _Agreed 2026-11-17_, for the dependency direction: the stable gateway must not depend on volatile
@@ -394,7 +398,7 @@ confirmed it in the code.
 
 ## Next Steps
 
-Status on 2026-11-20, from the merged code:
+Status on 2026-11-22, from the merged code:
 
 1. Measure before and after each change — **done for the baseline** (AVL-10). The after numbers of
    AVL-19 are not recorded yet. Measure the time before init and the first invocation too, not only
@@ -402,13 +406,16 @@ Status on 2026-11-20, from the merged code:
 2. Merge the BFF's `/auth/*` functions (6a) and move the identity mapping to the auth component (6b) —
    **done** (AVL-10, AVL-11, AVL-16). The open AVL-6 pull request for "one Lambda per use case" in
    `lambda-auth` contradicts 6a and should be closed without merging.
-3. Derive `personId` in code and remove the link pipe (6c) — **done** (AVL-16, AVL-21). Still to do: the
-   web's polling (AVL-25) and the email on the identity row (6d, AVL-17).
+3. Derive `personId` in code and remove the link pipe and the web's polling (6c) — **done** (AVL-16,
+   AVL-21, AVL-25). Store the email (6d) — **done** (AVL-17): the identity row keeps `email` and
+   `email_verified` from the ID token, and the `byIdentityId` index projects `ALL` so the authorizer and
+   `GET /v1/identities/me` read it in the same query.
 4. Let each repository register its own routes (6e) and give each module one HTTP function (6f) —
-   **done for the person module** (AVL-15, AVL-20). The identity route moves with AVL-17, and the
-   modulith's identity module is removed by AVL-23.
-5. Backfill the documents that described the old shape — **done on 2026-11-20** (AVL-29), except
-   [`flows/onboarding.md`](../flows/onboarding.md), which waits for AVL-25.
+   **done**: the person module registers `POST /v1/people` and `GET /v1/people/me` (AVL-15, AVL-20,
+   AVL-45), the BFF serves `GET /v1/identities/me` from the `auth` function and registers no route of
+   another repository (AVL-17), and the modulith's identity module is removed (AVL-23).
+5. Backfill the documents that described the old shape — **done on 2026-11-20 and 2026-11-22** (AVL-29),
+   [`flows/onboarding.md`](../flows/onboarding.md) included.
 
 ## References
 

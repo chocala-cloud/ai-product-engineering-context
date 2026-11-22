@@ -2,7 +2,7 @@
 type: reference
 scope: repo:web-subscriptions
 section_path: arc42/§1-§5
-last_updated: 2026-11-17
+last_updated: 2026-11-22
 status: needs-review
 tags:
   [web-subscriptions, frontend, nextjs, turborepo, pnpm, amplify, cdk, context]
@@ -27,7 +27,7 @@ related_docs:
 # CONTEXT.md — web-subscriptions
 
 > `status` is `needs-review`: AI-drafted from the code on 2026-09-24, updated 2026-09-27 (HEAD
-> `e0b3dd3`); SSM names updated on 2026-10-08 to the producer-repository scheme the author decided that day; AI-drafted again from the merged code for AVL-2, AVL-3 and AVL-4 on 2026-10-12 (HEAD `feab636`: the Amplify alpha L2 rebuild, the environment slug, the mirrored test layout, the GitHub Free release gates, the under-construction landing and mock mode), with the deployed state read from both AWS accounts that day; awaiting a named human's curation (ADR-015). Verify every claim below before relying on it.
+> `e0b3dd3`); SSM names updated on 2026-10-08 to the producer-repository scheme the author decided that day; AI-drafted again from the merged code for AVL-2, AVL-3 and AVL-4 on 2026-10-12 (HEAD `feab636`: the Amplify alpha L2 rebuild, the environment slug, the mirrored test layout, the GitHub Free release gates, the under-construction landing and mock mode), with the deployed state read from both AWS accounts that day; updated on 2026-11-22 from the merged code for AVL-25 (`main` at `212641a`: onboarding without polling, the local mock mode, `pnpm dev:remote`); awaiting a named human's curation (ADR-015). Verify every claim below before relying on it.
 
 Repository root: `${AVILA_REPOS_ROOT}/web-subscriptions`.
 
@@ -42,8 +42,9 @@ both apps on Amplify Hosting and, behind a flag, associates the platform's WAF (
 parts live is [`ARCHITECTURE.md`](ARCHITECTURE.md); the mechanisms are under
 [`patterns/`](patterns/cdk-web-stack.md).
 
-**State on 2026-11-17:** `main` at `a591e7a`, tags `v0.1.3` (`9d8a49e`, 2026-11-08) and `v0.1.4`
-(`a591e7a`, 2026-11-12), read from the code. Two tickets merged since the state below:
+**State on 2026-11-22:** `main` at `212641a`, tags `v0.1.3` (`9d8a49e`, 2026-11-08) and `v0.1.4`
+(`a591e7a`, 2026-11-12), read from the code; AVL-25 is on `main` and dev, not in a production tag yet.
+Three tickets merged since the state below:
 
 - **AVL-5** made the subscriptions app the browser side of the BFF login. `webApi.enabled` adds the
   Amplify `/api/<*>` rewrite to `cdk-bff-subscriptions` and the `WEB_API_URL` variable (`caf5fe8`), on in
@@ -56,6 +57,11 @@ parts live is [`ARCHITECTURE.md`](ARCHITECTURE.md); the mechanisms are under
   (`ae5692a`, `next` 15.5.29).
 - **AVL-6** wired the dark theme tokens and split the onboarding into a person step and an organization
   step (a screen only; no organizations API exists), each guarding its own page (`a591e7a`).
+- **AVL-25** derives the onboarding step from `GET /v1/people/me` (`401` → sign in, `404` with
+  `code: person_not_found` → the person step, `200` → the organization step) and drops the session refresh
+  polling, the **Try again** button and the whole `session` module of `@repo/core`. A `404` without that
+  code is the HTTP API's own and is read as a failure, so a missing route never loops a person between
+  the steps. The same ticket rebuilt the **local mock mode** and added **`pnpm dev:remote`** (`212641a`).
 
 The journeys are [`flows/sign-in.md`](../../flows/sign-in.md) and the _Implemented so far_ section of
 [`flows/onboarding.md`](../../flows/onboarding.md).
@@ -103,6 +109,7 @@ Everyday — every root script is `turbo run <task>`, so it fans out to all work
 
 ```bash
 pnpm dev             # both apps: landing :3000, subscriptions :3001 (design tokens are built first)
+pnpm dev:remote      # both apps against WEB_API_URL (DEV or a local backend), mock off, https://localhost:3001
 pnpm build           # packages + apps
 pnpm lint            # biome check — the only linter/formatter
 pnpm format:write    # biome check --write
@@ -224,11 +231,22 @@ that needs a build script must be approved with `pnpm approve-builds` (it lands 
   `type(AVL-1) description`; from AVL-4 on, commits carry the colon form.
 - The landing's copy is **English** (`lang="en"`, AVL-3) and forced to light mode until a dark mode is
   designed; the authenticated app's copy is Spanish (`lang="es"`) and it sets `robots: noindex, nofollow`.
-- **Mock mode** (AVL-3): `NEXT_PUBLIC_MOCK_MODE`, parsed with `z.stringbool()` in both apps' `createEnv()`
-  schemas, makes the apps skip `/api/*`. Infrastructure sets it from `mockMode` in
+- **Mock mode** (AVL-3, rebuilt in AVL-25): `NEXT_PUBLIC_MOCK_MODE`, parsed with `z.stringbool()` in both
+  apps' `createEnv()` schemas, makes the apps skip `/api/*`. Every outbound port has a mock adapter under
+  `${AVILA_REPOS_ROOT}/web-subscriptions/apps/subscriptions/src/adapter/outbound/mock` over one in-memory
+  store of the dev server, and both composition roots build their clients from one interface, so a port
+  without its mock fails the type check. Sign-in is `/mock/login` with `MOCK_USER_EMAIL` and
+  `MOCK_USER_PASSWORD`. **Mock code never reaches Amplify**: `page.mock.tsx` is a route only in a mock
+  build (`pageExtensions`), and the mock server actions refuse to run outside mock mode, because a server
+  action is a public endpoint. Infrastructure sets the flag from `mockMode` in
   `${AVILA_REPOS_ROOT}/web-subscriptions/infra/lib/config/environments.ts` (DEV `false`, PROD unset); it is
   inlined at build, so a change needs a deploy and then a branch rebuild — a value edited in the Amplify
   console is overwritten by the next `cdk deploy`.
+- **Against DEV from a workstation** (AVL-25 with `cdk-bff-subscriptions` AVL-44): `pnpm dev:remote` makes
+  `next dev` proxy `/api/*` to `WEB_API_URL`, as Amplify's rewrite does, and serves the subscriptions app
+  on `https://localhost:3001`, because the BFF's cookies are `__Host-` and `Secure`. The proxy sends
+  `X-Forwarded-Host: localhost:3001`, so DEV's BFF returns from Cognito to the local callback and from the
+  logout to `http://localhost:3000`. Port 3001 is the only local callback DEV accepts; PROD accepts none.
 
 ## Forbidden
 

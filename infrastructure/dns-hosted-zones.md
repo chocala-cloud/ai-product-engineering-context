@@ -2,7 +2,7 @@
 type: infrastructure
 scope: system-wide
 section_path: arc42/§7-deployment
-last_updated: 2026-10-12
+last_updated: 2026-11-22
 status: needs-review
 tags:
   [
@@ -33,6 +33,9 @@ related_docs:
 # Infrastructure: DNS — the `chocala.cloud` hosted zones and the dev delegation
 
 > `status` is `needs-review`: AI-drafted from the code on 2026-09-27; SSM names updated on 2026-10-08 to the producer-repository scheme; updated on 2026-10-12 for the environment slug (`cdk-platform-infra` AVL-3, `web-subscriptions` AVL-4) and the wildcard certificate (AVL-2), with the records read from both zones that day; awaiting a named human's curation (ADR-015). Verify every claim below before relying on it.
+>
+> Updated on 2026-11-22 from the merged code for AVL-26 (`cdk-platform-infra` `4a7036f`): the email
+> records of the zone. Not read from the accounts. AI-drafted; verify before relying on it (ADR-015).
 
 ## Summary
 
@@ -46,13 +49,18 @@ The platform's DNS is two public Route 53 hosted zones, one per AWS account: **`
 - **Published parameters** (`String`, `eu-west-1`, one pair per account): `/avila-labs/<env-slug>/cdk-platform-infra/dns/zone-id` and `/avila-labs/<env-slug>/cdk-platform-infra/dns/zone-name`, created by `${AVILA_REPOS_ROOT}/cdk-platform-infra/infra/stacks/platform_stack.py` and pinned by exact name in `${AVILA_REPOS_ROOT}/cdk-platform-infra/tests/infra/stacks/test_platform_stack.py`. No consumer reads them yet: `web-subscriptions` lets Amplify find the zone by name in the same account and needs no parameter.
 - **Hosts, current and target.** Every platform host is a name in one of the two zones:
 
-  | Host                     | Owner of the record    | Status                                              |
-  | ------------------------ | ---------------------- | --------------------------------------------------- |
-  | `<zone>` (apex), `www.`  | `web-subscriptions`    | current — Amplify domain association, landing       |
-  | `app.<zone>`             | `web-subscriptions`    | current — Amplify domain association, subscriptions |
-  | `dev.chocala.cloud` (NS) | `cdk-platform-infra`   | current — delegation in the prod zone               |
-  | `auth.<zone>`            | `cdk-platform-infra`   | current — Cognito managed-login custom domain       |
-  | `api.<zone>`             | public entry (unnamed) | target — CloudFront distribution, mobile app only   |
+  | Host                                               | Owner of the record    | Status                                                                                                             |
+  | -------------------------------------------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------ |
+  | `<zone>` (apex), `www.`                            | `web-subscriptions`    | current — Amplify domain association, landing                                                                      |
+  | `app.<zone>`                                       | `web-subscriptions`    | current — Amplify domain association, subscriptions                                                                |
+  | `dev.chocala.cloud` (NS)                           | `cdk-platform-infra`   | current — delegation in the prod zone                                                                              |
+  | `auth.<zone>`                                      | `cdk-platform-infra`   | current — Cognito managed-login custom domain                                                                      |
+  | `mail.<zone>` (MX, SPF TXT), `_dmarc.<zone>` (TXT) | `cdk-platform-infra`   | current since AVL-26 — SES MAIL FROM domain and the zone's DMARC policy (`p=quarantine`); DKIM records since AVL-4 |
+  | `api.<zone>`                                       | public entry (unnamed) | target — CloudFront distribution, mobile app only                                                                  |
+
+  The email records are written by `PlatformAuth-<env-slug>`
+  (`${AVILA_REPOS_ROOT}/cdk-platform-infra/infra/stacks/platform_auth_stack.py`); whether they resolve was
+  left to verify after the AVL-26 deploy.
 
   The web API has **no** record: since ADR-007's revision of 2026-09-29 it is reached only through the Amplify proxy, on its `execute-api` URL.
 

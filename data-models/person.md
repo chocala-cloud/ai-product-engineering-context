@@ -2,7 +2,7 @@
 type: data-model
 scope: system-wide
 section_path: arc42/§5-building-blocks
-last_updated: 2026-11-20
+last_updated: 2026-11-22
 status: needs-review
 tags: [data-model, person, identity, organizations, profile]
 related_docs:
@@ -28,7 +28,8 @@ related_docs:
 > derived from `identityId`, which the person now stores). Verified on 2026-11-17 against the merged code
 > for AVL-5 (`cdk-modulith-core` `eced951`, module `person`), which implements it; the differences are
 > listed under _Where It Lives_. Updated on 2026-11-20 from the merged code for AVL-20 and AVL-21
-> (`main` at `bc81d90`). Awaiting a named human's curation (ADR-015).
+> (`main` at `bc81d90`), and on 2026-11-22 from the merged code for AVL-45 (`main` at `ff97262`): the read
+> of one's own person. Awaiting a named human's curation (ADR-015).
 
 ## Business Definition
 
@@ -94,14 +95,16 @@ stream since AVL-21; deletion protection, point-in-time recovery and `RETAIN`
 (`${AVILA_REPOS_ROOT}/cdk-modulith-core/infra/stacks/person_data_stack.py`), following
 [`patterns/dynamodb-table-per-entity.md`](../patterns/dynamodb-table-per-entity.md).
 
-**Who touches it today** (AVL-20, AVL-21): the person module's HTTP function, behind `POST /v1/people`,
-which the module registers itself on the web HTTP API, writes it with a conditional put on `personId`;
-the `identityId` comes from the session authorizer, never from the body. No route reads or updates a
-person yet.
+**Who touches it today** (AVL-20, AVL-21, AVL-45): the person module's HTTP function, behind two routes
+the module registers itself on the web HTTP API, with the `identityId` from the session authorizer, never
+from the body. `POST /v1/people` writes it with a conditional put on `personId`; `GET /v1/people/me`
+reads it at the same derived id with one strongly consistent `GetItem`, answering `200` with the body of
+the `201` or `404` with `code: person_not_found`. That read is how the web knows whether the person exists
+(AVL-25). No route updates a person yet.
 
 **A repeated create returns the existing person** (decided 2026-11-17, built in AVL-21): a repeated or
-concurrent request reads the stored person and answers `201` with it; the `409` is gone. The routes that read and update one's own person
-are not named or built yet.
+concurrent request reads the stored person and answers `201` with it; the `409` is gone. The route that
+updates one's own person is not named or built yet.
 
 **Where the code differs from this page**, for the human curating it:
 
@@ -111,4 +114,4 @@ are not named or built yet.
   (`${AVILA_REPOS_ROOT}/cdk-modulith-core/modules/person/src/modulith_core/person/domain/model/person.py`).
 
 [ADR-017](../decisions/ADR-017-function-granularity-and-cross-boundary-communication.md) decision 6c
-removes the event link once `personId` is derived everywhere; ticket AVL-29 reconciles this page then.
+removed the event link: `personId` is derived on both sides since AVL-16 and AVL-21.

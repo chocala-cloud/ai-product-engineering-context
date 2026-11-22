@@ -2,7 +2,7 @@
 type: reference
 scope: system-wide
 section_path: arc42/§11-risks
-last_updated: 2026-11-20
+last_updated: 2026-11-22
 status: needs-review
 risk_status: mitigating
 severity: medium
@@ -24,6 +24,8 @@ related_docs:
 > were not measured.
 
 **Status on 2026-11-20: mitigating.** AVL-10 (`#19`) merged the five `/auth/*` functions into one, AVL-16 (`#23`) removed the synchronous call to the modulith's `create_identity`, and AVL-19 (`#21`) halved the artifact (25 MB to 12 MB zipped) with precompiled bytecode and the runtime's `boto3`. A cold sign-in now crosses the `auth` function and the authorizer. The baseline measured before AVL-10 was about 14.3 s for a cold login across five hops, most of it in the first invocation and the time before init rather than in Init Duration; the after numbers of AVL-19 were not recorded on `main` when this was written. The modulith is still not traced.
+
+**Status on 2026-11-22: mitigating.** AVL-17 took `get_identity` off the path: `GET /v1/identities/me` is served by the `auth` function, already warm from the callback. It also makes the first revalidation in each authorizer container import `jwt` and download the JWKS, which `PyJWKClient` then caches for five minutes; the callback's JWKS client still uses the 30-second default timeout. AVL-25 put the modulith's person function on the first page: the onboarding asks `GET /v1/people/me`, twice per entry (the redirecting page and the step's page), and its pull request measured 3.6 s for the first call after idle, the cold start of the person function and the authorizer. A cold sign-up therefore crosses the `auth` function, the authorizer and the person function.
 
 After a few idle minutes, a login cold-starts one function per step, because `cdk-bff-subscriptions`
 deploys one function per use case.

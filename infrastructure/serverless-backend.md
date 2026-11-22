@@ -2,7 +2,7 @@
 type: infrastructure
 scope: system-wide
 section_path: arc42/§7-deployment
-last_updated: 2026-11-20
+last_updated: 2026-11-22
 status: needs-review
 tags:
   [
@@ -41,7 +41,9 @@ related_docs:
 > `status` is `needs-review`: AI-drafted from the merged code of `cdk-bff-subscriptions` (`e74c30d`),
 > `cdk-modulith-core` (`eced951`), `cdk-platform-infra` (`809bcdd`) and `web-subscriptions` (`a591e7a`)
 > on 2026-11-17, updated from `cdk-bff-subscriptions` `de954ad`, `cdk-modulith-core` `bc81d90` and
-> `cdk-platform-infra` `c480078` on 2026-11-20; the deployed state was not re-read from the accounts. Awaiting a named human's curation
+> `cdk-platform-infra` `c480078` on 2026-11-20, and from `cdk-bff-subscriptions` `f194fa2` and
+> `cdk-modulith-core` `ff97262` on 2026-11-22 (AVL-17, AVL-23, AVL-45); the deployed state was not re-read
+> from the accounts. Awaiting a named human's curation
 > (ADR-015). Verify every claim below before relying on it.
 
 ## Summary
@@ -58,12 +60,12 @@ module or an event touches this order and these artifacts. The frontends are in
 
 ### Stacks per account (`eu-west-1` unless noted)
 
-| Repository              | Stacks                                                                                                                                                                                                                                                                   |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `cdk-platform-infra`    | `PlatformGlobal-<env-slug>` (`us-east-1`), `Platform-<env-slug>`, `PlatformAuth-<env-slug>`, `PlatformBus-<env-slug>` (the event bus `chocala-web-event-bus-<env-slug>`, since AVL-5)                                                                                    |
-| `cdk-modulith-core`     | `ModulithCoreIdentityData-<env-slug>`, `ModulithCoreIdentity-<env-slug>`, `ModulithCorePersonData-<env-slug>`, `ModulithCorePerson-<env-slug>`, `ModulithCoreCloudWatch-<env-slug>`, `GithubAccessModulithCore-<env-slug>`                                               |
-| `cdk-bff-subscriptions` | `BffSubscriptionsData-<env-slug>`, `BffSubscriptions-<env-slug>`, `BffSubscriptionsAuth-<env-slug>`, `BffSubscriptionsIdentityRoutes-<env-slug>`, `BffSubscriptionsStage-<env-slug>`, `BffSubscriptionsCloudWatch-<env-slug>`, `GithubAccessBffSubscriptions-<env-slug>` |
-| `web-subscriptions`     | `ChocalaWeb-<env-slug>` and, behind a flag that is off, `ChocalaWebWaf-<env-slug>` (`us-east-1`)                                                                                                                                                                         |
+| Repository              | Stacks                                                                                                                                                                                                                                                                                                         |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `cdk-platform-infra`    | `PlatformGlobal-<env-slug>` (`us-east-1`), `Platform-<env-slug>`, `PlatformAuth-<env-slug>`, `PlatformBus-<env-slug>` (the event bus `chocala-web-event-bus-<env-slug>`, since AVL-5), `PlatformCloudWatch-<env-slug>` (the email dashboard, since AVL-26), `GithubAccessPlatform-<env-slug>` (since AVL-27)   |
+| `cdk-modulith-core`     | `ModulithCorePersonData-<env-slug>`, `ModulithCorePerson-<env-slug>`, `ModulithCoreCloudWatch-<env-slug>`, `GithubAccessModulithCore-<env-slug>` (the identity stacks left the app with AVL-23 and are deleted by hand)                                                                                        |
+| `cdk-bff-subscriptions` | `BffSubscriptionsData-<env-slug>`, `BffSubscriptions-<env-slug>`, `BffSubscriptionsAuth-<env-slug>`, `BffSubscriptionsStage-<env-slug>`, `BffSubscriptionsCloudWatch-<env-slug>`, `GithubAccessBffSubscriptions-<env-slug>` (`BffSubscriptionsIdentityRoutes` left the app with AVL-17 and is deleted by hand) |
+| `web-subscriptions`     | `ChocalaWeb-<env-slug>` and, behind a flag that is off, `ChocalaWebWaf-<env-slug>` (`us-east-1`)                                                                                                                                                                                                               |
 
 Stateful stacks (`*Data-*`) hold the tables, keys and secrets with `RETAIN` and deletion protection on
 the tables; the stateless ones can be destroyed and recreated. What each stack owns is in
@@ -76,10 +78,10 @@ Every function runs Python 3.14 on ARM64 with JSON logs. No CDK bundler is used:
 its zip with its own build script (e.g. `${AVILA_REPOS_ROOT}/cdk-bff-subscriptions/scripts/build_artifact.sh`), installing arm64 `manylinux` wheels for the runtime and
 nothing from its CDK or test dependency groups.
 
-| Repository              | Artifact                                                                                          | Functions                                                                  | Memory  | Tracing |
-| ----------------------- | ------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- | ------- | ------- |
-| `cdk-bff-subscriptions` | one, `dist/web/package`, shared by both functions; bytecode precompiled, `boto3` from the runtime | `auth` (the five `/auth/*` routes), the session authorizer                 | 1769 MB | X-Ray   |
-| `cdk-modulith-core`     | one per module, `dist/<module>/package`                                                           | `identity`: `create_identity`, `get_identity`; `person`: one HTTP function | 1024 MB | none    |
+| Repository              | Artifact                                                                                          | Functions                                                                              | Memory  | Tracing |
+| ----------------------- | ------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | ------- | ------- |
+| `cdk-bff-subscriptions` | one, `dist/web/package`, shared by both functions; bytecode precompiled, `boto3` from the runtime | `auth` (the five `/auth/*` routes and `GET /v1/identities/me`), the session authorizer | 1769 MB | X-Ray   |
+| `cdk-modulith-core`     | one per module, `dist/<module>/package`                                                           | `person`: one HTTP function (`POST /v1/people`, `GET /v1/people/me`)                   | 1024 MB | none    |
 
 Each repository has a packaging test that runs its artifact in the arm64 Lambda image, and both CIs run
 it on every change (the modulith's under QEMU). Log
@@ -96,19 +98,17 @@ a changed value only on its own next deploy.
 2. **`web-subscriptions`** — publishes both apps' URLs. On a first deploy into an empty account its
    `webApi` flag must be off, because the API URL it reads does not exist yet.
 3. **`cdk-bff-subscriptions`** — reads `cognito/*` and `dns/zone-name` (the Cognito URLs are derived from
-   the zone since AVL-13) and the modulith's `get-identity-function-arn`; publishes `api-url`,
-   `web-api/api-id` and `web-api/session-authorizer-id`. Inside the repository the stage stack goes
-   last.
-4. **`cdk-modulith-core`** — reads `cognito/*` and the BFF's `web-api/*` to register its own routes;
-   publishes its identity ARNs. The BFF's identity route reads one of them, so on a first deploy into an
-   empty account the two repositories still need an order by hand until AVL-17 moves that route.
+   the zone since AVL-13); publishes `api-url`, `web-api/api-id` and `web-api/session-authorizer-id`.
+   Inside the repository the stage stack goes last. It reads nothing of the modulith since AVL-17.
+4. **`cdk-modulith-core`** — reads only the BFF's `web-api/*`, to register its own routes, and publishes
+   nothing since AVL-23, so it always deploys after the BFF and nothing waits for it.
 5. **`web-subscriptions` again** with `webApi` on — it reads `api-url` into the `/api/*` rule and
    `WEB_API_URL`.
 
 Steps 2 and 5 are the `webApi` flag of `web-subscriptions`; the BFF no longer reads the web's URLs, so the
 cycle of [`risks/web-bff-ssm-dependency-cycle.md`](../risks/web-bff-ssm-dependency-cycle.md) is gone. A recreated User Pool,
-as on 2026-11-08, changes `cognito/*`, so every reader — the modulith's identity stack and both BFF stacks
-that read it — must redeploy.
+as on 2026-11-08, changes `cognito/*`, so every reader — the BFF's data and auth stacks, the only ones
+since AVL-23 — must redeploy.
 
 ### Who deploys
 

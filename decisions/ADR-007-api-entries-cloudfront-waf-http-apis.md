@@ -2,7 +2,7 @@
 type: adr
 scope: system-wide
 section_path: arc42/§9-decisions
-last_updated: 2026-11-18
+last_updated: 2026-11-22
 status: proposed
 authors: []
 tags:
@@ -596,10 +596,15 @@ Still open:
    If the header does not survive, the fallback is Alternative F; if the cookies do not, it is the
    author's web gateway variant on `api.app.<zone>`, with a `__Secure-` cookie and single-origin CORS.
 
-6. Local development without the Amplify proxy: how a developer signs in from `localhost`. That means a
-   `localhost` callback registered on the confidential client, in dev only, and whether the browser
-   accepts the `__Host-` cookie on `http://localhost`. It also means how local calls carry the origin
-   header.
+6. Local development without the Amplify proxy.
+   - _(Sign-in half closed on 2026-11-22.)_ How a developer signs in from `localhost` is resolved in
+     [ADR-003](ADR-003-authenticate-with-cognito-managed-login.md) decision 3: the subscriptions app runs
+     with `next dev` on `https://localhost:3001`, so the browser accepts the `__Host-` cookies, and `next
+dev` proxies `/api/*` straight to the development `execute-api` URL; only the development client
+     registers the `localhost` callback and logout URLs (AVL-44, AVL-25).
+   - **Still open: how local calls carry the origin header.** Nothing checks the header today. Once the
+     origin authorizer enforces it (AVL-36), the local proxy's calls would be refused unless they carry it,
+     as the AVL-44 pull request notes.
 
 ## Next Steps
 
