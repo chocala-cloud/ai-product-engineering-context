@@ -2,7 +2,7 @@
 type: adr
 scope: system-wide
 section_path: arc42/§9-decisions
-last_updated: 2026-11-21
+last_updated: 2026-11-22
 status: proposed
 authors: []
 tags:
@@ -69,6 +69,12 @@ related_docs:
 >   preference (decision 5).
 >
 > AI-drafted from the author's decisions; verify before relying on it (ADR-015).
+>
+> **Revised on 2026-11-22 for AVL-29** (still `proposed`), aligned with the merged code of AVL-45
+> (`cdk-modulith-core`) and AVL-25 (`web-subscriptions`): the read of whether the person exists is
+> `GET /v1/people/me`, and the web derives the first two steps from it with no polling (decision 5). The
+> memberships read is still target, so today every person with a person row lands on the organization
+> step. AI-drafted from the merged code; verify before relying on it (ADR-015).
 
 ## Overview
 
@@ -137,7 +143,7 @@ the billing integration starts at the plan picker, not at sign-up.
    `org_admin` ([BDR-002](../business-decisions/BDR-002-roles-and-paying-entity.md)) and, since 2026-11-21, its first member; an organization starts on the free tier; defaults are defaults. Ask only what only the user
    knows: their name, the company's name, whom to invite, which plan.
 5. **The next onboarding step is derived, never stored.** The web derives it from two reads —
-   whether the person exists (a read of `svc-person`, route not named yet; since AVL-16 every session
+   whether the person exists (`GET /v1/people/me` of `svc-person`, AVL-45; since AVL-16 every session
    carries a derived `personId`, so the session cannot tell) and `GET /api/v1/me/memberships`
    (`svc-organizations`) — and from whether the login's `returnTo` carries an invitation token:
 
@@ -260,8 +266,8 @@ the billing integration starts at the plan picker, not at sign-up.
 ## Next Steps
 
 - Implement the flow in [`flows/onboarding.md`](../flows/onboarding.md) once `svc-organizations` exists;
-  the identity mapping and `svc-person` are built (AVL-16, AVL-20, AVL-21), and the web derives the step
-  from the person's existence in AVL-25.
+  the identity mapping and `svc-person` are built (AVL-16, AVL-20, AVL-21, AVL-45), and the web derives
+  the step from `GET /v1/people/me` since AVL-25.
 - Name the authors and accept.
 
 ## References

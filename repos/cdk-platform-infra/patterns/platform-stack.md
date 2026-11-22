@@ -2,7 +2,7 @@
 type: pattern
 scope: repo:cdk-platform-infra
 section_path: arc42/§8-crosscutting
-last_updated: 2026-11-17
+last_updated: 2026-11-22
 status: needs-review
 tags:
   [
@@ -47,6 +47,12 @@ related_docs:
 > is built by the same `build_app()` loop and matched by the same `Platform*-<env-slug>` selector. The
 > User Pool's construct is now `ChocalaWebUserPool`. The rest of this page still describes three stacks;
 > see [`repos/cdk-platform-infra/CONTEXT.md`](../CONTEXT.md).
+>
+> Updated on 2026-11-22 from the merged code for AVL-26 (`4a7036f`): a **fifth** stack,
+> `PlatformCloudWatch-<env-slug>`, draws the email dashboard from the auth stack's log group, passed as an
+> object reference (a weak `Fn::GetStackOutput`, never an export); the auth stack adds the MAIL FROM
+> domain, its MX and SPF records, the DMARC record and Cognito's `userNotification` log group; and SES email
+> is **on** in both environments.
 
 ## Summary
 
@@ -93,7 +99,8 @@ each a frozen dataclass validating itself in `__post_init__`:
 `${AVILA_REPOS_ROOT}/cdk-platform-infra/infra/config/environments.py` holds only the real values. On
 2026-10-12 both environments have the WAF **off** (`origin_verify` `off`; rate limits 300 per 60 s in
 development, 600 per 60 s in production, no blocked addresses), Cognito prefixes `chocala-development` /
-`chocala-production`, the custom domain **on**, SES email and email OTP **off**.
+`chocala-production`, the custom domain **on**, SES email and email OTP **off** (SES email **on** in both
+since AVL-26).
 
 **`PlatformStack`** (`${AVILA_REPOS_ROOT}/cdk-platform-infra/infra/stacks/platform_stack.py`), top to
 bottom: the imported zone; one `NsRecord` per delegation (TTL two days, prod only); four SSM parameters —
@@ -128,13 +135,16 @@ top to bottom:
 top to bottom:
 
 1. The zone imported as a **public** hosted zone, and an SES `EmailIdentity` for it — which writes its
-   DKIM records into the zone.
+   DKIM records into the zone and, since AVL-26, uses `mail.<zone>` as its MAIL FROM domain (CDK writes
+   its MX and SPF records) — plus the DMARC record `_dmarc.<zone>` (`p=quarantine`).
 2. The **User Pool** `chocala-<env-slug>` on the Essentials feature plan: sign-in with username, email
    or phone, case-insensitive; self sign-up; email required and auto-verified, confirmed by a **link**;
    password of at least 12 characters with lower case, upper case and digits; optional MFA by TOTP only
    (no SMS role); account recovery by email only; email sent by Cognito (or by SES from
    `no-reply@<zone>` when `ses_email_enabled`); password as first factor, plus email OTP when
-   `email_otp_enabled`; deletion protection and `RemovalPolicy.RETAIN`.
+   `email_otp_enabled`; deletion protection and `RemovalPolicy.RETAIN`. Since AVL-26 it delivers its
+   `userNotification` errors to the vended log group
+   `/aws/vendedlogs/cognito/chocala-<env-slug>/user-notification` (90 days, retained).
 3. The **prefix domain** `<prefix>.auth.<region>.amazoncognito.com` with the newer managed login, always
    present; and, when `custom_domain_enabled`, the **custom domain** `auth.<zone>` on the wildcard
    certificate from `us-east-1`, with an alias A record in the zone.

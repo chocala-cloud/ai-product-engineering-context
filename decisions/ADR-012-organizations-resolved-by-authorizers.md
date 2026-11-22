@@ -2,7 +2,7 @@
 type: adr
 scope: system-wide
 section_path: arc42/§9-decisions
-last_updated: 2026-11-21
+last_updated: 2026-11-22
 status: proposed
 authors: []
 tags:
@@ -125,6 +125,19 @@ related_docs:
 >   (decision 11).
 >
 > AI-drafted from the author's decisions; verify before relying on it (ADR-015).
+>
+> **Revised on 2026-11-22 for AVL-29** (still `proposed`), aligned with the merged code of AVL-17, AVL-23
+> and AVL-45:
+>
+> - **The person-scoped read of one's own person is `GET /v1/people/me`**, served by the person module
+>   (decision 4). Updating it is still not named.
+> - **The `identities` row stores `email` and `emailVerified`** from the ID token, and its `byIdentityId`
+>   index projects `ALL`, confirmed by the author on 2026-11-22: with `INCLUDE`, every new attribute read by
+>   `identityId` would need another index rebuild, and the rows are small (decision 5; ADR-017 decision 6d).
+> - **The modulith's former `identities` table and its module are gone** from the code (decision 5, next
+>   steps).
+>
+> AI-drafted from the merged code; verify before relying on it (ADR-015).
 
 ## Overview
 
@@ -214,25 +227,25 @@ Nothing of this exists as code on 2026-09-29: `cdk-bff-subscriptions`, `svc-iden
    taken slug answers `409`. The slug is **immutable in v1**; renaming one (with redirects from the old
    one) is a later decision. Screens and URLs work with the slug; services key data by `orgId`. Nothing about the
    active organization is stored in the session or in a token. Routes come in three classes and declare
-   which they are: **identity-only** (creating the person), **person-scoped** (reading and updating one's own person — routes not named
+   which they are: **identity-only** (creating the person), **person-scoped** (reading one's own person, `GET /v1/people/me`, and updating it — not named
    yet — `/v1/me/memberships`, creating an organization, accepting an invitation — no header) and
    **organization-scoped** (everything else — header required).
 5. **Tables — one per entity, each with its owner** ([`patterns/dynamodb-table-per-entity.md`](../patterns/dynamodb-table-per-entity.md)):
 
-   | Table           | Owner                                        | Partition key / sort key                           | Attributes                                                                                                                                                                                                                                                                                                                                     | Indexes                                            |
-   | --------------- | -------------------------------------------- | -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
-   | `identities`    | the auth component (`cdk-bff-subscriptions`) | `providerSubject` = `cognito#<poolId>#<sub>`       | `identityId`, `personId` (derived, written at creation), `username`, `status`, `createdAt`                                                                                                                                                                                                                                                     | GSI `byIdentityId` (projects `personId`, `status`) |
-   | `persons`       | `svc-person`                                 | `personId`, derived from `identityId` (decision 3) | `identityId`, `email`, `name`, `phone`, `status`, `createdAt`, `updatedAt`                                                                                                                                                                                                                                                                     | —                                                  |
-   | `organizations` | `svc-organizations`                          | `orgId`                                            | `name`, `type` (`company` \| `holding`), `parentOrgId`, `orgAdminCount` (added 2026-10-05, decision 14), `timeZone` (IANA, added 2026-09-30 for [ADR-015](ADR-015-kudos-service-and-tables.md)), `createdAt`, `updatedAt` — no `status`: the customer's state is its subscription's ([ADR-014](ADR-014-subscriptions-and-billing-boundary.md)) | GSI `byParent`                                     |
-   | `members`       | `svc-organizations`                          | `orgId` / `memberId`                               | `personId` (once joined), `name`, `email`, `title`, `role`, `teamIds`, `status` (`invited` \| `active` \| `inactive`), `held`, `createdAt`, `joinedAt`, `updatedAt` (added 2026-11-21, decision 15)                                                                                                                                            | —                                                  |
-   | `memberships`   | `svc-organizations`                          | `personId` / `orgId`                               | `memberId` (added 2026-11-21), `role`, `scope` (`self` \| `descendants`), `status` (`active` \| `inactive`), `createdAt`, `updatedAt`                                                                                                                                                                                                          | GSI `byOrg`                                        |
-   | `invitations`   | `svc-organizations`                          | `tokenHash`                                        | `orgId`, `memberId` (added 2026-11-21), `role`, `channel` (`EMAIL` today), `address`, `status`, `invitedByPersonId`, `createdAt`, `expiresAt`, `ttl`                                                                                                                                                                                           | GSI `byOrg`; DynamoDB TTL on `ttl`                 |
+   | Table           | Owner                                        | Partition key / sort key                           | Attributes                                                                                                                                                                                                                                                                                                                                     | Indexes                                          |
+   | --------------- | -------------------------------------------- | -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
+   | `identities`    | the auth component (`cdk-bff-subscriptions`) | `providerSubject` = `cognito#<poolId>#<sub>`       | `identityId`, `personId` (derived, written at creation), `username`, `email`, `emailVerified` (from the ID token, since AVL-17), `status`, `createdAt`                                                                                                                                                                                         | GSI `byIdentityId` (projects `ALL` since AVL-17) |
+   | `persons`       | `svc-person`                                 | `personId`, derived from `identityId` (decision 3) | `identityId`, `email`, `name`, `phone`, `status`, `createdAt`, `updatedAt`                                                                                                                                                                                                                                                                     | —                                                |
+   | `organizations` | `svc-organizations`                          | `orgId`                                            | `name`, `type` (`company` \| `holding`), `parentOrgId`, `orgAdminCount` (added 2026-10-05, decision 14), `timeZone` (IANA, added 2026-09-30 for [ADR-015](ADR-015-kudos-service-and-tables.md)), `createdAt`, `updatedAt` — no `status`: the customer's state is its subscription's ([ADR-014](ADR-014-subscriptions-and-billing-boundary.md)) | GSI `byParent`                                   |
+   | `members`       | `svc-organizations`                          | `orgId` / `memberId`                               | `personId` (once joined), `name`, `email`, `title`, `role`, `teamIds`, `status` (`invited` \| `active` \| `inactive`), `held`, `createdAt`, `joinedAt`, `updatedAt` (added 2026-11-21, decision 15)                                                                                                                                            | —                                                |
+   | `memberships`   | `svc-organizations`                          | `personId` / `orgId`                               | `memberId` (added 2026-11-21), `role`, `scope` (`self` \| `descendants`), `status` (`active` \| `inactive`), `createdAt`, `updatedAt`                                                                                                                                                                                                          | GSI `byOrg`                                      |
+   | `invitations`   | `svc-organizations`                          | `tokenHash`                                        | `orgId`, `memberId` (added 2026-11-21), `role`, `channel` (`EMAIL` today), `address`, `status`, `invitedByPersonId`, `createdAt`, `expiresAt`, `ttl`                                                                                                                                                                                           | GSI `byOrg`; DynamoDB TTL on `ttl`               |
 
    The tables' ARNs are published to SSM under the owner's area
    ([ADR-002](ADR-002-cross-repo-contracts-via-ssm-parameter-store.md)); readers get read-only IAM grants —
    a stack boundary is not a data boundary. Writes go only through the owner. Since AVL-16 the owner of
    `identities` is the auth component, so `lambda-auth` reads and writes it in-process; the modulith's
-   former `identities` table stays, unused for sign-in, until its module is removed (AVL-23).
+   former `identities` table left the code with its module (AVL-23).
 
 6. **Resolution, in the authorizers.** After the entry's secret-header check
    ([ADR-007](ADR-007-api-entries-cloudfront-waf-http-apis.md)) and the identity step (web: cookie →
@@ -620,8 +633,8 @@ Nothing of this exists as code on 2026-09-29: `cdk-bff-subscriptions`, `svc-iden
 - Built: the identity mapping in the auth component (AVL-16) and `svc-person` (`persons`,
   `POST /v1/people`, AVL-5, AVL-20 and AVL-21).
 - Create `svc-organizations` (`organizations`, `members`, `memberships`, `invitations`, `organizationSlugs`,
-  teams, their routes; AVL-30 and the tickets planned after AVL-43) and the organization authorizer (AVL-18); remove the modulith's identity module (AVL-23)
-  ([`flows/onboarding.md`](../flows/onboarding.md)).
+  teams, their routes; AVL-30 and the tickets planned after AVL-43) and the organization authorizer (AVL-18)
+  ([`flows/onboarding.md`](../flows/onboarding.md)). The modulith's identity module was removed by AVL-23.
 - Rename the web code's "tenant" (brand) naming (`@repo/types` `Tenant`, the design-token `tenants/`
   folder) to `Brand` when that code is next touched.
 - Close the open items above, name the authors and accept.

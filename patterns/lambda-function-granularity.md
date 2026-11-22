@@ -2,7 +2,7 @@
 type: pattern
 scope: system-wide
 section_path: arc42/§8-crosscutting
-last_updated: 2026-11-20
+last_updated: 2026-11-22
 status: needs-review
 tags:
   [
@@ -51,13 +51,14 @@ into its own cold start
     (`${AVILA_REPOS_ROOT}/cdk-bff-subscriptions/infra/stacks/bff_subscriptions_stack.py`).
   - `cdk-modulith-core` deploys one function per use case: `create_identity`, `get_identity`,
     `link_person_to_identity` and `create_person`
-    (`${AVILA_REPOS_ROOT}/cdk-modulith-core/infra/stacks/identity_stack.py`,
+    ([`identity_stack.py` as it was at `8c8d45d`](https://github.com/avila-labs-dev/cdk-modulith-core/blob/8c8d45d3c05d044cc1d56b84bc7c21e9d82f9558/infra/stacks/identity_stack.py), removed by AVL-23,
     `${AVILA_REPOS_ROOT}/cdk-modulith-core/infra/stacks/person_stack.py`).
-- **Now (code read on 2026-11-20).**
+- **Now (code read on 2026-11-22).**
   - `cdk-bff-subscriptions` runs two functions, `auth` and the session authorizer, from a 12 MB
-    artifact (AVL-10, AVL-19).
-  - `cdk-modulith-core`'s person module runs one HTTP function (AVL-20); the identity module, being
-    retired, keeps `create_identity` and `get_identity`; `link_person_to_identity` is gone (AVL-21).
+    artifact (AVL-10, AVL-19); `auth` also serves `GET /v1/identities/me` since AVL-17.
+  - `cdk-modulith-core` runs one function: the person module's HTTP function, behind `POST /v1/people`
+    and `GET /v1/people/me` (AVL-20, AVL-45). `link_person_to_identity` went with AVL-21, and the identity
+    module's `create_identity` and `get_identity` with AVL-23.
   - The AVL-10 baseline showed that most of a cold `/auth/*` request is the first invocation and the
     time before init, not Init Duration: measure all three
     ([`risks/login-path-cold-start-chain.md`](../risks/login-path-cold-start-chain.md)).

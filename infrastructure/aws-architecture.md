@@ -2,7 +2,7 @@
 type: infrastructure
 scope: system-wide
 section_path: arc42/§7-deployment
-last_updated: 2026-11-20
+last_updated: 2026-11-22
 status: needs-review
 tags:
   [
@@ -47,7 +47,10 @@ related_docs:
 > `cdk-bff-subscriptions` (`e74c30d`), `cdk-modulith-core` (`eced951`) and `web-subscriptions`
 > (`a591e7a`) on 2026-11-17; the current state updated from `cdk-bff-subscriptions` `de954ad` and
 > `cdk-modulith-core` `bc81d90` on 2026-11-20 (AVL-10 to AVL-16, AVL-19 to AVL-21, AVL-32); the
-> accounts were not read. Awaiting a named human's curation (ADR-015).
+> accounts were not read; and from `cdk-bff-subscriptions` `f194fa2`, `cdk-modulith-core` `ff97262` and
+> `web-subscriptions` `212641a` on 2026-11-22 (AVL-17, AVL-23, AVL-25, AVL-44, AVL-45), and
+> `cdk-platform-infra` `4a7036f` (AVL-26). Awaiting a named
+> human's curation (ADR-015).
 > Verify every claim below before relying on it.
 
 ## Summary
@@ -63,8 +66,8 @@ a glance; the journeys are in [`flows/sign-in.md`](../flows/sign-in.md) and
 
 ## Current State
 
-What `main` of each repository deploys on 2026-11-20. Dev runs it; the destructive steps of AVL-11,
-AVL-16 and AVL-21 are deployed by hand, and production's state was not read.
+What `main` of each repository deploys on 2026-11-22. Dev runs it; the destructive steps of AVL-11,
+AVL-16, AVL-17, AVL-21 and AVL-23 are deployed by hand, and production's state was not read.
 
 ### The components
 
@@ -79,14 +82,13 @@ deploys it.
   (`cdk-platform-infra`).
 - **Web entry** (`cdk-bff-subscriptions`). An **API Gateway HTTP API** reached on its `execute-api` URL;
   two **Lambda** functions — `auth` (`lambda-auth`, one function behind the five `/auth/*` routes since
-  AVL-10) and the session authorizer; the **DynamoDB** tables `sessions` and `identities` (the identity
+  AVL-10 and `GET /v1/identities/me` since AVL-17) and the session authorizer; the **DynamoDB** tables `sessions` and `identities` (the identity
   mapping moved here in AVL-16); a **KMS** key that encrypts the refresh tokens; two **Secrets Manager**
   secrets (the Cognito client secret and the login-state secret); **CloudWatch** alarms that publish to
   an **SNS** topic, and a CloudWatch dashboard.
 - **Domain** (`cdk-modulith-core`). The `person` module — one **Lambda** HTTP function and the
-  **DynamoDB** table `persons`; the `identity` module, being retired — **Lambda** `get_identity` and
-  `create_identity` (no caller since AVL-16) and its own **DynamoDB** table `identities`; a CloudWatch
-  dashboard.
+  **DynamoDB** table `persons` — and a CloudWatch dashboard. The `identity` module and its table left the
+  code with AVL-23.
 - **Events.** An **EventBridge** custom bus, the platform event bus (`cdk-platform-infra`). Nothing
   publishes on it since AVL-21 removed `person.created`.
 
@@ -99,12 +101,13 @@ deploys it.
 4. The HTTP API sends `/auth/*` to the `auth` function, which exchanges codes and refreshes tokens at
    Cognito's token endpoint, keeps sessions in `sessions` (refresh tokens encrypted with KMS, secrets
    from Secrets Manager), and finds or creates the identity in its own `identities` table with a
-   conditional put.
+   conditional put, storing the email of the ID token.
 5. Every `/v1/*` route runs the session authorizer first. It reads `sessions` and the BFF's `identities`,
-   and revalidates with Cognito once an hour.
-6. `GET /v1/identities/me` reaches the modulith's `get_identity`, which reads the modulith's
-   `identities` and asks Cognito for the email (`AdminGetUser`). `POST /v1/people`, a route the person
-   module registers itself, reaches the person function, which writes `persons` with one conditional put.
+   and revalidates with Cognito once an hour, rewriting the identity's email from the new ID token.
+6. `GET /v1/identities/me` reaches the `auth` function, which reads the email from the BFF's
+   `identities`; nothing calls Cognito's admin API (AVL-17). `POST /v1/people` and `GET /v1/people/me`,
+   routes the person module registers itself, reach the person function, which writes `persons` with one
+   conditional put or reads it with one consistent read.
 7. The API's and the functions' metrics feed the CloudWatch alarms, which publish to the SNS topic, and
    the two dashboards.
 
@@ -112,7 +115,7 @@ deploys it.
 
 The same components and connections as the two lists above. Solid arrows are calls on the request path;
 dashed arrows are reads and calls that are secondary to the request: the authorizer step, the hourly
-revalidation, the Cognito lookup and the metrics.
+revalidation and the metrics.
 
 ```mermaid
 flowchart LR
@@ -136,8 +139,6 @@ flowchart LR
     end
 
     subgraph modulith["cdk-modulith-core"]
-      getid["Lambda<br/>get_identity"]:::compute
-      modids[("DynamoDB<br/>identities (being retired)")]:::database
       createp["Lambda<br/>person HTTP function"]:::compute
       persons[("DynamoDB<br/>persons")]:::database
     end
@@ -147,20 +148,17 @@ flowchart LR
   user -->|HTTPS| amplify
   user -->|sign-in redirect| cognito
   amplify -->|"/api/* and SSR"| api
-  api -->|"/auth/*"| auth
+  api -->|"/auth/*, GET /v1/identities/me"| auth
   api -.->|"authorizes /v1/*"| authz
-  api -->|"GET /v1/identities/me"| getid
-  api -->|"POST /v1/people"| createp
+  api -->|"POST /v1/people, GET /v1/people/me"| createp
   auth -->|token endpoint| cognito
   auth --> sessions
   auth --> kms
   auth --> secrets
-  auth -->|"find or create"| bffids
+  auth -->|"find, create, email"| bffids
   authz --> sessions
-  authz -.->|read| bffids
+  authz -.->|"read, email"| bffids
   authz -.->|hourly refresh| cognito
-  getid --> modids
-  getid -.->|AdminGetUser| cognito
   createp --> persons
   api -.->|metrics| alarms
 
@@ -173,8 +171,7 @@ flowchart LR
   classDef management fill:#E7157B,stroke:#E7157B,color:#ffffff
 ```
 
-`create_identity` is not drawn: it still exists in the modulith, but nothing calls it since AVL-16. The
-bus is drawn because it exists; nothing publishes on it today.
+The bus is drawn because it exists; nothing publishes on it today.
 
 **Legend.** Colours follow the AWS architecture icon categories: orange is compute (Lambda), magenta is
 databases (DynamoDB), pink is application integration and management (API Gateway, EventBridge,
@@ -189,7 +186,9 @@ Left out on purpose, because they are not on the runtime path or not active:
   ([`patterns/cross-repo-infrastructure-contracts.md`](../patterns/cross-repo-infrastructure-contracts.md)).
 - **ACM** — the wildcard certificate in `us-east-1` behind `auth.<zone>`; Amplify uses its own managed
   certificates.
-- **SES** — the zone's email identity is verified, but Cognito still sends with its default sender
+- **SES** — Cognito sends its sign-up and recovery email through SES in both environments since AVL-26,
+  from `mail.<zone>` with SPF and DMARC, and `PlatformCloudWatch-<env-slug>` draws the email dashboard;
+  development stays in the SES sandbox. It is off the API's request path, so it is not drawn
   ([`risks/cognito-default-email-limit.md`](../risks/cognito-default-email-limit.md)).
 - **AWS WAF** — the Amplify web ACL is in code behind a switch that is off, so no ACL exists; its
   origin-verify secret does exist in Secrets Manager
@@ -210,7 +209,8 @@ unless the current-state section above shows it.
   rate and inserts the origin header the API checks
   ([ADR-010](../decisions/ADR-010-waf-per-entry.md); tickets AVL-36 to AVL-39).
 - **Identity.** Cognito sends its email through **SES** with production access before launch
-  ([ADR-017](../decisions/ADR-017-function-granularity-and-cross-boundary-communication.md) decision 6i).
+  ([ADR-017](../decisions/ADR-017-function-granularity-and-cross-boundary-communication.md) decision 6i)
+  — built in AVL-26; production applies it on its next tag deploy.
 - **Web entry** (`cdk-bff-subscriptions`, ADR-017 decisions 6a, 6b, 6d and 6h). Three stacks:
   `AuthData` (retained: `sessions`, the **`identities`** table moved from the modulith, KMS, Secrets
   Manager), `WebApi` (the HTTP API) and `Auth`. The five `/auth/*` functions become **one `auth`
@@ -361,7 +361,7 @@ The components are defined in the stacks of each repository, referenced rather t
 `${AVILA_REPOS_ROOT}/cdk-platform-infra/infra/stacks/platform_bus_stack.py`;
 `${AVILA_REPOS_ROOT}/cdk-bff-subscriptions/infra/stacks/bff_subscriptions_stack.py` and
 `${AVILA_REPOS_ROOT}/cdk-bff-subscriptions/infra/stacks/bff_subscriptions_data_stack.py`;
-`${AVILA_REPOS_ROOT}/cdk-modulith-core/infra/stacks/identity_stack.py` and
+`${AVILA_REPOS_ROOT}/cdk-modulith-core/infra/stacks/person_data_stack.py` and
 `${AVILA_REPOS_ROOT}/cdk-modulith-core/infra/stacks/person_stack.py`;
 `${AVILA_REPOS_ROOT}/web-subscriptions/infra/lib/stacks/web-stack.ts`.
 

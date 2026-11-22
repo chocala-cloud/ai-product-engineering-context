@@ -2,9 +2,9 @@
 type: reference
 scope: system-wide
 section_path: arc42/§11-risks
-last_updated: 2026-11-20
+last_updated: 2026-11-22
 status: needs-review
-risk_status: mitigating
+risk_status: mitigated
 severity: medium
 owner: "@avila-labs-dev/platform"
 tags: [risk, identity, coupling, ownership, lambda, dynamodb, bff, modulith]
@@ -24,6 +24,8 @@ related_docs:
 > (ADR-015).
 
 **Status on 2026-11-20: mitigating.** AVL-16 (`#23`) moved the identity mapping into the BFF's `auth` module and its own `identities` table: the callback creates identities in-process and no longer reads the modulith's table or invokes its function, and the IAM grants for both are gone. What remains: `GET /v1/identities/me` is still served by the modulith from its old table (AVL-17), the module is still deployed (AVL-23), and the migration script reads the modulith's table ARN ([`risks/identity-cutover-interim-gaps.md`](identity-cutover-interim-gaps.md)).
+
+**Status on 2026-11-22: mitigated.** AVL-17 (`cdk-bff-subscriptions#25`) serves `GET /v1/identities/me` from the `auth` function and the BFF's own table, and AVL-23 (`cdk-modulith-core#18`) removed the modulith's identity module, its stacks and its three SSM parameters. The mapping now has one owner and one schema, the BFF's `auth` module. The only cross-repository reference left is the BFF's migration script, which reads `identity/identities-table-arn` and is never run, since the owner confirmed on 2026-11-22 that no migration was needed; `cdk-bff-subscriptions#24`, still open, removes it, and the modulith's stacks are deleted by hand after it merges ([`risks/identity-cutover-interim-gaps.md`](identity-cutover-interim-gaps.md)).
 
 `cdk-modulith-core` owns the `identities` table, which maps a Cognito subject to the platform's
 `identityId`. `cdk-bff-subscriptions` couples to it in two ways:

@@ -2,7 +2,7 @@
 type: infrastructure
 scope: system-wide
 section_path: arc42/§7-deployment
-last_updated: 2026-11-17
+last_updated: 2026-11-22
 status: needs-review
 tags:
   [
@@ -50,11 +50,9 @@ The platform runs in **two AWS accounts under one AWS Organization — one for `
   - `web-subscriptions`: `ChocalaWeb-development` / `ChocalaWeb-production` from the same code (`${AVILA_REPOS_ROOT}/web-subscriptions/infra/bin/web.ts`) — the four Amplify apps, their domains, DEV basic auth, the mock-mode flag and SSM outputs (the `/api/*` proxy is back since AVL-5, on in both environments). When `waf.enabled` is on, the same entry point adds `ChocalaWebWaf-<env-slug>` in **`us-east-1`** of the same account — Amplify only accepts CloudFront-scope web ACLs, which live there — linked to the main stack through cross-region references; scripts and workflows select both with `ChocalaWeb*-<env-slug>`. Everything that differs between environments — Amplify branch and auto-build, DNS zone, `www` redirect, the three flags with their SSM parameter paths (`domain`, `waf`, `basicAuth`) and `mockMode` — is a field of that one configuration file.
   - `cdk-platform-infra`: `Platform-development` / `Platform-production` from `${AVILA_REPOS_ROOT}/cdk-platform-infra/app.py` — the imported hosted zone, the dev delegation (prod only) and the DNS parameters — and `PlatformGlobal-development` / `PlatformGlobal-production` in **`us-east-1`** — the ACM wildcard certificate, the origin-verify secret and, behind a switch that is off, the Amplify web ACL — and `PlatformAuth-development` / `PlatformAuth-production` in `eu-west-1` — the Cognito User Pool, its domains and SES identity ([`repos/cdk-platform-infra/patterns/platform-stack.md`](../repos/cdk-platform-infra/patterns/platform-stack.md)). Planned, not code: a `GithubAccess-<env-slug>` stack.
   - Since AVL-5 (read from the code on 2026-11-17, not from the accounts): `cdk-platform-infra` adds
-    `PlatformBus-<env-slug>` (the platform event bus); `cdk-modulith-core` deploys
-    `ModulithCoreIdentityData-`, `ModulithCoreIdentity-`, `ModulithCorePersonData-` and
-    `ModulithCorePerson-<env-slug>`; `cdk-bff-subscriptions` deploys `BffSubscriptionsData-`,
-    `BffSubscriptions-`, three `BffSubscriptions<Area>Routes-`, `BffSubscriptionsStage-` and, locally,
-    `GithubAccessBffSubscriptions-<env-slug>`. Their order and artifacts are in
+    `PlatformBus-<env-slug>` (the platform event bus); `cdk-modulith-core` and `cdk-bff-subscriptions`
+    deploy their own stacks. Their current list (on 2026-11-22: no identity stack in the modulith since
+    AVL-23, no routes stack in the BFF since AVL-17), order and artifacts are in
     [`infrastructure/serverless-backend.md`](serverless-backend.md).
   - Every stack is pinned to its account and region through the CDK environment, so CDK refuses to deploy a stack with credentials for the other account; prod stacks have termination protection enabled.
 - **Deployed — verified from both accounts on 2026-10-12.** `CDKToolkit` exists in `eu-west-1` **and** `us-east-1` of each account (created 2026-09-24). In `eu-west-1`: `ChocalaWeb-development` (`UPDATE_COMPLETE`), `Platform-development`, `ChocalaWeb-production` and `Platform-production` (`CREATE_COMPLETE`); in `us-east-1`: `PlatformGlobal-development` and `PlatformGlobal-production` (`CREATE_COMPLETE`). All were created on 2026-10-12, after the `-dev` / `-prod` stacks of 2026-09-27 (and the `PlatformGlobal-dev` / `-prod` of 2026-10-08) were deleted the same day; no `ChocalaWebWaf-*` stack exists. The SSM parameters and secrets exist only under the slug names: the DNS pair, the app IDs and URLs and, in dev, the basic-auth pair in `eu-west-1`; the certificate ARN in `us-east-1`; the GitHub token secret per account. **Re-read later on 2026-10-12**, after the platform's AVL-3 and AVL-4 deploys: `PlatformAuth-development` / `PlatformAuth-production` exist in `eu-west-1`, with one User Pool per account (`chocala-<env-slug>`), the four `cognito/*` parameters (domain `auth.<zone>`), a verified SES identity for the zone, the `waf/origin-verify-*` parameters (mode `off`) and the origin-verify secret in `us-east-1` with its `eu-west-1` replica. No CloudFront-scope web ACL exists in either account (the WAF switch is off). On 2026-09-27 CloudTrail attributed the web stacks' change sets to GitHub runners and the platform stacks' to a workstation session, prod before dev ([`infrastructure/ci-cd-github-actions.md`](../infrastructure/ci-cd-github-actions.md)).
