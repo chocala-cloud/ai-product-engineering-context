@@ -2,11 +2,11 @@
 type: reference
 scope: repo:cdk-bff-subscriptions
 section_path: arc42/§11-risks
-last_updated: 2026-11-17
+last_updated: 2026-12-01
 status: needs-review
 risk_status: open
 severity: medium
-owner: "@avila-labs-dev/platform"
+owner: "@chocala-cloud/platform"
 tags: [risk, observability, alarms, sns, bff, lambda]
 related_docs:
   [

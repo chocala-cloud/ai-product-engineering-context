@@ -2,7 +2,7 @@
 type: adr
 scope: system-wide
 section_path: arc42/§9-decisions
-last_updated: 2026-11-22
+last_updated: 2026-12-01
 status: proposed
 authors: []
 tags:
@@ -79,7 +79,7 @@ confirmed it in the code.
   **one shared 26 MB artifact** that bundles `botocore` (25 MB unpacked) and `cryptography` (14 MB)
   (`${AVILA_REPOS_ROOT}/cdk-bff-subscriptions/infra/stacks/bff_subscriptions_stack.py`). On a first
   login the callback also **invokes `create_identity` of `cdk-modulith-core` synchronously**
-  ([`modulith_identity_client.py` as it was at `048f8e5`](https://github.com/avila-labs-dev/cdk-bff-subscriptions/blob/048f8e5b548054a166fb4d3ac0b8e111418c7674/src/bff_subscriptions/adapter/outbound/identity/modulith_identity_client.py)).
+  ([`modulith_identity_client.py` as it was at `048f8e5`](https://github.com/chocala-cloud/cdk-bff-subscriptions/blob/048f8e5b548054a166fb4d3ac0b8e111418c7674/src/bff_subscriptions/adapter/outbound/identity/modulith_identity_client.py)).
   The page that follows then reaches the session function, the authorizer and `get_identity`. Detail in
   [`risks/login-path-cold-start-chain.md`](../risks/login-path-cold-start-chain.md).
 - **A user-facing invariant runs on asynchronous plumbing.** Linking a new person to its identity goes

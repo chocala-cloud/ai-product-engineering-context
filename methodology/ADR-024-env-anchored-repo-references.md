@@ -2,7 +2,7 @@
 type: adr
 scope: methodology
 section_path: methodology/decisions
-last_updated: 2026-09-24
+last_updated: 2026-12-01
 status: proposed
 tags:
   [
@@ -46,7 +46,7 @@ repo's own structure and are validated by `_ci/check_links.py`).
 
 **1. A required environment variable anchors all repo references.** `AVILA_REPOS_ROOT` is the local
 workspace root that contains the source repositories in a **flat layout — one directory per repository,
-named exactly as the repository is named on GitHub** (`avila-labs-dev/<repo>` is checked out at
+named exactly as the repository is named on GitHub** (`chocala-cloud/<repo>` is checked out at
 `${AVILA_REPOS_ROOT}/<repo>`). Consumers (humans and agents) must define it (there is **no default**):
 committed non-private vars live in `dotenvs/*.env` and the required `AVILA_REPOS_ROOT` goes in
 `dotenvs/local/local.env` (copy `dotenvs/local/example.env`), loaded by `.envrc` (direnv);

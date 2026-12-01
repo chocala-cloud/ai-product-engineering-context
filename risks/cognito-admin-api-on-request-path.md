@@ -2,11 +2,11 @@
 type: reference
 scope: system-wide
 section_path: arc42/§11-risks
-last_updated: 2026-11-22
+last_updated: 2026-12-01
 status: needs-review
 risk_status: mitigated
 severity: low
-owner: "@avila-labs-dev/platform"
+owner: "@chocala-cloud/platform"
 tags: [risk, cognito, quotas, cost, identity]
 related_docs:
   [
@@ -25,7 +25,7 @@ related_docs:
 
 The `get_identity` function of `cdk-modulith-core` calls `AdminGetUser` on the user pool for each request,
 to return the email
-([`cognito_user_client.py` as it was at `bc81d90`](https://github.com/avila-labs-dev/cdk-modulith-core/blob/bc81d904cdb377498d93bfe2bedadbaeb27a050c/modules/identity/src/modulith_core/identity/adapter/outbound/cognito/cognito_user_client.py), removed by AVL-23).
+([`cognito_user_client.py` as it was at `bc81d90`](https://github.com/chocala-cloud/cdk-modulith-core/blob/bc81d904cdb377498d93bfe2bedadbaeb27a050c/modules/identity/src/modulith_core/identity/adapter/outbound/cognito/cognito_user_client.py), removed by AVL-23).
 
 - **Why it matters:**
   - Cognito enforces request-rate quotas per category, per account.

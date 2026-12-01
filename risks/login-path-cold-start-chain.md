@@ -2,11 +2,11 @@
 type: reference
 scope: system-wide
 section_path: arc42/§11-risks
-last_updated: 2026-11-22
+last_updated: 2026-12-01
 status: needs-review
 risk_status: mitigating
 severity: medium
-owner: "@avila-labs-dev/platform"
+owner: "@chocala-cloud/platform"
 tags: [risk, lambda, cold-start, login, bff, latency]
 related_docs:
   [
@@ -35,7 +35,7 @@ deploys one function per use case.
 - **The shared artifact.** All six come from one shared 26 MB zip that bundles `botocore` (25 MB
   unpacked) and `cryptography` (14 MB), so splitting them does not even make the packages smaller.
 - **What the callback does on a cold start, in sequence**
-  ([`callback_function.py` as it was at `bb0a50f`](https://github.com/avila-labs-dev/cdk-bff-subscriptions/blob/bb0a50face0b02a1f2a09458b87b0dc2f6df8e69/src/bff_subscriptions/lambdas/callback_function.py), removed by AVL-10):
+  ([`callback_function.py` as it was at `bb0a50f`](https://github.com/chocala-cloud/cdk-bff-subscriptions/blob/bb0a50face0b02a1f2a09458b87b0dc2f6df8e69/src/bff_subscriptions/lambdas/callback_function.py), removed by AVL-10):
   - two Secrets Manager reads;
   - the Cognito token exchange;
   - a JWKS download;

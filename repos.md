@@ -32,7 +32,7 @@ The map of every service and repository in the system (arc42 §1 + §5) — the 
 which tag production runs is answered by that repository's release tags
 ([`methodology/ADR-018-versioning-main-source-of-truth.md`](methodology/ADR-018-versioning-main-source-of-truth.md)).
 
-**Where the repos live.** Code is referenced by an **env-anchored path** — `${AVILA_REPOS_ROOT}/<repo>/…`, never a relative path ([ADR-024](methodology/ADR-024-env-anchored-repo-references.md)). Define **`AVILA_REPOS_ROOT`** — the local folder that holds the organization's repositories side by side, one directory per repository, named exactly as on GitHub (see `dotenvs/local/example.env` / `.envrc` / `make require-env`); references like `${AVILA_REPOS_ROOT}/web-subscriptions` then resolve **without any clone/pull/online/MCP** ([ADR-019](methodology/ADR-019-discoverability.md)). GitHub has no nested groups, so the layout is **flat**: the directory name _is_ the repository name. Canonical remotes (setup only): `git@github.com:avila-labs-dev/<repo>.git`.
+**Where the repos live.** Code is referenced by an **env-anchored path** — `${AVILA_REPOS_ROOT}/<repo>/…`, never a relative path ([ADR-024](methodology/ADR-024-env-anchored-repo-references.md)). Define **`AVILA_REPOS_ROOT`** — the local folder that holds the organization's repositories side by side, one directory per repository, named exactly as on GitHub (see `dotenvs/local/example.env` / `.envrc` / `make require-env`); references like `${AVILA_REPOS_ROOT}/web-subscriptions` then resolve **without any clone/pull/online/MCP** ([ADR-019](methodology/ADR-019-discoverability.md)). GitHub has no nested groups, so the layout is **flat**: the directory name _is_ the repository name. Canonical remotes (setup only): `git@github.com:chocala-cloud/<repo>.git`. The GitHub organization was named `avila-labs-dev` until 2026-12-01 (AVL-50); older commits and links still carry that name.
 
 **This file is the registry.** Every repository has a level-3 heading of the exact form ### `<repo>` — one inline-code span holding the repository name as it appears on GitHub. `_ci/validate_repo_refs.py` reads those headings to learn which names denote a source repository, so a repository-relative path that starts with a registered name and lacks the `${AVILA_REPOS_ROOT}/` prefix is flagged anywhere in the canonical docs. A repository that is not registered here is invisible to the validator: **register it first**, then reference it ([ADR-024](methodology/ADR-024-env-anchored-repo-references.md)).
 
@@ -149,7 +149,7 @@ is SSM Parameter Store, and each resource is owned by the repository that contro
 ### `cdk-modulith-core`
 
 - **Responsibility:** The **domain-services repository**: one repository, independent modules. It exists
-  on GitHub as `avila-labs-dev/cdk-modulith-core` (`main` at `a619fa1`, read on 2026-12-01; built under
+  on GitHub as `chocala-cloud/cdk-modulith-core` (`main` at `a619fa1`, read on 2026-12-01; built under
   AVL-5, AVL-20, AVL-21, AVL-23, AVL-24, AVL-32, AVL-45 and AVL-48) and holds one module, `person`; AVL-23
   removed the `identity` module once the BFF owned identities. The other planned
   services (organizations, subscriptions, billing, kudos) become modules here

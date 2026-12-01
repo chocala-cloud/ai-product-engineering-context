@@ -2,11 +2,11 @@
 type: reference
 scope: system-wide
 section_path: arc42/§11-risks
-last_updated: 2026-11-22
+last_updated: 2026-12-01
 status: needs-review
 risk_status: mitigated
 severity: medium
-owner: "@avila-labs-dev/platform"
+owner: "@chocala-cloud/platform"
 tags:
   [
     risk,
@@ -38,12 +38,12 @@ related_docs:
 When a person is created, `cdk-modulith-core` links it to its identity through five asynchronous hops: the
 `persons` table's stream, an EventBridge Pipe, the platform bus, an SQS queue and the
 `link_person_to_identity` function
-([`person_stack.py`](https://github.com/avila-labs-dev/cdk-modulith-core/blob/8c8d45d3c05d044cc1d56b84bc7c21e9d82f9558/infra/stacks/person_stack.py) and
-[`identity_stack.py`](https://github.com/avila-labs-dev/cdk-modulith-core/blob/8c8d45d3c05d044cc1d56b84bc7c21e9d82f9558/infra/stacks/identity_stack.py) as they were at `8c8d45d`; the link went with AVL-21 and the identity stack with AVL-23).
+([`person_stack.py`](https://github.com/chocala-cloud/cdk-modulith-core/blob/8c8d45d3c05d044cc1d56b84bc7c21e9d82f9558/infra/stacks/person_stack.py) and
+[`identity_stack.py`](https://github.com/chocala-cloud/cdk-modulith-core/blob/8c8d45d3c05d044cc1d56b84bc7c21e9d82f9558/infra/stacks/identity_stack.py) as they were at `8c8d45d`; the link went with AVL-21 and the identity stack with AVL-23).
 
 The web cannot know when the link lands. It calls `POST /auth/refresh` repeatedly and shows a "Try again"
 button
-([`person-form.tsx` as it was at `a591e7a`](https://github.com/avila-labs-dev/web-subscriptions/blob/a591e7a20afb3b7d107741c634834e7676f37daf/apps/subscriptions/src/adapter/inbound/ui/person-form.tsx), before AVL-25).
+([`person-form.tsx` as it was at `a591e7a`](https://github.com/chocala-cloud/web-subscriptions/blob/a591e7a20afb3b7d107741c634834e7676f37daf/apps/subscriptions/src/adapter/inbound/ui/person-form.tsx), before AVL-25).
 Failed links go to a dead-letter queue that raises no alarm.
 
 - **Risk:**
