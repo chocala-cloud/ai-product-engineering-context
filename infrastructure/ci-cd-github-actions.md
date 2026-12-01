@@ -2,7 +2,7 @@
 type: infrastructure
 scope: system-wide
 section_path: arc42/§7-deployment
-last_updated: 2026-11-20
+last_updated: 2026-12-01
 status: needs-review
 tags:
   [
@@ -39,10 +39,14 @@ related_docs:
 >
 > Updated on 2026-11-20 from the merged code of AVL-24 (`cdk-modulith-core` `9bf1b37`), AVL-27
 > (`cdk-platform-infra` `c480078`, `cdk-bff-subscriptions` `e1549ea`) and the workflow runs of that day.
+>
+> Updated on 2026-12-01 from the _Deploy PROD_ runs of all four repositories and the merged code for
+> AVL-47 (AVL-49); the summary and the constraints no longer describe the platform and the modulith as
+> they were before AVL-24 and AVL-27.
 
 ## Summary
 
-Everything that moves `web-subscriptions` from a pull request to a running environment is a GitHub Actions workflow in that repository: **CI** validates every change, **Deploy DEV** previews and applies the dev CDK stack, and **Deploy PROD** releases production from a version tag — **with no approval step and no tag ruleset**: the organisation is on GitHub Free and the repository is private, so required reviewers (GitHub Enterprise) and rulesets or branch protection (GitHub Pro or Team) are unavailable; the release decision is the tag itself, and anyone with write access can push one. `cdk-platform-infra` has a **CI workflow only**; its stacks are deployed **locally with `make deploy-*`** by the platform owner. Since AVL-5, `cdk-bff-subscriptions` has its own CI, Deploy DEV and Deploy PROD workflows and deploy role, and `cdk-modulith-core` has **no workflow at all** (see their sections below). Workflows reach AWS only through OIDC-issued temporary credentials, per GitHub environment. This document is the deployment-pipeline view (arc42 §7): what runs when, with which permissions, and the GitHub-side settings the pipeline assumes. **All three `web-subscriptions` workflows have run against AWS** — verified on 2026-09-27 from CloudTrail in both accounts: the dev stack's change sets were executed from GitHub runners on every merge, and the first two production releases (`v0.1.0`, `v0.1.1`) deployed the prod stack and started the Amplify jobs under the prod deploy role's `GitHubActions` session ([`risks/aws-pipeline-never-executed.md`](../risks/aws-pipeline-never-executed.md), mitigated).
+Everything that moves `web-subscriptions` from a pull request to a running environment is a GitHub Actions workflow in that repository: **CI** validates every change, **Deploy DEV** previews and applies the dev CDK stack, and **Deploy PROD** releases production from a version tag — **with no approval step and no tag ruleset**: the organisation is on GitHub Free and the repository is private, so required reviewers (GitHub Enterprise) and rulesets or branch protection (GitHub Pro or Team) are unavailable; the release decision is the tag itself, and anyone with write access can push one. The three CDK repositories, `cdk-platform-infra`, `cdk-bff-subscriptions` and `cdk-modulith-core`, run their own CI, CDK diff, Deploy DEV and Deploy PROD workflows since AVL-24 and AVL-27, and released production from a tag for the first time on 2026-11-23 (see their section below). Workflows reach AWS only through OIDC-issued temporary credentials, per GitHub environment. This document is the deployment-pipeline view (arc42 §7): what runs when, with which permissions, and the GitHub-side settings the pipeline assumes. **All three `web-subscriptions` workflows have run against AWS** — verified on 2026-09-27 from CloudTrail in both accounts: the dev stack's change sets were executed from GitHub runners on every merge, and the first two production releases (`v0.1.0`, `v0.1.1`) deployed the prod stack and started the Amplify jobs under the prod deploy role's `GitHubActions` session ([`risks/aws-pipeline-never-executed.md`](../risks/aws-pipeline-never-executed.md), mitigated).
 
 ## Current State
 
@@ -80,7 +84,7 @@ Triggered by a tag matching `v*.*.*`, or manually with a choice of `all`, `landi
 1. **`Verify`** re-runs the whole `CI` workflow through `workflow_call`; nothing deploys if it fails.
 2. **`Deploy (PROD)`**, in the GitHub environment `production` — the only source of an OIDC token the prod deploy role trusts — with `contents: write` and `id-token: write`. **Nobody approves it**: the environment has no required reviewers (see _Configuration_). It then: force-pushes the workflow's commit to `refs/heads/deploy-prod` (the branch prod Amplify apps track, because a `RELEASE` job always builds a branch's latest commit); assumes the prod role; runs `cdk deploy` of the stacks matching `ChocalaWeb*-production` with `--require-approval never`; for each selected frontend reads its Amplify app ID from SSM `/avila-labs/production/web-subscriptions/chocala-web-<app>-production/amplify-app-id` and starts an Amplify `RELEASE` job on `deploy-prod`; and polls each job every 20 seconds until it reports `SUCCEED`, failing the workflow on `FAILED` or `CANCELLED`.
 
-Dev frontends need no workflow step: Amplify's auto-build on `main` deploys them on merge ([`infrastructure/frontend-hosting-amplify.md`](../infrastructure/frontend-hosting-amplify.md)). Releases so far: `v0.1.0` and `v0.1.1` (2026-09-27) and `v0.1.2` on `1ea4057` (2026-10-12), the first after the AVL-4 rebuild; the new prod apps show three successful jobs each that day (Amplify API, 2026-10-12), not attributed to a workflow run here.
+Dev frontends need no workflow step: Amplify's auto-build on `main` deploys them on merge ([`infrastructure/frontend-hosting-amplify.md`](../infrastructure/frontend-hosting-amplify.md)). Releases so far: `v0.1.0` and `v0.1.1` (2026-09-27) and `v0.1.2` on `1ea4057` (2026-10-12), the first after the AVL-4 rebuild; the new prod apps show three successful jobs each that day (Amplify API, 2026-10-12), not attributed to a workflow run here. Later releases are the repository's tags, not listed here ([ADR-018](../methodology/ADR-018-versioning-main-source-of-truth.md)).
 
 ### The three CDK repositories: the same pipeline since AVL-24 and AVL-27
 
@@ -109,9 +113,17 @@ from the code on 2026-11-20:
   stack the app no longer declares before the deploy that needs its names.
 - **Supply chain:** actions are pinned by commit SHA, Dependabot updates the pins, and a hook keeps
   `--require-approval destructive` in every deploy workflow.
-- **What differs per repository:** the BFF runs on an arm64 runner; the modulith runs its packaging tests
-  under QEMU on x86 runners, in a test job separate from the job that assumes the deploy role; the
-  platform deploys to two regions (`us-east-1` for `PlatformGlobal`).
+- **What differs per repository:** the modulith and, since AVL-47 (`f350fb8`), the BFF run their tests
+  in a `test` job separate from the job that assumes the deploy role, which `needs` it; the BFF runs on
+  arm64 runners, the modulith runs its packaging tests under QEMU on x86 runners; the platform has no
+  Lambda, runs its tests in the deploy job itself, before `cdk deploy`, and deploys to two regions
+  (`us-east-1` for `PlatformGlobal`).
+- **First production releases, 2026-11-23:** `cdk-platform-infra` `v0.1.0` (`d89e9fb`),
+  `cdk-bff-subscriptions` `v0.1.0` (`f350fb8`) and `cdk-modulith-core` `v0.1.0` (`a619fa1`), in that
+  order, then `web-subscriptions` `v0.1.5`, whose stack reads the BFF's `api-url`. The BFF's and the
+  modulith's diffs held deletions, so the owner deleted their old stacks by hand and the runs created
+  them anew; the modulith's run passed on its second attempt
+  ([`risks/identity-cutover-interim-gaps.md`](../risks/identity-cutover-interim-gaps.md)).
 
 `web-subscriptions` keeps its own workflows, described above; the same hardening is a follow-up noted in
 AVL-27's pull request.
@@ -153,12 +165,12 @@ The Amplify GitHub App must be installed on the organisation for the region and 
 
 ## Constraints
 
-- **Every path to an environment goes through a workflow with `environment:` set**, so credentials and variables come from GitHub environments and the OIDC subject carries the environment name. A workflow that assumes an AWS role without an environment cannot be trusted by either deploy role.
+- **In `web-subscriptions`, every path to an environment goes through a workflow with `environment:` set** (the CDK repositories gate on the `ref:` in the OIDC subject instead, above), so credentials and variables come from GitHub environments and the OIDC subject carries the environment name. A workflow that assumes an AWS role without an environment cannot be trusted by either deploy role.
 - **Prod deploys only from a `v*.*.*` tag or a manual dispatch from `main`**, and always through the `deploy-prod` branch. Nothing else may push to that branch. A `v*` tag is the release decision: never push one as a test.
 - **`Verify` before every prod deploy** — the release workflow reuses `CI`; do not add a release path that skips it.
 - **`contents: read` by default**; raise permissions per job only where needed (`contents: write` to move `deploy-prod`, `id-token: write` to assume a role).
 - **Infrastructure changes are previewed on the pull request** (`cdk diff` in the job summary) before they are applied on merge; a new web stack is named `ChocalaWeb<Suffix>-<env-slug>` so the `ChocalaWeb*-<env-slug>` selector picks it up, or gets an equivalent pair of jobs. Prod shows no diff before deploying: run `diff:prod` locally before tagging.
-- **A platform deploy is a local, deliberate act** by the platform owner, prod before dev, after `make check` and a read `make diff-*` (selecting `Platform*-<env-slug>`); until the platform has its own deploy workflow, nothing in CI touches `Platform-<env-slug>`.
+- **A destructive platform deploy is a local, deliberate act** by the platform owner, prod before dev, after `make check` and a read `make diff-*` (selecting `Platform*-<env-slug>`); every other change reaches `Platform*-<env-slug>` through the AVL-27 workflows, and nothing in CI touches `GithubAccessPlatform-<env-slug>`.
 - **Every change to `.github/workflows/` is linted with actionlint** before merge.
 - **Pinned majors** for third-party actions; bump deliberately.
 

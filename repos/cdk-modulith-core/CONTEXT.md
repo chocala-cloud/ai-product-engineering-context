@@ -2,7 +2,7 @@
 type: reference
 scope: repo:cdk-modulith-core
 section_path: arc42/§1-§5
-last_updated: 2026-11-22
+last_updated: 2026-12-01
 status: needs-review
 tags:
   [
@@ -38,8 +38,10 @@ related_docs:
 
 > `status` is `needs-review`: AI-drafted from the merged code for AVL-5 on 2026-11-17, updated from the
 > merged code for AVL-20, AVL-21, AVL-24 and AVL-32 on 2026-11-20 (`main` at `bc81d90`), and from the
-> merged code for AVL-23 and AVL-45 on 2026-11-22 (`main` at `ff97262`); awaiting a named human's curation
-> (ADR-015). Verify every claim below before relying on it.
+> merged code for AVL-23 and AVL-45 on 2026-11-22 (`main` at `ff97262`), on 2026-11-24 from the lessons
+> of the first production rollout (AVL-49), and on 2026-12-01 from AVL-48 (`a619fa1`, pushed to `main`
+> without a pull request); awaiting a named human's curation (ADR-015). Verify every claim below before
+> relying on it.
 
 Implementation guidance for the **domain-services repository**: one repository of independent modules,
 today only `person`: AVL-23 removed the `identity` module once the BFF's auth component owned identities.
@@ -64,7 +66,10 @@ The table is in `${AVILA_REPOS_ROOT}/cdk-modulith-core/README.md`. What is not o
 - **Destructive changes are deployed by hand**: the workflows run with `--require-approval destructive`,
   so a replacement or a deletion fails the run, and the owner runs `make deploy-dev` or
   `make deploy-prod` from a workstation. `make deploy-github-stack-dev|prod` deploys the roles CI runs as,
-  which no workflow touches.
+  which no workflow touches. When a change deletes and recreates stacks, a `RETAIN` table goes only after
+  its stack: on 2026-11-23 the first production release failed (`UPDATE_FAILED`, the `persons` table does
+  not exist) because the table was deleted while `ModulithCorePersonData-production` was still alive, and
+  passed once the owner deleted the stacks and re-ran it.
 - **The packaging tests run the arm64 Lambda image under QEMU** on x86 runners; the fixture waits for the
   runtime emulator before invoking, because a retried invoke crashes it.
 - **Tooling through mise** when `uv` or `node` are not on the `PATH`: `mise exec -- make check`.
@@ -105,6 +110,13 @@ The table is in `${AVILA_REPOS_ROOT}/cdk-modulith-core/README.md`. What is not o
   HTTP API's own `404` for a route it lacks. A person of another identity at that id fails the
   invocation, as on creation.
 - **SSM paths are written inline** and pinned by exact-name tests, as in every repository here.
+- **The design rules are checked, not only read** (AVL-48): the rules under
+  `${AVILA_REPOS_ROOT}/cdk-modulith-core/.claude/rules/design` name the check behind each one.
+  `${AVILA_REPOS_ROOT}/cdk-modulith-core/scripts/check_conventions.py` checks what ruff and complexipy
+  cannot (no function that only raises or returns an exception, comprehensions with at most one `for` and
+  one `if`, frozen dataclasses with tuple fields, `validate_*` and `require_*` returning `None`) and runs in
+  pre-commit, so in CI too; ruff adds `RET`, `PERF` and `ERA`; complexipy caps cognitive complexity at 10
+  and now covers `${AVILA_REPOS_ROOT}/cdk-modulith-core/scripts` too.
 
 ## Forbidden
 
@@ -123,6 +135,12 @@ The table is in `${AVILA_REPOS_ROOT}/cdk-modulith-core/README.md`. What is not o
   uses it since AVL-23.
 - **mutmut** covers the CDK code only: it cannot map mutants under the workspace's per-module source
   layout.
+- **A Claude Code edit hook** (AVL-48): `${AVILA_REPOS_ROOT}/cdk-modulith-core/.claude/hooks/check-python.sh`
+  formats each `.py` file Claude writes and returns ruff, complexipy, the conventions script and any
+  broken import-linter contract as a hook error; `F401` and mypy are left to `make check`. The script is
+  versioned, but it is registered in the git-ignored local `.claude/settings.json`, which
+  `${AVILA_REPOS_ROOT}/cdk-modulith-core/.orca/setup-worktree.sh` copies into each worktree: a fresh
+  clone does not run it.
 
 ## Where it differs from the agreed design
 

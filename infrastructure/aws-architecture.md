@@ -2,7 +2,7 @@
 type: infrastructure
 scope: system-wide
 section_path: arc42/§7-deployment
-last_updated: 2026-11-22
+last_updated: 2026-12-01
 status: needs-review
 tags:
   [
@@ -49,8 +49,8 @@ related_docs:
 > `cdk-modulith-core` `bc81d90` on 2026-11-20 (AVL-10 to AVL-16, AVL-19 to AVL-21, AVL-32); the
 > accounts were not read; and from `cdk-bff-subscriptions` `f194fa2`, `cdk-modulith-core` `ff97262` and
 > `web-subscriptions` `212641a` on 2026-11-22 (AVL-17, AVL-23, AVL-25, AVL-44, AVL-45), and
-> `cdk-platform-infra` `4a7036f` (AVL-26). Awaiting a named
-> human's curation (ADR-015).
+> `cdk-platform-infra` `4a7036f` (AVL-26); and on 2026-12-01 for AVL-49 (the release workflows; AVL-47
+> and AVL-48 changed no stack). Awaiting a named human's curation (ADR-015).
 > Verify every claim below before relying on it.
 
 ## Summary
@@ -66,8 +66,10 @@ a glance; the journeys are in [`flows/sign-in.md`](../flows/sign-in.md) and
 
 ## Current State
 
-What `main` of each repository deploys on 2026-11-22. Dev runs it; the destructive steps of AVL-11,
-AVL-16, AVL-17, AVL-21 and AVL-23 are deployed by hand, and production's state was not read.
+What `main` of each repository deploys, read on 2026-11-22; AVL-47 and AVL-48, merged since, changed
+no stack. Each repository's release workflows deploy it to both environments; which tag an environment
+runs is answered by that repository's release tags, not here
+([ADR-018](../methodology/ADR-018-versioning-main-source-of-truth.md)).
 
 ### The components
 

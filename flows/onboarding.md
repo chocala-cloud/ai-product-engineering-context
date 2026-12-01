@@ -2,7 +2,7 @@
 type: flow
 scope: system-wide
 section_path: arc42/§6-runtime
-last_updated: 2026-11-22
+last_updated: 2026-12-01
 status: needs-review
 tags:
   [
@@ -60,6 +60,10 @@ related_docs:
 > identity is created in-process by the auth component with its derived `personId`, nothing links it to
 > the person, and the web derives the step from `GET /v1/people/me` with no polling. Steps 4–9 now
 > describe that, as built. AI-drafted; verify before relying on it (ADR-015).
+>
+> Updated on 2026-12-01 (AVL-49): _Implemented so far_ no longer says production is behind `main`; which
+> tag each environment runs is left to the repositories' release tags (ADR-018). AI-drafted; verify
+> before relying on it (ADR-015).
 
 ## Summary
 
@@ -70,8 +74,8 @@ join. Every step is a request the person makes; what the app shows next is deriv
 
 ## Implemented so far (2026-11-22)
 
-Built on `main` of the three repositories and running in dev; production is behind `main` in the BFF and
-the modulith (per the pull requests, not read in AWS). The sign-in itself is
+Built on `main` of the three repositories, which their release workflows deploy to both environments.
+The sign-in itself is
 [`flows/sign-in.md`](sign-in.md).
 
 1. **The web derives the step from whether the person exists** (AVL-25): `ResolveAccessUseCase` in
