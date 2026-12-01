@@ -2,11 +2,11 @@
 type: reference
 scope: system-wide
 section_path: arc42/§11-risks
-last_updated: 2026-10-18
+last_updated: 2026-12-01
 status: needs-review
 risk_status: mitigated
 severity: medium
-owner: "@avila-labs-dev/platform"
+owner: "@chocala-cloud/platform"
 tags: [risk, cognito, oauth2, pkce, security, authentication, bff]
 related_docs:
   [

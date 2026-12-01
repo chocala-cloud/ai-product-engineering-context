@@ -2,11 +2,11 @@
 type: reference
 scope: system-wide
 section_path: arc42/§11-risks
-last_updated: 2026-11-22
+last_updated: 2026-12-01
 status: needs-review
 risk_status: mitigated
 severity: high
-owner: "@avila-labs-dev/platform"
+owner: "@chocala-cloud/platform"
 tags: [risk, cognito, email, ses, launch-blocker]
 related_docs: [risks/README.md, integrations/amazon-cognito.md]
 ---

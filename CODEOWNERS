@@ -3,29 +3,29 @@
 # Platform is the custodian of the method, structure, and cross-cutting commons.
 # Domain content is owned by the squads that hold the knowledge.
 #
-# PLACEHOLDER: @avila-labs-dev/platform is GitHub team syntax (@<org>/<team>). The team
-# must exist in the avila-labs-dev organization, with write access to this repository,
-# before GitHub will honour these lines. Replace / add @avila-labs-dev/<squad> teams as
+# PLACEHOLDER: @chocala-cloud/platform is GitHub team syntax (@<org>/<team>). The team
+# must exist in the chocala-cloud organization, with write access to this repository,
+# before GitHub will honour these lines. Replace / add @chocala-cloud/<squad> teams as
 # domain ownership is assigned.
 
 # --- Commons + method (Platform, custodian) ---
-/methodology/          @avila-labs-dev/platform
-/AGENTS.md             @avila-labs-dev/platform
-/README.md             @avila-labs-dev/platform
-/glossary/             @avila-labs-dev/platform
-/repos.md              @avila-labs-dev/platform
-/risks/                @avila-labs-dev/platform
-/patterns/             @avila-labs-dev/platform
-/infrastructure/       @avila-labs-dev/platform
-/engineering-corpus/   @avila-labs-dev/platform
-/.github/              @avila-labs-dev/platform
-/_ci/                  @avila-labs-dev/platform
-*_template.md          @avila-labs-dev/platform
+/methodology/          @chocala-cloud/platform
+/AGENTS.md             @chocala-cloud/platform
+/README.md             @chocala-cloud/platform
+/glossary/             @chocala-cloud/platform
+/repos.md              @chocala-cloud/platform
+/risks/                @chocala-cloud/platform
+/patterns/             @chocala-cloud/platform
+/infrastructure/       @chocala-cloud/platform
+/engineering-corpus/   @chocala-cloud/platform
+/.github/              @chocala-cloud/platform
+/_ci/                  @chocala-cloud/platform
+*_template.md          @chocala-cloud/platform
 
 # --- Domain content (the squads that hold the knowledge) ---
-# /decisions/           @avila-labs-dev/<squad>
-# /business-decisions/  @avila-labs-dev/<squad>
-# /flows/               @avila-labs-dev/<squad>
-# /data-models/         @avila-labs-dev/<squad>
-# /tenants/             @avila-labs-dev/<squad>
-# /repos/               @avila-labs-dev/<squad>
+# /decisions/           @chocala-cloud/<squad>
+# /business-decisions/  @chocala-cloud/<squad>
+# /flows/               @chocala-cloud/<squad>
+# /data-models/         @chocala-cloud/<squad>
+# /tenants/             @chocala-cloud/<squad>
+# /repos/               @chocala-cloud/<squad>

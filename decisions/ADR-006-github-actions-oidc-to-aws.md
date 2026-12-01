@@ -2,7 +2,7 @@
 type: adr
 scope: system-wide
 section_path: arc42/§9-decisions
-last_updated: 2026-10-12
+last_updated: 2026-12-01
 status: proposed
 authors: []
 tags: [github-actions, oidc, iam, aws, credentials, security, ci-cd, sso]
@@ -62,9 +62,9 @@ under the prod role's `GitHubActions` session;
    exists in each AWS account.
 2. **One deploy role per account and repository**, whose trust policy allows
    `sts:AssumeRoleWithWebIdentity` only when the token's subject identifies **this repository and one
-   GitHub environment**, matched with `StringEquals`. The `avila-labs-dev` organisation has **immutable
+   GitHub environment**, matched with `StringEquals`. The `chocala-cloud` organisation has **immutable
    IDs enabled in the `sub` claim**, so the subject is not the plain `repo:<org>/<repo>:…` form but
-   `repo:avila-labs-dev@<org id>/web-subscriptions@<repo id>:environment:development` for the dev account
+   `repo:chocala-cloud@<org id>/web-subscriptions@<repo id>:environment:development` for the dev account
    and `…:environment:production` for the prod account — the IDs are recorded in
    `${AVILA_REPOS_ROOT}/web-subscriptions/infra/README.md`. The roles are named
    `GitHubAvilaLabsDev_WebSubscriptions_Deploy` and `GitHubAvilaLabsProd_WebSubscriptions_Deploy`. The
@@ -107,7 +107,7 @@ under the prod role's `GitHubActions` session;
 
 ### Alternative B: One shared deploy role for every repository of the organisation
 
-- **Description:** A single role per account trusted by any repository under `avila-labs-dev`.
+- **Description:** A single role per account trusted by any repository under `chocala-cloud`.
 - **Pros:** One role to create and audit.
 - **Cons:** Any repository — or any fork granted the organisation's OIDC subject pattern — could deploy
   any stack; the environment-based deployment rules lose their teeth because the subject no longer

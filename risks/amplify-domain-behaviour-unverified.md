@@ -2,11 +2,11 @@
 type: reference
 scope: system-wide
 section_path: arc42/§11-risks
-last_updated: 2026-09-27
+last_updated: 2026-12-01
 status: needs-review
 risk_status: mitigated
 severity: low
-owner: "@avila-labs-dev/platform"
+owner: "@chocala-cloud/platform"
 tags: [risk, amplify, dns, route53, certificates, cognito, custom-domain]
 related_docs:
   [

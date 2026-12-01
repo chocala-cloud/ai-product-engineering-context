@@ -2,11 +2,11 @@
 type: reference
 scope: system-wide
 section_path: arc42/§11-risks
-last_updated: 2026-11-22
+last_updated: 2026-12-01
 status: needs-review
 risk_status: mitigated
 severity: medium
-owner: "@avila-labs-dev/platform"
+owner: "@chocala-cloud/platform"
 tags: [risk, identity, coupling, ownership, lambda, dynamodb, bff, modulith]
 related_docs:
   [
@@ -33,7 +33,7 @@ related_docs:
 - **It reads that table directly.** A `GetItem` on the key format `cognito#<poolId>#<sub>` and a `Query`
   on the `byIdentityId` index.
 - **It invokes the modulith's `create_identity` function synchronously** at a first login
-  ([`modulith_identity_client.py` as it was at `048f8e5`](https://github.com/avila-labs-dev/cdk-bff-subscriptions/blob/048f8e5b548054a166fb4d3ac0b8e111418c7674/src/bff_subscriptions/adapter/outbound/identity/modulith_identity_client.py), removed by AVL-16;
+  ([`modulith_identity_client.py` as it was at `048f8e5`](https://github.com/chocala-cloud/cdk-bff-subscriptions/blob/048f8e5b548054a166fb4d3ac0b8e111418c7674/src/bff_subscriptions/adapter/outbound/identity/modulith_identity_client.py), removed by AVL-16;
   grants in `${AVILA_REPOS_ROOT}/cdk-bff-subscriptions/infra/stacks/bff_subscriptions_stack.py`).
 
 **Security is sound.** The read and invoke permissions are narrowly scoped, and no modulith function has a

@@ -6,7 +6,7 @@ last_updated: 2026-12-01
 status: needs-review
 risk_status: open
 severity: low
-owner: "@avila-labs-dev/platform"
+owner: "@chocala-cloud/platform"
 tags: [risk, identity, cutover, manual-deploy, production]
 related_docs:
   [

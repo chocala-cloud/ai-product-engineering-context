@@ -2,7 +2,7 @@
 type: pattern
 scope: system-wide
 section_path: arc42/§8-crosscutting
-last_updated: 2026-11-22
+last_updated: 2026-12-01
 status: needs-review
 tags:
   [
@@ -51,7 +51,7 @@ into its own cold start
     (`${AVILA_REPOS_ROOT}/cdk-bff-subscriptions/infra/stacks/bff_subscriptions_stack.py`).
   - `cdk-modulith-core` deploys one function per use case: `create_identity`, `get_identity`,
     `link_person_to_identity` and `create_person`
-    ([`identity_stack.py` as it was at `8c8d45d`](https://github.com/avila-labs-dev/cdk-modulith-core/blob/8c8d45d3c05d044cc1d56b84bc7c21e9d82f9558/infra/stacks/identity_stack.py), removed by AVL-23,
+    ([`identity_stack.py` as it was at `8c8d45d`](https://github.com/chocala-cloud/cdk-modulith-core/blob/8c8d45d3c05d044cc1d56b84bc7c21e9d82f9558/infra/stacks/identity_stack.py), removed by AVL-23,
     `${AVILA_REPOS_ROOT}/cdk-modulith-core/infra/stacks/person_stack.py`).
 - **Now (code read on 2026-11-22).**
   - `cdk-bff-subscriptions` runs two functions, `auth` and the session authorizer, from a 12 MB

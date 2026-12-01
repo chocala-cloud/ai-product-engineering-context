@@ -2,11 +2,11 @@
 type: reference
 scope: system-wide
 section_path: arc42/§11-risks
-last_updated: 2026-11-22
+last_updated: 2026-12-01
 status: needs-review
 risk_status: mitigated
 severity: low
-owner: "@avila-labs-dev/platform"
+owner: "@chocala-cloud/platform"
 tags: [risk, api-gateway, routes, ownership, coupling, deploy-order]
 related_docs:
   [
@@ -28,8 +28,8 @@ related_docs:
 
 The BFF's stacks read the ARNs of `create_person` and `get_identity` from SSM and create `POST /v1/people`
 and `GET /v1/identities/me` on the web HTTP API. They also create the Lambda permission on those functions
-([`bff_subscriptions_person_routes_stack.py` as it was at `feffbc1`](https://github.com/avila-labs-dev/cdk-bff-subscriptions/blob/feffbc16c5d359ddfd666a5d15c77a2fbb585e08/infra/stacks/bff_subscriptions_person_routes_stack.py), removed by AVL-15,
-[`bff_subscriptions_identity_routes_stack.py` as it was at `de954ad`](https://github.com/avila-labs-dev/cdk-bff-subscriptions/blob/de954ad9a09ea7707955fba82e5ddc97acd34e20/infra/stacks/bff_subscriptions_identity_routes_stack.py), removed by AVL-17).
+([`bff_subscriptions_person_routes_stack.py` as it was at `feffbc1`](https://github.com/chocala-cloud/cdk-bff-subscriptions/blob/feffbc16c5d359ddfd666a5d15c77a2fbb585e08/infra/stacks/bff_subscriptions_person_routes_stack.py), removed by AVL-15,
+[`bff_subscriptions_identity_routes_stack.py` as it was at `de954ad`](https://github.com/chocala-cloud/cdk-bff-subscriptions/blob/de954ad9a09ea7707955fba82e5ddc97acd34e20/infra/stacks/bff_subscriptions_identity_routes_stack.py), removed by AVL-17).
 
 **Security is fine:** the permission's source is scoped to the route, and each route carries the session
 authorizer. The problem is **ownership and dependency direction**:

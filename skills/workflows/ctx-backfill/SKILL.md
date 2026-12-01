@@ -56,8 +56,8 @@ git -C "$AVILA_REPOS_ROOT/<repo>" log --all --oneline --grep='AVL-###'
 git -C "$AVILA_REPOS_ROOT/<repo>" branch -a --list '*AVL-###*'
 
 # Or through the GitHub CLI — one repository, or the whole organization at once
-gh pr list --repo avila-labs-dev/<repo> --state merged --search "AVL-###"
-gh search prs "AVL-###" --owner avila-labs-dev --merged
+gh pr list --repo chocala-cloud/<repo> --state merged --search "AVL-###"
+gh search prs "AVL-###" --owner chocala-cloud --merged
 ```
 
 Read the **merged** diffs. An open pull request is not yet fact.

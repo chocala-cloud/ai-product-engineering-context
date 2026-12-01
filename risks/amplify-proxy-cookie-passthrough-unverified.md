@@ -2,11 +2,11 @@
 type: reference
 scope: system-wide
 section_path: arc42/§11-risks
-last_updated: 2026-11-17
+last_updated: 2026-12-01
 status: needs-review
 risk_status: mitigated
 severity: high
-owner: "@avila-labs-dev/platform"
+owner: "@chocala-cloud/platform"
 tags:
   [
     risk,
@@ -66,4 +66,4 @@ Amplify documents proxy rewrites for static and SSR apps, but not how headers an
   2. Call `https://app.dev.chocala.cloud/api/test` from a browser with a test cookie.
   3. Confirm that the echo receives `Cookie` and `x-amzn-waf-origin-verify`, that `X-Forwarded-For` carries the client IP, and that a `Set-Cookie` it returns is stored by the browser on `app.dev.chocala.cloud`.
 
-  If it passes, keep the design and close this risk. **Done:** the owner confirmed on 2026-11-17 that the echo test was run and passed; the risk is closed. If the cookies fail, apply the recorded fallback, "variant A′": a web gateway on `api.app.<zone>`, a `__Secure-` cookie with `Domain=app.<zone>` instead of `__Host-`, and CORS restricted to the single origin. If only the header fails, apply ADR-007's Alternative F: Next.js route handlers adding the header read from SSM. Either way, revise ADR-003 and ADR-007 accordingly. Owner: `@avila-labs-dev/platform` (placeholder), together with whoever brings up `cdk-bff-subscriptions`. Topology and the flag are described in [`infrastructure/frontend-hosting-amplify.md`](../infrastructure/frontend-hosting-amplify.md); the CDK mechanism in [`repos/web-subscriptions/patterns/cdk-web-stack.md`](../repos/web-subscriptions/patterns/cdk-web-stack.md).
+  If it passes, keep the design and close this risk. **Done:** the owner confirmed on 2026-11-17 that the echo test was run and passed; the risk is closed. If the cookies fail, apply the recorded fallback, "variant A′": a web gateway on `api.app.<zone>`, a `__Secure-` cookie with `Domain=app.<zone>` instead of `__Host-`, and CORS restricted to the single origin. If only the header fails, apply ADR-007's Alternative F: Next.js route handlers adding the header read from SSM. Either way, revise ADR-003 and ADR-007 accordingly. Owner: `@chocala-cloud/platform` (placeholder), together with whoever brings up `cdk-bff-subscriptions`. Topology and the flag are described in [`infrastructure/frontend-hosting-amplify.md`](../infrastructure/frontend-hosting-amplify.md); the CDK mechanism in [`repos/web-subscriptions/patterns/cdk-web-stack.md`](../repos/web-subscriptions/patterns/cdk-web-stack.md).
