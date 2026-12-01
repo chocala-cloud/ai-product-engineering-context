@@ -2,7 +2,7 @@
 type: infrastructure
 scope: system-wide
 section_path: arc42/§7-deployment
-last_updated: 2026-11-22
+last_updated: 2026-12-01
 status: needs-review
 tags:
   [
@@ -43,8 +43,8 @@ related_docs:
 > on 2026-11-17, updated from `cdk-bff-subscriptions` `de954ad`, `cdk-modulith-core` `bc81d90` and
 > `cdk-platform-infra` `c480078` on 2026-11-20, and from `cdk-bff-subscriptions` `f194fa2` and
 > `cdk-modulith-core` `ff97262` on 2026-11-22 (AVL-17, AVL-23, AVL-45); the deployed state was not re-read
-> from the accounts. Awaiting a named human's curation
-> (ADR-015). Verify every claim below before relying on it.
+> from the accounts. On 2026-12-01 (AVL-49) the _Who deploys_ table was corrected from the release
+> workflows of the three CDK repositories. Awaiting a named human's curation (ADR-015). Verify every claim below before relying on it.
 
 ## Summary
 
@@ -112,12 +112,18 @@ since AVL-23 — must redeploy.
 
 ### Who deploys
 
-| Repository              | DEV                                             | PROD                                                                                 |
-| ----------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------ |
-| `cdk-platform-infra`    | GitHub Actions on every push to `main` (AVL-27) | GitHub Actions from a `v*.*.*` tag pushed by the owner, before DEV                   |
-| `cdk-modulith-core`     | GitHub Actions on every push to `main` (AVL-24) | GitHub Actions from a `v*.*.*` tag pushed by the owner                               |
-| `cdk-bff-subscriptions` | GitHub Actions on every push to `main`          | GitHub Actions from a `vX.Y.Z` tag after approval; no tag yet, so from a workstation |
-| `web-subscriptions`     | GitHub Actions on merge                         | GitHub Actions from a `vX.Y.Z` tag (`v0.1.4` on 2026-11-12)                          |
+| Repository              | DEV                                             | PROD                                                               |
+| ----------------------- | ----------------------------------------------- | ------------------------------------------------------------------ |
+| `cdk-platform-infra`    | GitHub Actions on every push to `main` (AVL-27) | GitHub Actions from a `v*.*.*` tag pushed by the owner, before DEV |
+| `cdk-modulith-core`     | GitHub Actions on every push to `main` (AVL-24) | GitHub Actions from a `v*.*.*` tag pushed by the owner             |
+| `cdk-bff-subscriptions` | GitHub Actions on every push to `main`          | GitHub Actions from a `v*.*.*` tag pushed by the owner             |
+| `web-subscriptions`     | GitHub Actions on merge                         | GitHub Actions from a `vX.Y.Z` tag                                 |
+
+No release step asks for an approval: in the three CDK repositories the production deploy role trusts
+only a `v*` tag ref, pushed or dispatched by the owner, and `web-subscriptions` releases on the tag alone
+([`infrastructure/ci-cd-github-actions.md`](ci-cd-github-actions.md)). Which tag each environment runs is
+answered by each repository's release tags, not here
+([ADR-018](../methodology/ADR-018-versioning-main-source-of-truth.md)).
 
 Every workflow deploys with `--require-approval destructive`: a replacement or a deletion fails the run,
 and the owner deploys that change from a workstation. The workflows are in

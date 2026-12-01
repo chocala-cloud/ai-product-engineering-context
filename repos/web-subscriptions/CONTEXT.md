@@ -2,7 +2,7 @@
 type: reference
 scope: repo:web-subscriptions
 section_path: arc42/§1-§5
-last_updated: 2026-11-22
+last_updated: 2026-12-01
 status: needs-review
 tags:
   [web-subscriptions, frontend, nextjs, turborepo, pnpm, amplify, cdk, context]
@@ -27,7 +27,7 @@ related_docs:
 # CONTEXT.md — web-subscriptions
 
 > `status` is `needs-review`: AI-drafted from the code on 2026-09-24, updated 2026-09-27 (HEAD
-> `e0b3dd3`); SSM names updated on 2026-10-08 to the producer-repository scheme the author decided that day; AI-drafted again from the merged code for AVL-2, AVL-3 and AVL-4 on 2026-10-12 (HEAD `feab636`: the Amplify alpha L2 rebuild, the environment slug, the mirrored test layout, the GitHub Free release gates, the under-construction landing and mock mode), with the deployed state read from both AWS accounts that day; updated on 2026-11-22 from the merged code for AVL-25 (`main` at `212641a`: onboarding without polling, the local mock mode, `pnpm dev:remote`); awaiting a named human's curation (ADR-015). Verify every claim below before relying on it.
+> `e0b3dd3`); SSM names updated on 2026-10-08 to the producer-repository scheme the author decided that day; AI-drafted again from the merged code for AVL-2, AVL-3 and AVL-4 on 2026-10-12 (HEAD `feab636`: the Amplify alpha L2 rebuild, the environment slug, the mirrored test layout, the GitHub Free release gates, the under-construction landing and mock mode), with the deployed state read from both AWS accounts that day; updated on 2026-11-22 from the merged code for AVL-25 (`main` at `212641a`: onboarding without polling, the local mock mode, `pnpm dev:remote`); updated on 2026-12-01 for AVL-49, which leaves the version production runs to the repository's release tags (ADR-018); awaiting a named human's curation (ADR-015). Verify every claim below before relying on it.
 
 Repository root: `${AVILA_REPOS_ROOT}/web-subscriptions`.
 
@@ -42,8 +42,9 @@ both apps on Amplify Hosting and, behind a flag, associates the platform's WAF (
 parts live is [`ARCHITECTURE.md`](ARCHITECTURE.md); the mechanisms are under
 [`patterns/`](patterns/cdk-web-stack.md).
 
-**State on 2026-11-22:** `main` at `212641a`, tags `v0.1.3` (`9d8a49e`, 2026-11-08) and `v0.1.4`
-(`a591e7a`, 2026-11-12), read from the code; AVL-25 is on `main` and dev, not in a production tag yet.
+**State on 2026-12-01:** `main` at `212641a`, read from the code. Which tag production runs is answered
+by the repository's release tags, not here
+([ADR-018](../../methodology/ADR-018-versioning-main-source-of-truth.md)).
 Three tickets merged since the state below:
 
 - **AVL-5** made the subscriptions app the browser side of the BFF login. `webApi.enabled` adds the

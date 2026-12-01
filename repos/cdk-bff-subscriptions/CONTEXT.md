@@ -2,7 +2,7 @@
 type: reference
 scope: repo:cdk-bff-subscriptions
 section_path: arc42/§1-§5
-last_updated: 2026-11-22
+last_updated: 2026-12-01
 status: needs-review
 tags:
   [
@@ -42,8 +42,10 @@ related_docs:
 
 > `status` is `needs-review`: AI-drafted from the merged code for AVL-5, AVL-6, AVL-10 to AVL-16 and
 > AVL-19 on 2026-11-20 (`main` at `de954ad`), updated from the merged code for AVL-17 and AVL-44 on
-> 2026-11-22 (`main` at `f194fa2`); awaiting a named human's curation (ADR-015). Verify every claim below
-> before relying on it.
+> 2026-11-22 (`main` at `f194fa2`), and on 2026-12-01 for AVL-49 from the merged code for AVL-47
+> (`f350fb8`: the rules and the five test layers of `cdk-modulith-core`) and the first production
+> rollout's lessons; awaiting a named human's curation (ADR-015). Verify every claim below before
+> relying on it.
 
 Implementation guidance for the **web entry of the platform API**: the HTTP API behind the Amplify
 `/api/*` proxy, the `auth` function (`lambda-auth`: OAuth 2.0 code + PKCE against Cognito managed login
@@ -60,29 +62,47 @@ The full table is `${AVILA_REPOS_ROOT}/cdk-bff-subscriptions/README.md`. What is
 - **`make synth` builds the Lambda artifact first** (`make package`, then `cdk synth --quiet`): the
   stacks point `Code.from_asset` at `dist/web/package`, which must exist. `make check` chains pre-commit,
   mypy, import-linter, complexipy, coverage and synth.
-- **Four test layers need Docker**: `make test-int` (DynamoDB Local, a moto KMS and HTTP fakes),
-  `make test-func` (the use cases end to end), `make test-pkg` (runs the built artifact in the arm64
-  Lambda image; `PACKAGING_REQUIRE=1` makes a missing artifact fail instead of skip) and `make coverage`,
-  which includes the integration layer.
+- **Five test layers, three of them on Docker** (AVL-47): `make test-unit` and `make test-infra` need
+  none; `make test-int` and `make test-func` start DynamoDB Local, WireMock and a moto server;
+  `make test-pkg` runs the built artifact in the arm64 Lambda image (`PACKAGING_REQUIRE=1` makes a missing
+  artifact fail instead of skip). `make coverage` includes the integration layer, so it needs Docker too.
 - **The GitHub roles are local only**: `make deploy-github-stack-dev` and `make deploy-github-stack-prod`
-  deploy `GithubAccessBffSubscriptions-<env-slug>`; no workflow touches it.
+  deploy `GithubAccessBffSubscriptions-<env-slug>`; no workflow touches it. Since AVL-47 both build the
+  Lambda artifact first, because the synth needs `dist/web/package`.
 - **`make migrate-identities-dev|prod` is not part of any rollout**: it copies identities from the
-  modulith's old table (AVL-16), but the owner confirmed on 2026-11-22 that no migration was needed, so it is not run. It still reads the modulith's
+  modulith's old table (AVL-16), but the owner confirmed on 2026-11-22 that no migration was needed, so it is not run; the production rebuild of 2026-11-23 did not run it either. It still reads the modulith's
   `identity/identities-table-arn`, which left the modulith's code with AVL-23, until
   `cdk-bff-subscriptions#24` removes the script and its Make targets.
 - **CDK is never installed globally**: the Makefile runs `npx --yes aws-cdk@2`.
 - **Destructive changes are deployed by hand.** The workflows deploy with
   `--require-approval destructive`, so a replacement or a deletion fails the run and the owner deploys
   from a workstation; removing a stack from the app does not delete it, so the owner deletes it first.
+  A `RETAIN` table or secret goes only after its stack is gone: deleting the table while its stack is
+  alive makes the next deploy fail, as the modulith's first production release did on 2026-11-23.
   `make deploy-prod` is the owner's only.
 
 ## Conventions
 
 - **Two workspace modules**, `web` and `auth`, under `modules/` in the `bff_subscriptions` namespace
-  package (AVL-11). `web` calls `auth` only through `auth`'s internal client; both are hexagonal, and
-  import-linter enforces it (`${AVILA_REPOS_ROOT}/cdk-bff-subscriptions/.importlinter`, 12 contracts):
-  the domain imports no `boto3`, `httpx`, `jwt` or Powertools; inbound adapters see only inbound ports,
-  outbound adapters only outbound ports; only `web`'s Lambda handlers wire adapters to use cases.
+  package (AVL-11). Unlike `cdk-modulith-core`'s, they ship in one artifact and run in the same
+  functions, so `web` may call `auth` in-process — only through `auth`'s internal inbound adapter, and
+  `auth` never depends on `web` (`${AVILA_REPOS_ROOT}/cdk-bff-subscriptions/.claude/rules/modules.md`,
+  since AVL-47). Both are hexagonal, and import-linter enforces it
+  (`${AVILA_REPOS_ROOT}/cdk-bff-subscriptions/.importlinter`, 12 contracts): the domain imports no
+  `boto3`, `httpx`, `jwt` or Powertools; inbound adapters see only inbound ports, outbound adapters only
+  outbound ports; only `web`'s Lambda handlers wire adapters to use cases; unit tests do no I/O and the
+  test layers do not import each other.
+- **The tests follow `cdk-modulith-core`'s five layers** (AVL-47,
+  `${AVILA_REPOS_ROOT}/cdk-bff-subscriptions/.claude/rules/testing-strategy.md`): unit tests cover use
+  cases, services, models and config, never a handler or an adapter; an integration test covers one
+  adapter at its boundary (a handler fed the AWS event with its use case's builder replaced, its response
+  compared with a file under `fixtures/responses/`, or an outbound adapter against its container);
+  functional tests run business cases end to end with nothing of the app stubbed; packaging and infra as
+  above. Containers replaced the in-process fakes (moto, respx, pytest-httpserver).
+- **Production code carries test seams that stay unset in AWS**: the Cognito token client reads an
+  optional `COGNITO_ENDPOINT_URL` (unset, the token endpoint stays `https://<domain>/oauth2/token`, which an
+  integration test pins through WireMock's HTTPS listener), and the Secrets Manager adapters take the
+  `SecretsProvider` each Lambda builds once (AVL-47).
 - **One function per HTTP surface** (ADR-017 decision 6a, AVL-10): the `auth` function routes the five
   `/auth/*` paths and, since AVL-17, `GET /v1/identities/me` with a Powertools `APIGatewayHttpResolver`
   (`${AVILA_REPOS_ROOT}/cdk-bff-subscriptions/modules/web/src/bff_subscriptions/web/lambdas/auth_function.py`),
@@ -154,7 +174,11 @@ The full table is `${AVILA_REPOS_ROOT}/cdk-bff-subscriptions/README.md`. What is
 - **complexipy** caps cognitive complexity; **mutmut** runs mutation testing on demand
   (`make mutation`), on the CDK code only since the workspace layout; the full run needs
   `NODE_OPTIONS=--max-old-space-size=12288`.
-- **testcontainers** start DynamoDB Local for the integration layer.
+- **testcontainers** start DynamoDB Local, WireMock (with an HTTPS listener and the Cognito fixtures) and a
+  moto server for the integration and functional layers
+  (`${AVILA_REPOS_ROOT}/cdk-bff-subscriptions/tests/support/containers.py`, AVL-47).
+- **The deploy workflows test first** (AVL-47): `Deploy DEV` and `Deploy PROD` run a `test` job without
+  `id-token`, and the job that assumes the deploy role `needs` it and starts no container.
 
 ## Where it differs from the agreed design
 

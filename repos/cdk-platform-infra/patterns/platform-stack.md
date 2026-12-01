@@ -2,7 +2,7 @@
 type: pattern
 scope: repo:cdk-platform-infra
 section_path: arc42/§8-crosscutting
-last_updated: 2026-11-22
+last_updated: 2026-12-01
 status: needs-review
 tags:
   [
@@ -183,7 +183,7 @@ IP sets, the rate rule, the managed groups and the body-size override.
 Pool setting above, the SES identity and its DKIM records, both domains and the alias, and the published
 contract. Every stack test pins its **logical IDs**; `${AVILA_REPOS_ROOT}/cdk-platform-infra/tests/infra/test_app.py`
 asserts the six stacks in their accounts and regions with termination protection on production only.
-Coverage ≥ 90 %, test order randomised, mutation testing with `make mutation`.
+Branch coverage of 100 % (90 % until AVL-47), test order randomised, mutation testing with `make mutation`.
 
 ## Rules and Conventions
 

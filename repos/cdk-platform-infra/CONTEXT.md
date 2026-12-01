@@ -2,7 +2,7 @@
 type: reference
 scope: repo:cdk-platform-infra
 section_path: arc42/§1-§5
-last_updated: 2026-11-22
+last_updated: 2026-12-01
 status: needs-review
 tags:
   [
@@ -44,12 +44,15 @@ related_docs:
 >
 > Updated on 2026-11-20 from the merged code for AVL-27 (`c480078`) and the removal of `person.created`
 > by AVL-21 in `cdk-modulith-core`; and on 2026-11-22 from the merged code for AVL-26 (`4a7036f`: Cognito
-> email through SES, the sender domain's DNS records, `PlatformCloudWatch-<env-slug>`).
+> email through SES, the sender domain's DNS records, `PlatformCloudWatch-<env-slug>`); and on
+> 2026-12-01 from the merged code for AVL-47 (`d89e9fb`: tooling, architecture contracts and rules aligned
+> with `cdk-modulith-core`), for AVL-49. Which tag production runs is the repository's release tags'
+> answer, not this document's (ADR-018).
 
 Repository root: `${AVILA_REPOS_ROOT}/cdk-platform-infra`.
 
 Implementation-level guidance for the **shared platform base** of the avila-labs subscriptions platform,
-written in **AWS CDK v2 with Python 3.13** (not TypeScript like `web-subscriptions`): everything more
+written in **AWS CDK v2 with Python 3.14** (not TypeScript like `web-subscriptions`): everything more
 than one repository depends on and no application should own — the Route 53 hosted zones and their
 delegation, the ACM wildcard certificates, the Cognito User Pool with its managed-login domains, and the
 Amplify WAF web ACL with the web entry's origin secret — published to other repositories only through SSM
@@ -106,23 +109,27 @@ Cognito User Pool in its own `PlatformAuth-<env-slug>` stack. Three stacks per a
   to verified addresses. The user pool delivers its `userNotification` errors to a vended log group, and a
   fifth stack, **`PlatformCloudWatch-<env-slug>`**, draws the `platform-email-<env-slug>` dashboard (SES
   sends, deliveries, bounces, complaints, rejects and their rates, and the Cognito email errors). The owner
-  chose a dashboard over an alarm. On 2026-11-22 the repository has no `v*.*.*` tag, so production waits
-  for one; the pull request leaves the DNS records' status and the SES metric names to verify after the
-  deploy.
+  chose a dashboard over an alarm. The pull request leaves the DNS records' status and the SES metric
+  names to verify after the deploy; neither was read here.
+- **AVL-47** (`d89e9fb`, 2026-11-22) aligned the tooling and the rules with `cdk-modulith-core` without
+  changing a stack: Python 3.14, one configuration file per tool, ruff at line length 150, import-linter
+  contracts behind `make lint-arch`, a branch-coverage floor of 100, and the two skills folded into the
+  rules (see _Commands_ and _Conventions_). The pull request compared all twelve synthesised templates:
+  only the CDK metadata's Python version differs.
 
 **Deployed — read from both accounts on 2026-10-12:** the six stacks exist (`UPDATE_COMPLETE`); the
 `cognito/domain` parameter is `auth.dev.chocala.cloud` / `auth.chocala.cloud` (custom domain on in both);
 the SES identities of both zones are verified; the origin-verify secret exists in `us-east-1` with its
 `eu-west-1` replica; `waf/origin-verify-mode` is `off` in both; **no web ACL exists** — `waf.enabled` is
 off in both environments, so `waf/amplify-web-acl-arn` is not published yet. On that date the stacks were
-deployed by the owner from a workstation; since AVL-27 GitHub Actions deploys them. The root `README.md` still says "project base
-only — an empty `CdkPlatformInfraStack`": it is stale.
+deployed by the owner from a workstation; since AVL-27 GitHub Actions deploys them. Since AVL-47 the
+root `README.md` describes the platform and its commands; before, it called the repository an empty base.
 
 ## Commands
 
-Toolchain first, once per machine (`${AVILA_REPOS_ROOT}/cdk-platform-infra/mise.toml` pins `uv` and Node
-22 — Node exists only to run the CDK CLI through `npx aws-cdk@2`; Python 3.13 comes from
-`${AVILA_REPOS_ROOT}/cdk-platform-infra/.python-version`, read by `uv`):
+Toolchain first, once per machine (`${AVILA_REPOS_ROOT}/cdk-platform-infra/mise.toml` pins Python 3.14,
+`uv` and Node 22 — Node exists only to run the CDK CLI through `npx aws-cdk@2`;
+`${AVILA_REPOS_ROOT}/cdk-platform-infra/.python-version` says 3.14 too, for `uv`):
 
 ```bash
 mise trust && mise install
@@ -133,10 +140,12 @@ direnv allow        # exports AWS_PROFILE=avila-labs-dev on cd
 Everyday — every target is in `${AVILA_REPOS_ROOT}/cdk-platform-infra/Makefile`:
 
 ```bash
-make check          # pre-commit on all files + mypy --strict + complexipy + pytest --cov (≥90 %) + synth — as CI
+make check          # pre-commit on all files + mypy --strict + import-linter + complexipy + coverage + synth — as CI
 make format         # ruff format + ruff check --fix
 make test
+make lint-arch      # import-linter: the contracts in .importlinter
 make conventions    # complexipy: cognitive complexity of infra/ and app.py
+make coverage       # the infra tests with the branch-coverage floor (100 %)
 make mutation       # mutmut on infra/ (MUTANTS='infra.stacks.x*' to narrow)
 make synth          # cdk synth --quiet — needs NO AWS credentials
 ```
@@ -168,9 +177,11 @@ Adding a dependency: `uv add <pkg>` (`--group test` or `--group dev` when not ru
 
 Since AVL-4 the conventions live in topic rule files under
 `${AVILA_REPOS_ROOT}/cdk-platform-infra/.claude/rules`, each scoped by its `paths:` frontmatter (the
-former single `cdk-python.md` is gone), indexed in `${AVILA_REPOS_ROOT}/cdk-platform-infra/CLAUDE.md`,
-plus two procedures under `${AVILA_REPOS_ROOT}/cdk-platform-infra/.claude/skills`
-(`develop-infra-change`, `generate-infra-tests`). The ones a newcomer would not guess:
+former single `cdk-python.md` is gone), indexed by area in
+`${AVILA_REPOS_ROOT}/cdk-platform-infra/CLAUDE.md`. AVL-47 (`d89e9fb`) removed the two skills,
+`develop-infra-change` and `generate-infra-tests`, because `cdk-modulith-core` keeps everything in rules:
+`${AVILA_REPOS_ROOT}/cdk-platform-infra/.claude/rules/testing-strategy.md` now holds the run protocol, the
+mutation procedure and the tests each change ships with. The ones a newcomer would not guess:
 
 - **Synth is offline** (`${AVILA_REPOS_ROOT}/cdk-platform-infra/.claude/rules/cdk-synth.md`). No
   `from_lookup`, no `Fn.import_value`, no context lookup, no environment variable read at synth: one
@@ -197,25 +208,32 @@ plus two procedures under `${AVILA_REPOS_ROOT}/cdk-platform-infra/.claude/skills
   refactor is proven by an unchanged `make diff-prod`.
 - **The SSM contract** (`${AVILA_REPOS_ROOT}/cdk-platform-infra/.claude/rules/ssm-contract.md`): paths
   written inline as `f"/avila-labs/{environment_config.env_slug}/cdk-platform-infra/<area>/<name>"`, each
-  pinned by an exact-name assertion; never renamed or removed without updating consumers first.
+  pinned by an exact-name assertion; never renamed or removed without updating consumers first. Since
+  AVL-47 the rule lists every parameter the platform publishes with the repository that reads it.
 - **Resources** (`${AVILA_REPOS_ROOT}/cdk-platform-infra/.claude/rules/cdk-resources.md`): stateful
   resources keep `RemovalPolicy.RETAIN` and deletion protection everywhere; CloudFront-scope resources go
   only in `PlatformGlobalStack`; the stateful User Pool is kept apart in `PlatformAuthStack`; three tags
   per stack (`Project`, `Environment` = `DEVELOPMENT|PRODUCTION`, `ManagedBy`).
-- **Tests** (`${AVILA_REPOS_ROOT}/cdk-platform-infra/.claude/rules/testing-strategy.md` and the
-  `generate-infra-tests` skill) mirror the `infra` package under `${AVILA_REPOS_ROOT}/cdk-platform-infra/tests/infra`;
+- **Tests** (`${AVILA_REPOS_ROOT}/cdk-platform-infra/.claude/rules/testing-strategy.md`) mirror the
+  `infra` package under `${AVILA_REPOS_ROOT}/cdk-platform-infra/tests/infra`;
   stack tests build the app with `tests.support.cdk_app.create_app()` and configs with the factories in
   `${AVILA_REPOS_ROOT}/cdk-platform-infra/tests/support/factory/config.py` (one function per type);
-  structured matchers only; coverage ≥ 90 %; `pytest-randomly` shuffles the order, and `mutmut` checks
-  that the tests kill mutants.
-- **Complexity is gated**: Ruff with `C901` (max complexity 10) and `PLR`, and `complexipy` in `make
-check` and CI.
+  structured matchers only; branch coverage of 100 %
+  (`${AVILA_REPOS_ROOT}/cdk-platform-infra/.coveragerc.toml`, raised from 90 % by AVL-47 to the real
+  figure); `pytest-randomly` shuffles the order, and `mutmut` checks that the tests kill mutants.
+- **Complexity is gated**: Ruff with `C901` (max complexity 10) and `PLR`, and `complexipy` (cognitive
+  complexity at most 10, `${AVILA_REPOS_ROOT}/cdk-platform-infra/complexipy.toml`) in `make check` and CI.
+- **Architecture is gated** (AVL-47): import-linter
+  (`${AVILA_REPOS_ROOT}/cdk-platform-infra/.importlinter`, `make lint-arch`, in `make check` and CI) keeps
+  `infra.config` free of the CDK and of the stacks, keeps the stacks independent of each other (they meet
+  only in `app.py`), and forbids `infra` from importing `tests`.
 - **Working agreements for AI sessions**
   (`${AVILA_REPOS_ROOT}/cdk-platform-infra/.claude/rules/workflow.md`): no commit, push or PR unless the
   owner asks; explicit paths when staging; never deploy (`deploy-prod` is the owner's); tests are written
   only after the owner approves the production `cdk diff`; everything written to GitHub is in English.
 - **Python:** the package is `infra` — never a module named `platform`; `mypy --strict`, `ruff format`
-  and `ruff check` clean, line length 100.
+  and `ruff check` clean, line length 150 (`${AVILA_REPOS_ROOT}/cdk-platform-infra/ruff.toml`, with the
+  `N`, `ANN` and `S` rules since AVL-47).
 - **Commits** follow `type(AVL-###): Title` (`${AVILA_REPOS_ROOT}/cdk-platform-infra/.claude/rules/git.md`,
   the organisation convention of [`CONTRIBUTING.md`](../../CONTRIBUTING.md)); branches
   `<type>/AVL-<n>-<short-kebab-summary>`, created by
@@ -247,11 +265,17 @@ check` and CI.
   recommended CDK feature flags, which the test helper reloads.
 - **The CDK CLI is not a project dependency**: the Makefile pins `CDK := npx --yes aws-cdk@2`; CI does the
   same with Node 22 (`${AVILA_REPOS_ROOT}/cdk-platform-infra/.github/workflows/ci.yml`, which also runs
-  `complexipy`).
-- **`complexipy`** (cognitive complexity) and **`mutmut`** (mutation testing, one child process because
-  parallel forks share the jsii Node process) are dev dependencies with Make targets.
+  import-linter and `complexipy`).
+- **One configuration file per tool** (AVL-47): `ruff.toml`, `mypy.ini`, `pytest.toml`,
+  `.coveragerc.toml` and `complexipy.toml` at the root, as in `cdk-modulith-core`;
+  `${AVILA_REPOS_ROOT}/cdk-platform-infra/pyproject.toml` keeps the project, its dependency groups and the `uv` and `mutmut` settings.
+- **`complexipy`** (cognitive complexity), **import-linter** (architecture contracts) and **`mutmut`**
+  (mutation testing, one child process because parallel forks share the jsii Node process) are dev
+  dependencies with Make targets.
 - **pre-commit** (`${AVILA_REPOS_ROOT}/cdk-platform-infra/.pre-commit-config.yaml`): basic hooks, `ruff
-check --fix`, `ruff format`, and Prettier for YAML, JSON and Markdown.
+check --fix`, `ruff format`, Prettier for YAML, JSON and Markdown, actionlint and zizmor for the
+  workflows, and two local checks: no workflow sets `environment:` (it would replace the ref in the OIDC
+  subject) and every deploy workflow carries `--require-approval destructive`.
 - **Worktrees**: `${AVILA_REPOS_ROOT}/cdk-platform-infra/.orca/new-worktree.sh` creates a
   `<type>/AVL-<n>-<summary>` branch under `.development/worktrees/` and runs
   `${AVILA_REPOS_ROOT}/cdk-platform-infra/.orca/setup-worktree.sh`, which copies the local-only files
@@ -261,13 +285,13 @@ check --fix`, `ruff format`, and Prettier for YAML, JSON and Markdown.
 
 ## Open questions for the curator
 
-1. The root `README.md` describes the repository as an empty base; it should describe the three stacks
-   and the SSM contract.
-2. Deploys are local, by the owner; the author's spec plans deploy workflows and a
-   `GithubAccess-<env-slug>` stack with the OIDC deploy roles. Until then this repository has **no
-   GitHub environment, no deploy role and no tag ruleset** (rulesets would need a paid GitHub plan) — see
-   [`infrastructure/ci-cd-github-actions.md`](../../infrastructure/ci-cd-github-actions.md).
-3. The User Pool accepts **phone** as a sign-in alias, but `enable_sms_role=False` and SMS MFA is off, so
+1. Since AVL-27 the workflows deploy and `GithubAccessPlatform-<env-slug>` holds the OIDC roles, which
+   trust a ref and, in production, the owner as actor
+   (`${AVILA_REPOS_ROOT}/cdk-platform-infra/infra/config/github.py`). There is still **no tag ruleset**:
+   rulesets need a paid GitHub plan, so the `v*.*.*` tag and that trust are the release gate — see
+   [`infrastructure/ci-cd-github-actions.md`](../../infrastructure/ci-cd-github-actions.md). Is that gate
+   enough?
+2. The User Pool accepts **phone** as a sign-in alias, but `enable_sms_role=False` and SMS MFA is off, so
    a phone number cannot be verified by SMS; whether phone sign-in is meant for later is not recorded.
-4. The Amplify web ACL differs from [ADR-010](../../decisions/ADR-010-waf-per-entry.md) as drafted (an IP
+3. The Amplify web ACL differs from [ADR-010](../../decisions/ADR-010-waf-per-entry.md) as drafted (an IP
    **blocklist** instead of a dev allowlist, different rate limits, origin-verify modes); see that record.
