@@ -126,11 +126,9 @@ Each box is coloured by the repository that deploys it: purple `web-subscription
 
 The AWS services for the target, inside the repository and stack that will deploy each one. The image
 is owned by [`infrastructure/aws-architecture.md`](../infrastructure/aws-architecture.md) and shown here
-from there. It records the decisions up to 2026-11-17: teams
-([ADR-018](../decisions/ADR-018-teams-and-team-feed.md)) and the MVP's first steps
-([BDR-005](../business-decisions/BDR-005-mvp-first-steps.md)) came later and are not in it yet.
+from there; it records the same decisions as this view, up to 2026-12-04.
 
-![AWS architecture target agreed up to 2026-11-17: each service inside its repository and stack, with a faded lane for later work](../infrastructure/aws-architecture-target.drawio.svg)
+![AWS architecture target agreed up to 2026-12-04: each service inside its repository and stack, with a faded lane for later work](../infrastructure/aws-architecture-target.drawio.svg)
 
 ## Current vs Target
 

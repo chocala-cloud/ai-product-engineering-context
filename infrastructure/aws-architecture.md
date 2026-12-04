@@ -33,9 +33,12 @@ related_docs:
     patterns/communication-across-boundaries.md,
     decisions/ADR-010-waf-per-entry.md,
     decisions/ADR-012-organizations-resolved-by-authorizers.md,
+    decisions/ADR-013-onboarding-user-driven-free-tier.md,
     decisions/ADR-014-subscriptions-and-billing-boundary.md,
     decisions/ADR-015-kudos-service-and-tables.md,
     decisions/ADR-017-function-granularity-and-cross-boundary-communication.md,
+    decisions/ADR-018-teams-and-team-feed.md,
+    business-decisions/BDR-005-mvp-first-steps.md,
     business-decisions/BDR-004-mobile-first-kudos-and-chat-channels.md,
     methodology/ADR-023-system-architecture-overview.md,
     methodology/ADR-028-diagrams-drawio-svg.md,
@@ -60,7 +63,7 @@ Two pictures of the AWS services the platform runs on, each service inside the r
 CloudFormation stack that deploys it, and nothing else: no repositories' internals, no delivery pipeline,
 no SSM contracts. The first shows what one environment's account holds today (dev and prod are
 identical) and which service calls which at runtime; the second, kept apart, shows the target the ADRs
-and BDRs agreed up to 2026-11-17. Use it to see the moving parts at
+and BDRs agreed up to 2026-12-04. Use it to see the moving parts at
 a glance; the journeys are in [`flows/sign-in.md`](../flows/sign-in.md) and
 [`flows/onboarding.md`](../flows/onboarding.md), the stacks and deploy order in
 [`infrastructure/serverless-backend.md`](serverless-backend.md), and current versus target in
@@ -159,8 +162,10 @@ Left out on purpose, because they are not on the runtime path or not active:
 
 ## Target — agreed in the ADRs and BDRs, not built yet
 
-The AWS picture once the decisions recorded up to 2026-11-17 are implemented (tickets AVL-10 to AVL-41,
-tracked as GitHub issues). It is drawn apart from the current state on purpose
+The AWS picture once the decisions recorded up to 2026-12-04 are implemented: those of 2026-11-17
+(tickets AVL-10 to AVL-41, tracked as GitHub issues) and the MVP's first steps of 2026-11-21
+([BDR-005](../business-decisions/BDR-005-mvp-first-steps.md): members, teams and the product tour). It is
+drawn apart from the current state on purpose
 ([ADR-023](../methodology/ADR-023-system-architecture-overview.md)): nothing in this section exists yet
 unless the current-state section above shows it.
 
@@ -171,7 +176,7 @@ unless the current-state section above shows it.
   ([ADR-010](../decisions/ADR-010-waf-per-entry.md); tickets AVL-36 to AVL-39).
 - **Identity.** Cognito sends its email through **SES** with production access before launch
   ([ADR-017](../decisions/ADR-017-function-granularity-and-cross-boundary-communication.md) decision 6i)
-  — built in AVL-26; production applies it on its next tag deploy.
+  — SES itself is built and deployed in both environments since AVL-26.
 - **Web entry** (`cdk-bff-subscriptions`, ADR-017 decisions 6a, 6b, 6d and 6h). Three stacks:
   `AuthData` (retained: `sessions`, the **`identities`** table moved from the modulith, KMS, Secrets
   Manager), `WebApi` (the HTTP API) and `Auth`. The five `/auth/*` functions become **one `auth`
@@ -181,18 +186,29 @@ unless the current-state section above shows it.
   and the **origin** authorizer for `/auth/*` once the WAF enforces.
 - **Domain** (`cdk-modulith-core`, ADR-017 decisions 6c, 6e and 6f). **One HTTP function per module**,
   each registering its own routes on the web API. The `identity` module disappears. Modules and tables:
-  `person` (`persons`, with no pipe and no polling); `organizations` (`organizations`, `memberships`,
-  `invitations`, `organizationSlugs`); `subscriptions` (`subscriptions`, with the plan's entitlements);
-  `billing` (`billing`) ([ADR-014](../decisions/ADR-014-subscriptions-and-billing-boundary.md)); `kudos`
-  (ten tables, [ADR-015](../decisions/ADR-015-kudos-service-and-tables.md)).
+  `person` (`persons`, with no pipe and no polling); `organizations` (`organizations`, `members`,
+  `memberships`, `invitations`, `organizationSlugs`, `teams` and `teamMembers`: the roster of members
+  known by `memberId` and their teams,
+  [ADR-012](../decisions/ADR-012-organizations-resolved-by-authorizers.md) decision 15 and
+  [ADR-018](../decisions/ADR-018-teams-and-team-feed.md)); `subscriptions` (`subscriptions`, with the
+  plan's entitlements); `billing` (`billing`) ([ADR-014](../decisions/ADR-014-subscriptions-and-billing-boundary.md));
+  `kudos` (eleven tables, among them `teamKudos`, each team's feed,
+  [ADR-015](../decisions/ADR-015-kudos-service-and-tables.md)). The product tour keeps no server-side
+  state: a kudo to a member the tour holds consumes no quota, derived from that member
+  ([ADR-013](../decisions/ADR-013-onboarding-user-driven-free-tier.md), ADR-015 decision 12).
 - **Events** ([`patterns/communication-across-boundaries.md`](../patterns/communication-across-boundaries.md)).
   A table's stream feeds an **EventBridge Pipe** to the platform bus (`organization.created`,
-  `membership.created`, `subscription.changed`, `billing.*`); a rule delivers each event to an **SQS**
+  `membership.created`, `member.deleted`, `subscription.changed`, `billing.*`); a rule delivers each event to an **SQS**
   queue with a dead-letter queue and an idempotent **Lambda consumer** in the module that reacts.
   **Stripe** delivers its events to an EventBridge **partner bus** of the billing module, then rule →
-  SQS → consumer, with no public webhook. The kudos module's `update-stats` reads the kudos tables'
-  streams directly to precompute rankings.
+  SQS → consumer, with no public webhook. The kudos module reads its own tables' streams directly:
+  `update-stats` precomputes the rankings and `index-team-feed` writes each team's feed; its
+  `remove-member-kudos` consumer removes the kudos given to a member deleted before joining. The
+  invitations stream sends each invitation's link (ADR-012 decision 11); its sender is not designed
+  yet.
 - **Operations.** Every function traced and every dead-letter queue alarmed, with the SNS topic subscribed.
+- **Mobile, later.** The public API's authorizer creates the identity on a person's first call, with the
+  shared `auth` library (ADR-017 decision 6j).
 
 ### How they connect
 
@@ -203,7 +219,8 @@ unless the current-state section above shows it.
 3. The HTTP API sends `/auth/*` and `GET /v1/identities/me` to the `auth` function, which works on
    `sessions` and `identities` and talks to Cognito's token endpoint.
 4. Identity and person routes run the session authorizer; organization routes run the organization
-   authorizer, which reads the organizations module's `memberships` and `organizationSlugs`.
+   authorizer, which reads the organizations module's `memberships` and `organizationSlugs` and puts the
+   member's `memberId` in the user context.
 5. Each module's routes reach that module's HTTP function, which writes its own tables.
 6. Table streams go through Pipes to the platform bus; rules deliver to the consumers' queues; Stripe's
    events reach the billing consumer through its partner bus.
@@ -217,10 +234,11 @@ request path; dashed arrows are the authorizer steps, the WAF's protection and t
 authorizer's reads. Each module draws its own pipe, queue and consumer with the events they carry. The
 diagram also shows what the lists name only in passing: the alarms on every dead-letter queue and the
 subscribed SNS topic, the BFF's Cognito app client, the WAF web ACL and the origin-verify secret in the
-platform's `us-east-1` stack, and the GitHub access stack. The faded lane at the bottom is the later work
-listed below.
+platform's `us-east-1` stack. The faded lane at the bottom is the later work listed below. Not drawn: SSM
+Parameter Store, ACM, IAM (including each repository's `GithubAccess` stack, already deployed),
+CloudWatch Logs, the invitation links' sender and the Slack and Teams apps, which are not designed yet.
 
-![AWS architecture target agreed in the ADRs and BDRs up to 2026-11-17: each service inside its repository and stack, with a faded lane for later work](aws-architecture-target.drawio.svg)
+![AWS architecture target agreed in the ADRs and BDRs up to 2026-12-04: each service inside its repository and stack, with a faded lane for later work](aws-architecture-target.drawio.svg)
 
 ### Later, drawn apart
 
