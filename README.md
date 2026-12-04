@@ -41,7 +41,9 @@ What works today is the base every feature builds on:
 Organizations, the product tour and the kudos themselves are agreed in the decisions and not built
 yet ([BDR-005](business-decisions/BDR-005-mvp-first-steps.md)).
 
-## Architecture — what is deployed
+## Architecture
+
+### What is deployed
 
 [![Chocala on AWS: what is deployed, by repository and CloudFormation stack](infrastructure/aws-architecture-current.drawio.svg)](infrastructure/aws-architecture-current.drawio.svg)
 
@@ -77,6 +79,28 @@ This view, its legend and the agreed target, drawn apart from it, are in
 [`infrastructure/aws-architecture.md`](infrastructure/aws-architecture.md). The system context and the
 containers are in [`architecture/`](architecture/README.md). Every diagram in this repository is a
 draw.io file that draw.io opens and edits directly
+([ADR-028](methodology/ADR-028-diagrams-drawio-svg.md)).
+
+### Where it is heading
+
+The target agreed in the decisions so far is told in one view,
+[`architecture/target-system.md`](architecture/target-system.md), with each piece linked to the decision
+behind it. In short:
+
+- **Channels.** The mobile app becomes the main place to give a kudo, as quickly as a like, and Slack and
+  Teams let people give one without leaving the chat. The web stays the home of administration and comes
+  first ([BDR-004](business-decisions/BDR-004-mobile-first-kudos-and-chat-channels.md)).
+- **Entries.** A public API entry, behind CloudFront and WAF, serves the mobile app with the same user
+  context as the web entry ([ADR-007](decisions/ADR-007-api-entries-cloudfront-waf-http-apis.md)).
+- **Domain.** The modulith grows to five modules (person, organizations with their teams, subscriptions,
+  billing and kudos), each one HTTP function, with side effects as events on the platform bus
+  ([ADR-017](decisions/ADR-017-function-granularity-and-cross-boundary-communication.md)) and Stripe as
+  the payment engine ([ADR-014](decisions/ADR-014-subscriptions-and-billing-boundary.md)).
+- **Next.** The MVP's first steps: the organization, its teams, the guided tour and the first kudo
+  ([BDR-005](business-decisions/BDR-005-mvp-first-steps.md)).
+
+The target's AWS picture is in [`infrastructure/aws-architecture.md`](infrastructure/aws-architecture.md).
+This README draws only what is deployed
 ([ADR-028](methodology/ADR-028-diagrams-drawio-svg.md)).
 
 ## The repositories

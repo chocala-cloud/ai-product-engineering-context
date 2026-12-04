@@ -77,8 +77,9 @@ portfolio apart: a reader can follow every choice to the record that made it.
 - **The web monorepo** (`web-subscriptions`). Screenshots of the main screens come first in Usage. The
   local run includes the mock mode, so a reader can try it without an AWS account.
 - **This context repository** (`ai-product-engineering-context`). It is the portfolio's start page: what
-  Chocala is, the deployed architecture, the repositories with one line each, how to read the decisions,
-  and the method. It deploys nothing, so it has no Costs or Deploy section; its tests are `make check`.
+  Chocala is, the deployed architecture, where it is heading (in prose, linked to
+  [`architecture/target-system.md`](../architecture/target-system.md), never drawn), the repositories
+  with one line each, how to read the decisions, and the method. It deploys nothing, so it has no Costs or Deploy section; its tests are `make check`.
 
 ### The organization's profile README
 

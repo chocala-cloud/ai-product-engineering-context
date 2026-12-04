@@ -26,6 +26,7 @@ related_docs:
     architecture/README.md,
     architecture/system-context.md,
     architecture/api-request-path.md,
+    architecture/target-system.md,
     repos.md,
     repos/web-subscriptions/CONTEXT.md,
     repos/cdk-platform-infra/CONTEXT.md,
@@ -158,6 +159,15 @@ The web stack publishes its Amplify app IDs and URLs to **SSM Parameter Store** 
 The same landscape as the prose. **Legend:** solid boxes and arrows exist as code and are deployed (since AVL-5 that includes the subscriptions app's `/api/*` proxy, the web entry and the person module — the identity module was removed by AVL-23; the WAF association is behind a flag, off); dashed boxes and arrows are the agreed target with no code behind them. Each group is coloured by the repository that deploys it. Dev and prod are one instance each of this picture. The request path alone — the team's agreed diagram, without delivery and contracts — is drawn in [`api-request-path.md`](api-request-path.md). The AWS services alone — deployed today and the agreed target, in separate diagrams — are drawn in [`infrastructure/aws-architecture.md`](../infrastructure/aws-architecture.md).
 
 ![System landscape: each repository's containers and how they connect, current solid and target dashed](system-landscape.drawio.svg)
+
+### On AWS today
+
+The deployed part of this landscape, as AWS services inside the repository and stack that deploy each
+one, read from the code on 2026-12-01. The image is owned by
+[`infrastructure/aws-architecture.md`](../infrastructure/aws-architecture.md) and shown here from there;
+the agreed target, drawn the same way, is in [`target-system.md`](target-system.md).
+
+![AWS architecture as deployed on 2026-12-01: each service inside the repository and the CloudFormation stack that deploys it, and the calls between them](../infrastructure/aws-architecture-current.drawio.svg)
 
 ## Current vs Target
 
