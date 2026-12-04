@@ -2,7 +2,7 @@
 type: pattern
 scope: repo:web-subscriptions
 section_path: arc42/§8-crosscutting
-last_updated: 2026-11-17
+last_updated: 2026-12-04
 status: needs-review
 tags:
   [
@@ -154,21 +154,7 @@ published subscriptions URL to configure its own Cognito client's callback and l
 URLs derive from the **apps** (`defaultDomain`) while the variables are set on the **branches**;
 CloudFormation orders apps → branches on its own.
 
-```mermaid
-flowchart TB
-  env["environments.ts<br/>(DEVELOPMENT · PRODUCTION · three flags + mockMode)"] --> app["bin/web.ts<br/>one WebStack per account<br/>+ WebWafStack in us-east-1 when waf.enabled"]
-  app --> stack["WebStack ChocalaWeb-&lt;env-slug&gt; (eu-west-1)"]
-  app -. waf.enabled .-> edge["WebWafStack ChocalaWebWaf-&lt;env-slug&gt; (us-east-1)<br/>WebACLAssociation × 2"]
-  stack --> landing["alpha App chocala-web-landing-&lt;env-slug&gt;<br/>Branch + Domain &lt;zone&gt;<br/>(+ basic auth in dev)"]
-  stack --> subs["alpha App chocala-web-subscriptions-&lt;env-slug&gt;<br/>Branch + Domain app.&lt;zone&gt;<br/>(+ basic auth in dev)"]
-  ssmAuth["SSM /avila-labs/development/web-subscriptions/basic-auth/username · password<br/>(created by hand, String)"] -. basicAuth.enabled, read at deploy .-> stack
-  ssmWaf["SSM /avila-labs/&lt;env-slug&gt;/cdk-platform-infra/waf/amplify-web-acl-arn<br/>(owned by platform infra)"] -. read at deploy .-> edge
-  secret["Secrets Manager<br/>avila-labs/&lt;env-slug&gt;/web-subscriptions/github/amplify-access-token"] -. dynamic reference, accessToken .-> landing
-  secret -. dynamic reference, accessToken .-> subs
-  landing -- app ARN --> edge
-  subs -- app ARN --> edge
-  stack --> ssmOut["SSM /avila-labs/&lt;env-slug&gt;/web-subscriptions/chocala-web-&lt;app&gt;-&lt;env-slug&gt;/*<br/>app ids · urls"]
-```
+![WebStack and WebWafStack: what each builds, and the SSM parameters and secret they read and publish](cdk-web-stack.drawio.svg)
 
 In words: the environment map feeds one stack per account and, behind a flag, one WAF stack in
 `us-east-1`; the main stack builds two Amplify apps on the alpha constructs with their custom domains,

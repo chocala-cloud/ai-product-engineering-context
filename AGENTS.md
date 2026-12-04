@@ -70,7 +70,7 @@ Key rules:
 
 - **Self-contained** — a document must make sense read in isolation; use explicit repo-relative cross-references, never "as mentioned above".
 - **Front-loaded** — the first paragraph states what the document covers and why.
-- **Prose-first** — every Mermaid diagram is accompanied by prose conveying the same information.
+- **Prose-first** — every diagram is accompanied by prose conveying the same information. A diagram is a draw.io SVG with the diagram embedded, next to its document ([ADR-028](methodology/ADR-028-diagrams-drawio-svg.md)).
 - **Atomic** — one subject per file. No word-count limit; split only for atomicity.
 - **Reference, never copy** specs/config — link the authoritative live source ([ADR-013](methodology/ADR-013-content-origin.md)).
 - **Cross-repo references are env-anchored _and_ deterministic** — cite files in other repos as `${AVILA_REPOS_ROOT}/<repo>/…` (never a bare relative or local-absolute path), and use a **concrete path that resolves on disk: no globs (`*`), no `{placeholders}`, no brace-expansion**. This applies inside inline code spans and Markdown link targets; fenced code blocks (command examples) are exempt ([ADR-024](methodology/ADR-024-env-anchored-repo-references.md)).

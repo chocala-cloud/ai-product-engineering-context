@@ -43,7 +43,7 @@ yet ([BDR-005](business-decisions/BDR-005-mvp-first-steps.md)).
 
 ## Architecture — what is deployed
 
-[![Chocala on AWS: what is deployed, by repository and CloudFormation stack](.github/readme/aws-architecture-deployed.drawio.svg)](.github/readme/aws-architecture-deployed.drawio.svg)
+[![Chocala on AWS: what is deployed, by repository and CloudFormation stack](infrastructure/aws-architecture-current.drawio.svg)](infrastructure/aws-architecture-current.drawio.svg)
 
 The diagram shows what runs in AWS, read from `main` of each repository on 2026-12-01. Development and
 production are identical, each in its own AWS account
@@ -73,10 +73,11 @@ rendering calls the API directly. The `auth` function exchanges the code at Cogn
 keeps the session. Each `/v1/*` route checks the session in the authorizer first, then reaches the
 function that owns it.
 
-The canonical, text version of this view, with the agreed target drawn apart from it, is
+This view, its legend and the agreed target, drawn apart from it, are in
 [`infrastructure/aws-architecture.md`](infrastructure/aws-architecture.md). The system context and the
-containers are in [`architecture/`](architecture/README.md). The image is a draw.io file that draw.io
-opens and edits directly ([ADR-028](methodology/ADR-028-readme-architecture-image-drawio-svg.md)).
+containers are in [`architecture/`](architecture/README.md). Every diagram in this repository is a
+draw.io file that draw.io opens and edits directly
+([ADR-028](methodology/ADR-028-diagrams-drawio-svg.md)).
 
 ## The repositories
 

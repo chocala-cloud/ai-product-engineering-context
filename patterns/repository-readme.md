@@ -2,7 +2,7 @@
 type: pattern
 scope: system-wide
 section_path: arc42/§8-crosscutting
-last_updated: 2026-12-02
+last_updated: 2026-12-04
 status: needs-review
 tags:
   [readme, documentation, portfolio, public-repositories, standard, onboarding]
@@ -11,7 +11,7 @@ related_docs:
     patterns/README.md,
     business-decisions/BDR-006-public-repositories-one-organization-per-product.md,
     decisions/ADR-021-rename-github-organization-to-chocala-cloud.md,
-    methodology/ADR-028-readme-architecture-image-drawio-svg.md,
+    methodology/ADR-028-diagrams-drawio-svg.md,
     methodology/ADR-009-context-md-agent-skills.md,
     methodology/ADR-013-content-origin.md,
     infrastructure/aws-architecture.md,
@@ -98,15 +98,16 @@ rather than repeats.
 - **Every command works when pasted.** Each command is run before the pull request merges, and the README
   states the date: "Commands verified on YYYY-MM-DD".
 - **The diagram shows what is deployed, never the target**, and states the date it was read from the
-  code. The target lives in this repository's documents. A diagram is Mermaid, or a `*.drawio.svg` under
-  [ADR-028](../methodology/ADR-028-readme-architecture-image-drawio-svg.md), always with prose that names
-  the same components.
+  code. The target lives in this repository's documents. The diagram is a `*.drawio.svg`
+  ([ADR-028](../methodology/ADR-028-diagrams-drawio-svg.md)), with alt text and with prose that names the
+  same components.
 - **Costs are measured, not estimated**, from Cost Explorer, per environment, with the month stated. The
   owner approves any figure before it is published.
 - **No secrets and nothing that identifies an account**: no AWS account IDs, no ARNs that contain one, no
   tokens, no personal email addresses. Public domain names such as `chocala.cloud` are fine.
 - **Images live in `.github/readme/`.** `docs/` is git-ignored in every repository, so an image there
-  would not reach GitHub.
+  would not reach GitHub. This context repository is the exception: its README links the image of the
+  document that owns the view, so one view stays one file.
 - **Links to other repositories are absolute**, `https://github.com/chocala-cloud/<repo>`, because a
   README is read on GitHub, where `${AVILA_REPOS_ROOT}` means nothing.
 - **Written in English**, front-loaded and plain: short sentences, no jargon a newcomer cannot look up.
@@ -127,8 +128,8 @@ rather than repeats.
   repositories go public, all rights reserved, one organization per product.
 - [ADR-021](../decisions/ADR-021-rename-github-organization-to-chocala-cloud.md): the organization is
   `chocala-cloud`, which the absolute links use.
-- [ADR-028](../methodology/ADR-028-readme-architecture-image-drawio-svg.md): a README may show its
-  architecture as a draw.io SVG.
+- [ADR-028](../methodology/ADR-028-diagrams-drawio-svg.md): every diagram is a draw.io SVG with the
+  diagram embedded.
 - [ADR-009](../methodology/ADR-009-context-md-agent-skills.md): `CONTEXT.md` is for agents, so the README
   does not repeat it.
 - [ADR-013](../methodology/ADR-013-content-origin.md): reference, never copy.

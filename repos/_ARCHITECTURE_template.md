@@ -40,7 +40,7 @@ reference the live source rather than reproducing it (ADR-013).
 
 The dependency or extension relationships between those parts — what may depend on what, and what is
 forbidden from doing so. Prose first; add a diagram only after the prose says the same thing
-(ADR-006), and prefer stable Mermaid types over experimental C4 syntax (ADR-003).
+(ADR-006). The diagram is a draw.io SVG next to this file, `ARCHITECTURE.drawio.svg` (ADR-028).
 
 ## Boundaries that must not break
 

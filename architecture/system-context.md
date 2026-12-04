@@ -2,7 +2,7 @@
 type: reference
 scope: system-wide
 section_path: arc42/§3-context
-last_updated: 2026-12-01
+last_updated: 2026-12-04
 status: needs-review
 tags:
   [
@@ -78,49 +78,9 @@ Every connection, who initiates it and over what, at the business level. Contrac
 
 The same picture as the prose. Solid arrows are connections that exist in code today; dashed arrows and dashed boxes are the agreed target with no code behind them yet.
 
-```mermaid
-flowchart LR
-  visitor(["Visitor"])
-  subscriber(["Subscriber (web)"])
-  engineer(["Engineer / operator"])
+![System context: the subscriptions platform, its visitors, subscribers and engineers, and the external systems around it](system-context.drawio.svg)
 
-  subgraph platform["avila-labs subscriptions platform"]
-    web["Landing + Subscriptions frontends<br/>(web-subscriptions, Amplify Hosting, &lt;zone&gt; · app.&lt;zone&gt;)<br/>BFF: session cookie, /api/* proxy"]
-    dns["Route 53 zones<br/>(cdk-platform-infra, imported)"]
-    apiweb["Web API entry<br/>(Amplify /api/* proxy → HTTP API execute-api URL → lambda-auth, origin and session authorizers)"]:::target
-    apipub["Public API entry, mobile only, deferred<br/>(api.&lt;zone&gt;: CloudFront + WAF → HTTP API → authorizer)"]:::target
-    backend["Business Lambdas · Cedar · DynamoDB"]:::target
-  end
-
-  github["GitHub<br/>(source, Actions, Amplify GitHub App)"]
-  aws["AWS dev + prod accounts<br/>(Route 53, Amplify, SSM, Secrets Manager, ACM, Cognito, SES; WAF in code, off; target: CloudFront, API Gateway, Lambda, DynamoDB)"]
-  cognito["Amazon Cognito managed login<br/>(auth.&lt;zone&gt;)"]
-  figma["Figma / Tokens Studio<br/>(design tokens, offline)"]
-
-  visitor -->|DNS| dns
-  visitor -->|HTTPS| web
-  subscriber -->|"HTTPS + session cookie"| web
-  subscriber -.->|"login redirect (code + PKCE)"| cognito
-  cognito -.->|"redirect to app.&lt;zone&gt;/api/auth/callback"| web
-  web -.->|"/api/* proxied"| apiweb
-  web -.->|"landing: anonymous /v1/*"| apipub
-  apiweb -.-> backend
-  apipub -.-> backend
-  engineer -->|PRs, tags| github
-  engineer -->|"SSO · cdk deploy (platform)"| aws
-  github -->|"OIDC → cdk deploy, release jobs"| aws
-  github -->|webhook / Git read| web
-  figma -.->|manual token export| web
-  web --- aws
-  dns --- aws
-  apiweb -.- aws
-  apipub -.- aws
-  backend -.- aws
-
-  classDef target stroke-dasharray: 5 5
-```
-
-Prose legend: `web` and `dns` are the platform components with code today, both deployed, and the platform base also runs the Cognito User Pool behind managed login; the two API entries and the backend are target. Cognito is drawn outside the platform because both clients are redirected to it directly and it is a managed service, even though the User Pool is provisioned by our own platform infrastructure.
+Prose legend: the frontends and the Route 53 zones are the platform components with code today, both deployed, and the platform base also runs the Cognito User Pool behind managed login; the two API entries and the backend are target. Cognito is drawn outside the platform because both clients are redirected to it directly and it is a managed service, even though the User Pool is provisioned by our own platform infrastructure.
 
 ## Current vs Target
 

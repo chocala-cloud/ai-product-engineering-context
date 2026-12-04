@@ -2,7 +2,7 @@
 type: reference
 scope: repo:cdk-modulith-core
 section_path: arc42/§5-building-blocks
-last_updated: 2026-11-22
+last_updated: 2026-12-04
 status: needs-review
 tags:
   [
@@ -78,16 +78,7 @@ nothing has to link them: the `persons` stream, the pipe, the `person.created` e
 `identityId` and reads it with one strongly consistent `GetItem`: `200` with the body of the `201`, or
 `404` with `code: person_not_found`. The web derives the onboarding step from it (AVL-25).
 
-```mermaid
-flowchart LR
-  bff["cdk-bff-subscriptions<br/>web API · session authorizer"]
-  subgraph person["module person"]
-    cp["person HTTP function"]
-    persons[("persons")]
-  end
-  cp -->|"registers POST /v1/people and GET /v1/people/me"| bff
-  cp --> persons
-```
+![The person module: its HTTP function registers two routes on the BFF's web API and writes the persons table](ARCHITECTURE.drawio.svg)
 
 The diagram shows the same paths as the prose. The person module registers its two routes on the BFF's
 web API, behind the session authorizer, from the IDs the BFF publishes in SSM; its function reads and

@@ -2,7 +2,7 @@
 type: adr
 scope: system-wide
 section_path: arc42/§9-decisions
-last_updated: 2026-11-22
+last_updated: 2026-12-04
 status: proposed
 authors: []
 tags:
@@ -319,46 +319,7 @@ mitigated).
 The same picture, as a diagram. All of it is target state: only the `web-subscriptions` box has code
 today, and the public entry is not built before the mobile app.
 
-```mermaid
-flowchart LR
-  browser(["Browser"])
-  mobile(["Mobile app<br/>(future)"])
-  subgraph web["web-subscriptions · Amplify (native WAF: IP rules + inserts x-amzn-waf-origin-verify)"]
-    landing["landing · &lt;zone&gt;<br/>proxy /api/&lt;*&gt; → web API (anonymous reads)"]
-    app["subscriptions · app.&lt;zone&gt;<br/>Next.js SSR<br/>proxy /api/&lt;*&gt; → web API"]
-  end
-  subgraph bff["cdk-bff-subscriptions · web entry (no CloudFront, no custom domain)"]
-    webapi["HTTP API · web<br/>default execute-api URL"]
-    oauth["origin authorizer<br/>header only · cached"]
-    sauth["session authorizer<br/>header → cookie → session"]
-    lauth["lambda-auth"]
-    sessions[("DynamoDB sessions")]
-  end
-  subgraph pub["public entry · mobile only (repository name pending)"]
-    cfpub["CloudFront + WAF<br/>api.&lt;zone&gt;<br/>+ x-origin-verify"]
-    pubapi["HTTP API · public<br/>no default endpoint"]
-    jauth["authorizer<br/>header → JWT → context"]
-  end
-  subgraph backend["backend-services repositories"]
-    lambdas["Business Lambdas /v1/*<br/>routes registered by each service"]
-    data[("DynamoDB data")]
-  end
-  browser -->|"/api/* anonymous"| landing
-  browser -->|"cookie · /api/*"| app
-  landing -->|"+ header"| webapi
-  app -->|"+ header"| webapi
-  webapi -->|"/auth/*, anonymous /v1/*"| oauth
-  webapi -->|"/v1/* with session"| sauth
-  webapi -->|"/auth/*"| lauth
-  lauth --> sessions
-  sauth --> sessions
-  webapi -->|"context"| lambdas
-  mobile -->|"Bearer JWT"| cfpub
-  cfpub --> pubapi
-  pubapi --> jauth
-  pubapi -->|"context"| lambdas
-  lambdas --> data
-```
+![API entries: the web entry behind the Amplify proxy and the deferred public entry, both reaching the business Lambdas](ADR-007-api-entries-cloudfront-waf-http-apis.drawio.svg)
 
 Read left to right:
 

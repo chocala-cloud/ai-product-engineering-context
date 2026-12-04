@@ -2,14 +2,15 @@
 type: adr
 scope: methodology
 section_path: methodology/decisions
-last_updated: 2026-09-24
+last_updated: 2026-12-04
 status: proposed
-tags: [c4-model, diagrams, altitude, mermaid, methodology, visualization]
+tags: [c4-model, diagrams, altitude, drawio, methodology, visualization]
 related_docs:
   [
     methodology/README.md,
     methodology/ADR-002-arc42-structure.md,
     methodology/ADR-006-writing-conventions.md,
+    methodology/ADR-028-diagrams-drawio-svg.md,
   ]
 ---
 
@@ -17,6 +18,8 @@ related_docs:
 
 **Status:** Proposed
 **Date:** 2026-09-24
+
+> Amended on 2026-12-04 by [ADR-028](ADR-028-diagrams-drawio-svg.md): diagrams are draw.io SVGs with the diagram embedded, no longer Mermaid. The C4 levels below are unchanged.
 
 ## Context
 
@@ -28,7 +31,7 @@ The C4 model, created by Simon Brown, provides exactly this depth hierarchy. It 
 
 Adopt C4 as the altitude hierarchy for both diagrams and prose depth across the repository. High-level documents (the repositories map, end-to-end flows) operate at the Context/Container level; detailed documents (data models, per-repo context) operate at the Component level. We generally stop at Component: the Code level lives in the code itself, which AI assistants and engineers read directly — duplicating it here would only create drift.
 
-Diagrams use Mermaid (text-based, diffable, GitHub-rendered; note that Mermaid's C4 diagram support is officially _experimental_ and its syntax may change, so prefer the stable Mermaid diagram types and treat C4 syntax as provisional) and are always accompanied by prose that conveys the same information (see `methodology/ADR-006-writing-conventions.md`). This altitude model maps naturally to progressive disclosure: a reader or agent starts at Context and drills down only as far as the task requires.
+Diagrams are draw.io SVGs with the diagram embedded, editable in draw.io and versioned in Git (`methodology/ADR-028-diagrams-drawio-svg.md`, which replaced this record's original choice of Mermaid), and are always accompanied by prose that conveys the same information (see `methodology/ADR-006-writing-conventions.md`). This altitude model maps naturally to progressive disclosure: a reader or agent starts at Context and drills down only as far as the task requires.
 
 ## Alternatives Considered
 
@@ -73,7 +76,7 @@ Diagrams use Mermaid (text-based, diffable, GitHub-rendered; note that Mermaid's
 
 - Consistent altitude across documents; it is clear which level any document targets.
 - Maps directly onto progressive disclosure — top-down navigation for humans and agents.
-- Mermaid diagrams are text-based and diff cleanly in PRs.
+- Every diagram can be edited in draw.io and its only source is in Git (`methodology/ADR-028-diagrams-drawio-svg.md`).
 
 ### Negative
 
@@ -83,7 +86,7 @@ Diagrams use Mermaid (text-based, diffable, GitHub-rendered; note that Mermaid's
 
 ### Constraints Introduced
 
-- Diagrams use Mermaid and must be accompanied by prose (`methodology/ADR-006-writing-conventions.md`).
+- Diagrams are draw.io SVGs with the diagram embedded (`methodology/ADR-028-diagrams-drawio-svg.md`) and must be accompanied by prose (`methodology/ADR-006-writing-conventions.md`).
 - Documents declare or clearly imply their C4 level.
 - The Code level is delegated to the codebase and not duplicated in this repository.
 

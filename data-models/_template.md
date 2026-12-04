@@ -33,8 +33,8 @@ If this entity has states, describe the full lifecycle:
 1. **[State A]** — What it means, how the entity enters this state
 2. **[State B]** — What triggers the transition from A to B
 
-Include a prose description of the state machine. A Mermaid diagram
-may follow as a visual aid.
+Include a prose description of the state machine. A draw.io SVG diagram
+(ADR-028) may follow as a visual aid.
 
 ## Business Rules
 

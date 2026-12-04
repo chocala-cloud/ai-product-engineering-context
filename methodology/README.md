@@ -71,4 +71,4 @@ order (the number is an append-only identifier — see ADR-004).
 - [ADR-025: Operating framework — five verbs, four skills, one router](ADR-025-operating-framework.md)
 - [ADR-026: Per-repository architecture view (arc42 §5 Component level)](ADR-026-per-repo-architecture-view.md)
 - [ADR-027: The methodology's binding constraints are generated into an always-loaded digest](ADR-027-always-loaded-constraints-digest.md)
-- [ADR-028: A README may show its architecture as a draw.io SVG with the diagram embedded](ADR-028-readme-architecture-image-drawio-svg.md)
+- [ADR-028: Diagrams are draw.io SVGs with the diagram embedded](ADR-028-diagrams-drawio-svg.md)
