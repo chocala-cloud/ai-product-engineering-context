@@ -6,7 +6,7 @@ They are deliberately separate from `decisions/`, which holds **product/system A
 
 ## Provenance
 
-This corpus was adopted on 2026-09-24 from the methodology of a previous organization, lifted wholesale as that method intends (see _Portability_ below). Every ADR therefore lands here as `status: proposed`, with its substance intact and only organization-specific names replaced. Ratification is per ADR: the team reads it, and the pull request that flips it to `status: accepted` is the approval record — the "Bootstrapping" flow in the root [`README.md`](../README.md). Until an ADR is accepted, its constraints are the proposed method, not yet the binding one.
+This corpus was adopted on 2026-09-24 from the methodology of a previous organization, lifted wholesale as that method intends (see _Portability_ below). Every ADR therefore lands here as `status: proposed`, with its substance intact and only organization-specific names replaced. Ratification is per ADR: the team reads it, and the pull request that flips it to `status: accepted` is the approval record, and `make constraints` then regenerates the always-loaded digest (ADR-027). Until an ADR is accepted, its constraints are the proposed method, not yet the binding one.
 
 ## Why a separate folder
 
@@ -71,3 +71,4 @@ order (the number is an append-only identifier — see ADR-004).
 - [ADR-025: Operating framework — five verbs, four skills, one router](ADR-025-operating-framework.md)
 - [ADR-026: Per-repository architecture view (arc42 §5 Component level)](ADR-026-per-repo-architecture-view.md)
 - [ADR-027: The methodology's binding constraints are generated into an always-loaded digest](ADR-027-always-loaded-constraints-digest.md)
+- [ADR-028: A README may show its architecture as a draw.io SVG with the diagram embedded](ADR-028-readme-architecture-image-drawio-svg.md)

@@ -261,3 +261,13 @@ Source: `methodology/ADR-027-always-loaded-constraints-digest.md`
 - The digest contains constraints only. Rationale, alternatives and consequences stay in the ADRs and are loaded on demand.
 - A generated, CI-verified artifact is an admitted third category under a tool-specific directory, alongside ADR-025's thin pointer and pure mechanism — **for generated content only**, and only where a blocking check enforces currency.
 - ADR-007's just-in-time model remains the default for all other content; this ADR completes it and does not supersede it.
+
+## ADR-028: A README may show its architecture as a draw.io SVG with the diagram embedded
+
+Source: `methodology/ADR-028-readme-architecture-image-drawio-svg.md`
+
+- Diagrams stay Mermaid everywhere except README files, which may embed an architecture image as a `*.drawio.svg` (a draw.io SVG with the diagram embedded).
+- The image draws a view that a Mermaid document in this repository owns; the Mermaid stays canonical, and both change in the same pull request.
+- The image is paired with prose that names the same components and connections.
+- The image shows only the current state and states the date it was read from the code; a README never draws the target.
+- The image is exported in the light theme, on a white background, with plain SVG text, and stored in the repository's `.github/readme/` folder.

@@ -2,7 +2,7 @@
 type: infrastructure
 scope: system-wide
 section_path: arc42/§7-deployment
-last_updated: 2026-12-01
+last_updated: 2026-12-02
 status: needs-review
 tags:
   [
@@ -38,6 +38,7 @@ related_docs:
     decisions/ADR-017-function-granularity-and-cross-boundary-communication.md,
     business-decisions/BDR-004-mobile-first-kudos-and-chat-channels.md,
     methodology/ADR-023-system-architecture-overview.md,
+    methodology/ADR-028-readme-architecture-image-drawio-svg.md,
   ]
 ---
 
@@ -372,6 +373,13 @@ The components are defined in the stacks of each repository, referenced rather t
 - **The current state follows the code; the target follows the decisions.** When a component ships, move
   it from the target to the current state in the same change; when a decision changes, redraw the target.
 - **Current and target never share a diagram** ([ADR-023](../methodology/ADR-023-system-architecture-overview.md)).
+- **The root README draws the current state as an image.**
+  [`.github/readme/aws-architecture-deployed.drawio.svg`](../.github/readme/aws-architecture-deployed.drawio.svg)
+  shows the same components and calls, and adds the repository and CloudFormation stack that deploys
+  each one, the resources listed above as deployed but not drawn (ACM, SES, the origin-verify secret),
+  the API stage, the Cognito app client and the dashboards.
+  The current-state diagram above stays canonical; when it changes, the image changes in the same pull
+  request ([ADR-028](../methodology/ADR-028-readme-architecture-image-drawio-svg.md)).
 - **Only AWS services and the runtime calls between them.** The system-level views with repositories and
   decisions are in [`architecture/system-landscape.md`](../architecture/system-landscape.md); stack names,
   artifacts and deploy order in [`infrastructure/serverless-backend.md`](serverless-backend.md).
