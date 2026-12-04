@@ -2,7 +2,7 @@
 type: pattern
 scope: repo:web-subscriptions
 section_path: arc42/§8-crosscutting
-last_updated: 2026-09-24
+last_updated: 2026-12-04
 status: needs-review
 tags:
   [
@@ -85,16 +85,7 @@ optional `forcedColorMode`; the class is set on `<html>`, so every root layout r
 tenant additions: `${AVILA_REPOS_ROOT}/web-subscriptions/.claude/skills/design-tokens-workflow/SKILL.md`.
 It is the step list to follow; this document is the map.
 
-```mermaid
-flowchart LR
-  figma["Figma · Tokens Studio"] --> json["tokens/*.json<br/>primitives · semantic · dark · tenants/"]
-  json --> sd["Style Dictionary 5<br/>+ sd-transforms"]
-  sd --> build["build/ (git-ignored)<br/>base · dark · tenants/&lt;id&gt;"]
-  build --> theme["@repo/ui base-theme.ts<br/>tokens + semanticTokens {base,_dark}"]
-  theme --> registry["tenant-themes.ts<br/>(empty registry)"]
-  registry --> provider["UIProvider(tenantId)<br/>+ next-themes class on &lt;html&gt;"]
-  provider --> apps["apps/landing · apps/subscriptions<br/>bg.canvas · fg.muted · border.default"]
-```
+![Design tokens pipeline: from the Figma JSON through Style Dictionary and @repo/ui to the apps](design-tokens-pipeline.drawio.svg)
 
 The diagram restates the prose: JSON is the source, Style Dictionary generates, `@repo/ui` maps, the
 provider selects a tenant, apps consume semantic names only.

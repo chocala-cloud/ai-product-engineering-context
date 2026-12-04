@@ -35,7 +35,7 @@ Source: `methodology/ADR-002-arc42-structure.md`
 
 Source: `methodology/ADR-003-c4-model.md`
 
-- Diagrams use Mermaid and must be accompanied by prose (`methodology/ADR-006-writing-conventions.md`).
+- Diagrams are draw.io SVGs with the diagram embedded (`methodology/ADR-028-diagrams-drawio-svg.md`) and must be accompanied by prose (`methodology/ADR-006-writing-conventions.md`).
 - Documents declare or clearly imply their C4 level.
 - The Code level is delegated to the codebase and not duplicated in this repository.
 
@@ -216,7 +216,7 @@ Source: `methodology/ADR-022-documentation-placement-and-granularity.md`
 Source: `methodology/ADR-023-system-architecture-overview.md`
 
 - `architecture/` holds **only** system-level §3 (Context) and §5-level-1 (Container) views; per-entity §5 stays in `data-models/`, per-repo detail in `repos/<repo>/CONTEXT.md`.
-- One view per file; `type: reference`; **prose-first + Mermaid** (`methodology/ADR-003-c4-model.md`, `methodology/ADR-006-writing-conventions.md`).
+- One view per file; `type: reference`; **prose-first + a draw.io SVG** (`methodology/ADR-003-c4-model.md`, `methodology/ADR-006-writing-conventions.md`, `methodology/ADR-028-diagrams-drawio-svg.md`).
 - Deployment topology (§7) stays in `infrastructure/`; per-external-system detail (§3) stays in `integrations/`; the communication rule (§8) stays in `patterns/`; per-journey runtime (§6) stays in `flows/`.
 - Contracts and config are **referenced, never copied** (`methodology/ADR-013-content-origin.md`).
 - Current versus target state must be visually and textually distinguished.
@@ -261,3 +261,14 @@ Source: `methodology/ADR-027-always-loaded-constraints-digest.md`
 - The digest contains constraints only. Rationale, alternatives and consequences stay in the ADRs and are loaded on demand.
 - A generated, CI-verified artifact is an admitted third category under a tool-specific directory, alongside ADR-025's thin pointer and pure mechanism — **for generated content only**, and only where a blocking check enforces currency.
 - ADR-007's just-in-time model remains the default for all other content; this ADR completes it and does not supersede it.
+
+## ADR-028: Diagrams are draw.io SVGs with the diagram embedded
+
+Source: `methodology/ADR-028-diagrams-drawio-svg.md`
+
+- Every diagram is a `*.drawio.svg` (a draw.io SVG with the diagram embedded uncompressed), in this repository's documents and in every registered repository's README; no new diagram is written in Mermaid.
+- The `.drawio.svg` is the diagram's only source: it is edited in draw.io and committed, with no separate `.drawio` file and no source in a git-ignored folder.
+- One view is drawn in one file, next to the document that owns it and named after it; other pages link to that file instead of copying it, and a README in another repository keeps its images in `.github/readme/`.
+- Every diagram is paired with prose that names the same components and connections, and with alt text.
+- Diagrams are exported in the light theme, on a white background, with plain SVG text labels.
+- A README draws only the current state, and states the date it was read from the code.

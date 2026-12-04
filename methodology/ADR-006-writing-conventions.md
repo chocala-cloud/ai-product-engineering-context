@@ -2,7 +2,7 @@
 type: adr
 scope: methodology
 section_path: methodology/decisions
-last_updated: 2026-09-24
+last_updated: 2026-12-04
 status: proposed
 tags:
   [
@@ -20,6 +20,7 @@ related_docs:
     methodology/README.md,
     methodology/ADR-003-c4-model.md,
     methodology/ADR-001-docs-as-code.md,
+    methodology/ADR-028-diagrams-drawio-svg.md,
   ]
 ---
 
@@ -27,6 +28,8 @@ related_docs:
 
 **Status:** Proposed
 **Date:** 2026-09-24
+
+> Amended on 2026-12-04 by [ADR-028](ADR-028-diagrams-drawio-svg.md): a diagram is a draw.io SVG, no longer Mermaid; prose-first is unchanged.
 
 ## Context
 
@@ -42,7 +45,7 @@ Adopt the following writing conventions for every document:
 
 - **Self-contained.** Each document must make sense read in isolation. Never write "as mentioned above"; use explicit cross-references with full repo-relative paths. Repeat key context rather than assume the reader saw another file. A small amount of duplication beats a fragment that is meaningless alone.
 - **Front-loaded.** The first paragraph states what the document covers and why it matters. Answer-first, not build-up — the reader (or agent loading the file) should know within the first lines whether this is the document they need.
-- **Prose-first, diagrams-second.** Every diagram (Mermaid) is accompanied by prose conveying the same information. Prose is primary because it is what both skimming humans and AI reliably parse; the diagram is a human aid (see `methodology/ADR-003-c4-model.md`).
+- **Prose-first, diagrams-second.** Every diagram (a draw.io SVG, `methodology/ADR-028-diagrams-drawio-svg.md`) is accompanied by prose conveying the same information. Prose is primary because it is what both skimming humans and AI reliably parse; the diagram is a human aid (see `methodology/ADR-003-c4-model.md`).
 - **Atomic.** One subject per file — one decision per ADR, one flow per flow document, one entity per data model. This improves findability, reuse, and freshness.
 - **Registries vs atomic documents — the collection test.** Some content is a _collection of many small items_ (the glossary, the risk register, the repositories map). For these, apply one rule: **if each item needs its own owner, status, freshness date, or independent retrieval, make it a folder of atomic documents plus a thin index**; **if the collection is itself a single navigational artifact** (a map/index whose value is the whole, and whose detail already lives elsewhere), **a single index file is correct.** Concretely: risks → a `risks/` folder, one risk per file (each has an owner and lifecycle); the glossary → a `glossary/` folder split per bounded context (`methodology/ADR-005-glossary-ubiquitous-language.md`); the repositories map (`repos.md`) → a single index file pointing to each repo's `repos/<service>/CONTEXT.md`. This resolves the apparent tension between atomicity and "registry" documents: an index is one subject; a register of independently-owned items is not.
 - **YAML frontmatter on every document.** Metadata (`type`, `scope`, `section_path`, `status`, `last_updated`, optional `last_reviewed`, `tags`, `related_docs`) powers navigation, filtering, and freshness, and lets a human see at a glance what they are reading. The `status` vocabulary depends on the document kind: current-state documents use `current | needs-review | deprecated | superseded-by:<id>`, and decision records (ADRs/BDRs) use `proposed | accepted | superseded-by:<id>` (`methodology/ADR-004-adrs-immutable.md`). The `needs-review` value and the optional `last_reviewed` date are the freshness trust signals defined in `methodology/ADR-016-freshness-review-gate.md`. Navigational `README.md` index files and the agent entry/pointer files (`AGENTS.md`, `CLAUDE.md`) are the exception — they orient rather than assert, and need not carry frontmatter.

@@ -2,7 +2,7 @@
 type: reference
 scope: repo:cdk-bff-subscriptions
 section_path: arc42/§5-building-blocks
-last_updated: 2026-11-22
+last_updated: 2026-12-04
 status: needs-review
 tags:
   [
@@ -84,19 +84,7 @@ stands alone.
 | `BffSubscriptionsCloudWatch-<env-slug>`   | a dashboard of both functions: errors, duration, invocations, concurrency, and a cold-start table from Logs Insights                                                                                                       | the auth stack                                   |
 | `GithubAccessBffSubscriptions-<env-slug>` | the GitHub Actions deploy and diff roles, deployed locally only                                                                                                                                                            | the account's existing GitHub OIDC provider      |
 
-```mermaid
-flowchart LR
-  data["BffSubscriptionsData<br/>sessions · identities · KMS key · secrets · app client"]
-  api["BffSubscriptions (web API)<br/>HTTP API · api-url · web-api/api-id"]
-  auth["BffSubscriptionsAuth<br/>auth function · /auth/* · GET /v1/identities/me · session authorizer · alarms"]
-  stage["Stage<br/>$default · throttles · access logs"]
-  cw["CloudWatch<br/>dashboard"]
-  data --> auth
-  api --> auth
-  api --> stage
-  auth --> stage
-  auth --> cw
-```
+![The BFF's stacks and the order they depend on each other](ARCHITECTURE.drawio.svg)
 
 The diagram says the same as the table: data and web API before auth, the stage after auth (the only
 stack with routes since AVL-17 removed `BffSubscriptionsIdentityRoutes`), and the dashboard after auth. Routes of other repositories,

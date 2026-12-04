@@ -3,7 +3,7 @@
 # (self-contained, front-loaded, atomic) — those stay with human review.
 default: true
 MD013: false   # no line-length limit (ADR-006: no word/length cap)
-MD033: false   # allow inline HTML (Mermaid blocks, <br/> in tables)
+MD033: false   # allow inline HTML (<br/> in tables)
 MD041: false   # first line need not be H1 (YAML frontmatter precedes it)
 MD024:
   siblings_only: true   # repeated section headings across siblings are fine (templates)

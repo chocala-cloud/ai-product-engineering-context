@@ -2,7 +2,7 @@
 type: adr
 scope: methodology
 section_path: methodology/decisions
-last_updated: 2026-09-24
+last_updated: 2026-12-04
 status: proposed
 tags:
   [
@@ -25,6 +25,7 @@ related_docs:
     methodology/ADR-022-documentation-placement-and-granularity.md,
     repos.md,
     architecture/README.md,
+    methodology/ADR-028-diagrams-drawio-svg.md,
   ]
 ---
 
@@ -32,6 +33,8 @@ related_docs:
 
 **Status:** Proposed
 **Date:** 2026-09-24
+
+> Amended on 2026-12-04 by [ADR-028](ADR-028-diagrams-drawio-svg.md): a view's diagram is a draw.io SVG next to its document, no longer Mermaid; the views and their placement are unchanged.
 
 ## Context
 
@@ -55,7 +58,7 @@ Introduce a top-level **`architecture/`** folder as the home for the system-leve
 - **Altitude: Context/Container only** (`methodology/ADR-003-c4-model.md`). The modules _inside_ a container are Component-level and stay on the repository axis (`repos/<repo>/CONTEXT.md`) and in `data-models/` — they are not redrawn here.
 - **Atomic: one view per file** (`methodology/ADR-006-writing-conventions.md`): `architecture/system-context.md` (the system + external actors, §3) and `architecture/system-landscape.md` (the internal containers and their connections, §5). Start with one and add the other when needed (arc42 "everything is optional").
 - **`type: reference`** in frontmatter — no new document type is introduced (same choice `repos.md` already makes), so the type enum and the validators are untouched.
-- **Prose-first, then Mermaid** (`methodology/ADR-003-c4-model.md`, `methodology/ADR-006-writing-conventions.md`): every diagram is accompanied by prose conveying the same information; prefer the stable Mermaid types (C4 syntax is experimental).
+- **Prose-first, then the diagram** (`methodology/ADR-003-c4-model.md`, `methodology/ADR-006-writing-conventions.md`): every diagram is accompanied by prose conveying the same information; the diagram is a draw.io SVG next to the document (`methodology/ADR-028-diagrams-drawio-svg.md`).
 - **Reference, never copy** (`methodology/ADR-013-content-origin.md`): contracts and config stay in `repos.md` / the owning service; `architecture/` links them.
 - **Distinguish current vs target** explicitly: a planned-but-unimplemented component (e.g. event streaming) is marked as such, never drawn as if live.
 
@@ -114,7 +117,7 @@ This sits cleanly between the neighbours and does not absorb them: `repos.md` st
 ### Constraints Introduced
 
 - `architecture/` holds **only** system-level §3 (Context) and §5-level-1 (Container) views; per-entity §5 stays in `data-models/`, per-repo detail in `repos/<repo>/CONTEXT.md`.
-- One view per file; `type: reference`; **prose-first + Mermaid** (`methodology/ADR-003-c4-model.md`, `methodology/ADR-006-writing-conventions.md`).
+- One view per file; `type: reference`; **prose-first + a draw.io SVG** (`methodology/ADR-003-c4-model.md`, `methodology/ADR-006-writing-conventions.md`, `methodology/ADR-028-diagrams-drawio-svg.md`).
 - Deployment topology (§7) stays in `infrastructure/`; per-external-system detail (§3) stays in `integrations/`; the communication rule (§8) stays in `patterns/`; per-journey runtime (§6) stays in `flows/`.
 - Contracts and config are **referenced, never copied** (`methodology/ADR-013-content-origin.md`).
 - Current versus target state must be visually and textually distinguished.

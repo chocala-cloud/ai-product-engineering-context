@@ -2,7 +2,7 @@
 type: pattern
 scope: repo:cdk-platform-infra
 section_path: arc42/§8-crosscutting
-last_updated: 2026-12-01
+last_updated: 2026-12-04
 status: needs-review
 tags:
   [
@@ -153,18 +153,7 @@ top to bottom:
    otherwise.
 5. The three tags.
 
-```mermaid
-flowchart TB
-  cfg["infra/config<br/>EnvironmentConfig · ZoneConfig · WafConfig · CognitoConfig"] --> app["app.py build_app()<br/>three stacks per account"]
-  app --> global["PlatformGlobal-&lt;env-slug&gt; (us-east-1)<br/>wildcard certificate · origin-verify secret<br/>web ACL + IP sets when waf.enabled"]
-  app --> plat["Platform-&lt;env-slug&gt; (eu-west-1)<br/>NS delegation (prod) · SSM dns/* · waf/origin-verify-*"]
-  app --> auth["PlatformAuth-&lt;env-slug&gt; (eu-west-1)<br/>User Pool · prefix domain · auth.&lt;zone&gt; · SES identity · SSM cognito/*"]
-  global -- certificate (cross-region reference) --> auth
-  global -. replica .-> secretR["origin-verify secret replica (eu-west-1)<br/>read by cdk-bff-subscriptions"]
-  zone["Route 53 zone of the account<br/>(created by hand)"] -. imported by ID .-> global
-  zone -. imported by ID .-> plat
-  zone -. imported as public zone .-> auth
-```
+![The three platform stacks per account, the configuration that feeds them and the hand-made zone they import](platform-stack.drawio.svg)
 
 In words: the configuration feeds three stacks per account, each importing the hand-made zone. The
 `us-east-1` stack owns everything CloudFront-scoped — the certificate, the origin secret and, when

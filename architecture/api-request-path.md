@@ -2,7 +2,7 @@
 type: reference
 scope: system-wide
 section_path: arc42/§5-building-blocks
-last_updated: 2026-11-17
+last_updated: 2026-12-04
 status: needs-review
 tags:
   [
@@ -50,7 +50,7 @@ related_docs:
 
 ## Summary
 
-This is the C4 **Container** view (arc42 §5, level 1) of **one thing only: the path a request takes** from the subscriber's browser to the business Lambdas and back. It covers DNS, the two Amplify frontends, the web backend-for-frontend (BFF) entry of the API, the backend services and Cognito managed login, plus the public entry reserved for the future mobile app. It started as the team's agreed diagram of 2026-09-24, drawn in Mermaid so the picture everyone points at lives in this repository. It was revised on 2026-09-29, when the web entry lost its CloudFront distribution ([ADR-007](../decisions/ADR-007-api-entries-cloudfront-waf-http-apis.md)). The wider landscape — delivery pipelines, SSM contracts, GitHub — is in [`system-landscape.md`](system-landscape.md); this view deliberately leaves it out.
+This is the C4 **Container** view (arc42 §5, level 1) of **one thing only: the path a request takes** from the subscriber's browser to the business Lambdas and back. It covers DNS, the two Amplify frontends, the web backend-for-frontend (BFF) entry of the API, the backend services and Cognito managed login, plus the public entry reserved for the future mobile app. It started as the team's agreed diagram of 2026-09-24, drawn in Mermaid so the picture everyone points at lives in this repository, and redrawn in draw.io on 2026-12-04 with the same boxes and arrows (ADR-028). It was revised on 2026-09-29, when the web entry lost its CloudFront distribution ([ADR-007](../decisions/ADR-007-api-entries-cloudfront-waf-http-apis.md)). The wider landscape — delivery pipelines, SSM contracts, GitHub — is in [`system-landscape.md`](system-landscape.md); this view deliberately leaves it out.
 
 **As-of scope.** Two boxes have code and are deployed (verified from both accounts on 2026-09-27):
 
@@ -130,67 +130,7 @@ The same path as the prose. **Legend:**
 - **thick** arrows carry the session cookie; thin arrows are every other call;
 - dotted arrows are DNS, the login redirect and the token exchange.
 
-```mermaid
-flowchart LR
-  r53["Route 53 (imported zones)<br/>chocala.cloud (PROD account) · dev.chocala.cloud delegated to the DEV account<br/>resolves frontends, auth. and api."]
-
-  browser(["Browser<br/>BFF client · session cookie only"])
-  mobile(["Mobile app<br/>(future)"]):::target
-
-  subgraph web["web-subscriptions · Amplify (native WAF: IP rules + inserts origin header)"]
-    direction TB
-    landing["Amplify · landing<br/>chocala.cloud<br/>proxy /api/* (anonymous)"]
-    subs["Amplify · subscriptions<br/>app.chocala.cloud<br/>Next.js SSR · proxy /api/*"]
-  end
-
-  subgraph bff["cdk-bff-subscriptions · web entry (no CloudFront, no custom domain)"]
-    direction TB
-    apiweb["HTTP API · web<br/>default execute-api URL"]
-    oauth["origin authorizer<br/>header only · cached"]:::target
-    sauth["session authorizer<br/>cookie → session (header: target)"]
-    lauth["lambda-auth<br/>OAuth 2.0 · confidential client"]
-    sessions[("DynamoDB<br/>sessions")]
-  end
-
-  subgraph backend["domain services · cdk-modulith-core (identity and person deployed)"]
-    direction TB
-    lambdas["Lambdas<br/>routes /v1/*"]
-    cedar["Cedar<br/>permissions · in-process library"]:::target
-    data[("DynamoDB<br/>data")]
-  end
-
-  subgraph pub["public entry · mobile only (repository pending, deferred)"]
-    direction TB
-    cfpub["CloudFront + WAF<br/>api.chocala.cloud"]:::edge
-    apipub["HTTP API · public<br/>no default endpoint"]:::target
-    jauth["authorizer<br/>x-origin-verify · validates JWT"]:::target
-  end
-
-  login["Cognito managed login<br/>auth.chocala.cloud<br/>cdk-platform-infra"]
-
-  browser -.->|"DNS"| r53
-  browser -->|"HTTPS · /api/* anonymous"| landing
-  browser ==>|"cookie"| subs
-  browser -.->|"login (redirect)"| login
-  landing -->|"+ origin header"| apiweb
-  subs ==>|"/api/* → /* + origin header"| apiweb
-  apiweb -->|"/auth/*, anonymous /v1/*"| oauth
-  apiweb ==>|"/v1/* with session"| sauth
-  apiweb -->|"/auth/*"| lauth
-  lauth -.->|"token"| login
-  lauth -->|"writes"| sessions
-  sauth -->|"reads"| sessions
-  apiweb -->|"context"| lambdas
-  mobile -->|"Bearer JWT"| cfpub
-  cfpub -->|"+ x-origin-verify"| apipub
-  apipub -->|"/v1/*"| jauth
-  apipub -->|"context"| lambdas
-  lambdas -->|"permissions"| cedar
-  lambdas --> data
-
-  classDef target stroke-dasharray: 5 5
-  classDef edge stroke:#4f6bff,stroke-width:2px,stroke-dasharray: 5 5
-```
+![API request path: from the browser and the future mobile app, through the frontends and the web and public entries, to the domain Lambdas](api-request-path.drawio.svg)
 
 ## Current vs Target
 

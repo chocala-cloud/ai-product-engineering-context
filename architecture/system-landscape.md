@@ -2,7 +2,7 @@
 type: reference
 scope: system-wide
 section_path: arc42/§5-building-blocks
-last_updated: 2026-12-01
+last_updated: 2026-12-04
 status: needs-review
 tags:
   [
@@ -26,6 +26,7 @@ related_docs:
     architecture/README.md,
     architecture/system-context.md,
     architecture/api-request-path.md,
+    architecture/target-system.md,
     repos.md,
     repos/web-subscriptions/CONTEXT.md,
     repos/cdk-platform-infra/CONTEXT.md,
@@ -155,86 +156,18 @@ The web stack publishes its Amplify app IDs and URLs to **SSM Parameter Store** 
 
 ## Diagram
 
-The same landscape as the prose. **Legend:** solid boxes and arrows exist as code and are deployed (since AVL-5 that includes the subscriptions app's `/api/*` proxy, the web entry and the person module — the identity module was removed by AVL-23; the WAF association is behind a flag, off); dashed boxes and arrows are the agreed target with no code behind them. Dev and prod are one instance each of this picture. The request path alone — the team's agreed diagram, without delivery and contracts — is drawn in [`api-request-path.md`](api-request-path.md). The AWS services alone — deployed today and the agreed target, in separate diagrams — are drawn in [`infrastructure/aws-architecture.md`](../infrastructure/aws-architecture.md).
+The same landscape as the prose. **Legend:** solid boxes and arrows exist as code and are deployed (since AVL-5 that includes the subscriptions app's `/api/*` proxy, the web entry and the person module — the identity module was removed by AVL-23; the WAF association is behind a flag, off); dashed boxes and arrows are the agreed target with no code behind them. Each group is coloured by the repository that deploys it. Dev and prod are one instance each of this picture. The request path alone — the team's agreed diagram, without delivery and contracts — is drawn in [`api-request-path.md`](api-request-path.md). The AWS services alone — deployed today and the agreed target, in separate diagrams — are drawn in [`infrastructure/aws-architecture.md`](../infrastructure/aws-architecture.md).
 
-```mermaid
-flowchart TB
-  browser(["Subscriber's browser<br/>BFF client · session cookie only"])
+![System landscape: each repository's containers and how they connect, current solid and target dashed](system-landscape.drawio.svg)
 
-  subgraph dns["DNS — cdk-platform-infra"]
-    r53["Route 53 zones (imported)<br/>chocala.cloud (prod) · dev.chocala.cloud (dev)<br/>NS delegation · dns/* parameters"]
-  end
+### On AWS today
 
-  subgraph web["Frontends — web-subscriptions (Amplify Hosting)"]
-    landing["landing<br/>Next.js SSR · zone apex<br/>proxy /api/* (anonymous, target)"]
-    subs["subscriptions<br/>Next.js SSR · app.&lt;zone&gt;<br/>native WAF (inserts origin header) · proxy /api/* · session middleware"]
-  end
+The deployed part of this landscape, as AWS services inside the repository and stack that deploy each
+one, read from the code on 2026-12-01. The image is owned by
+[`infrastructure/aws-architecture.md`](../infrastructure/aws-architecture.md) and shown here from there;
+the agreed target, drawn the same way, is in [`target-system.md`](target-system.md).
 
-  subgraph identity["Identity — cdk-platform-infra"]
-    login["Cognito managed login<br/>auth.&lt;zone&gt;"]
-    pool["Cognito User Pool"]
-  end
-
-  subgraph apiweb["cdk-bff-subscriptions · web entry (deployed since AVL-5; no CloudFront, no custom domain)"]
-    httpweb["HTTP API · web<br/>default execute-api URL"]
-    oauth["origin authorizer<br/>header only"]:::target
-    lauth["lambda-auth<br/>OAuth 2.0 · confidential client"]
-    sessauth["session authorizer<br/>cookie → session (header check target)"]
-    sessions[("DynamoDB sessions")]
-  end
-
-  subgraph apipub["Public API entry — mobile only, deferred (repository name pending)"]
-    cfapi["CloudFront + WAF<br/>api.&lt;zone&gt;"]:::target
-    httppub["HTTP API · public<br/>no default endpoint"]:::target
-    jwtauth["authorizer<br/>header · JWT"]:::target
-  end
-
-  subgraph backend["Domain services — cdk-modulith-core: module person (deployed); organizations, subscriptions, billing, kudos (target)"]
-    lambdas["Business Lambdas<br/>routes /v1/*"]
-    cedar["Cedar policies"]:::target
-    ddb[("DynamoDB data")]
-  end
-
-  subgraph delivery["Delivery"]
-    gh["GitHub + Actions"]
-    ssm["SSM Parameter Store<br/>String + SecureString"]
-    secrets["Secrets Manager<br/>(GitHub token only — exception)"]
-  end
-
-  browser -->|DNS| r53
-  browser -->|HTTPS| landing
-  landing -->|CTA link| subs
-  browser -->|"HTTPS + __Host-avl-session"| subs
-  browser -.->|"login redirect"| login
-  subs -->|"/api/* → /* (origin header: target)"| httpweb
-  landing -.->|"/api/* anonymous + origin header"| httpweb
-  httpweb -.->|"/auth/*, anonymous"| oauth
-  httpweb -->|"/auth/*"| lauth
-  httpweb -->|"/v1/* with session"| sessauth
-  lauth -->|"code exchange (PKCE + secret)"| login
-  login -.- pool
-  lauth -->|writes| sessions
-  sessauth -->|reads| sessions
-  httpweb -->|context| lambdas
-
-  cfapi -.->|"+ x-origin-verify"| httppub
-  httppub -.->|"/v1/*"| jwtauth
-  httppub -.->|context| lambdas
-  lambdas -.->|permissions| cedar
-  lambdas --> ddb
-
-  gh -->|"webhook build dev · RELEASE job prod"| web
-  gh -->|"OIDC → cdk deploy"| web
-  r53 -->|"publishes zone id, name"| ssm
-  pool -->|"publishes id, domain"| ssm
-  httpweb -->|"publishes execute-api url"| ssm
-  ssm -->|"read at deploy (flags): api-url, web ACL ARN"| web
-  ssm -->|"subscriptions url"| lauth
-  secrets -->|"GitHub token, dynamic ref"| web
-  web -->|"publishes app ids, urls"| ssm
-
-  classDef target stroke-dasharray: 5 5
-```
+![AWS architecture as deployed on 2026-12-01: each service inside the repository and the CloudFormation stack that deploys it, and the calls between them](../infrastructure/aws-architecture-current.drawio.svg)
 
 ## Current vs Target
 

@@ -2,7 +2,7 @@
 type: reference
 scope: repo:web-subscriptions
 section_path: arc42/§5-building-blocks
-last_updated: 2026-11-22
+last_updated: 2026-12-04
 status: needs-review
 tags:
   [
@@ -75,19 +75,7 @@ only consumer of `@repo/design-tokens`. `@repo/types` has no dependants. `infra`
 the workspace and nothing depends on it — it is co-located because infrastructure and app change together
 in one pull request, but it is built, tested and deployed on its own.
 
-```mermaid
-graph LR
-  landing["apps/landing<br/>@repo/landing"] --> ui["@repo/ui"]
-  subs["apps/subscriptions<br/>@repo/subscriptions"] --> ui
-  subs --> core["@repo/core<br/>(no dependencies)"]
-  landing --> utils["@repo/utils"]
-  subs --> utils
-  ui --> tokens["@repo/design-tokens<br/>(built: JSON → TS)"]
-  landing -. dev .-> config["@repo/config"]
-  subs -. dev .-> config
-  types["@repo/types<br/>(no dependants)"]
-  infra["infra<br/>@repo/infra (CDK)"]
-```
+![The workspace packages of web-subscriptions and the dependencies between them](ARCHITECTURE.drawio.svg)
 
 **Just-in-Time packages.** `@repo/ui`, `@repo/utils` and `@repo/types` are never compiled on their own:
 their `package.json#exports` point at the TypeScript sources under each package's src folder, the root `tsconfig.json` aliases them, and each Next

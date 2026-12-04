@@ -35,8 +35,12 @@ for the authoritative contract.
 
 ## Diagram
 
-```mermaid
-%% Prefer the stable Mermaid diagram types; C4 syntax is experimental (ADR-003).
+A draw.io SVG with the diagram embedded, saved next to this file as `<this-file>.drawio.svg`
+([ADR-028](../methodology/ADR-028-diagrams-drawio-svg.md)). Link it with alt text that says what it
+shows:
+
+```markdown
+![<View>: <what it shows>](<this-file>.drawio.svg)
 ```
 
 ## Current vs Target

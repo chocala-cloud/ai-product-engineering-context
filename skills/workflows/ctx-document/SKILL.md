@@ -35,7 +35,7 @@ truth, so none of this applies.
 | "This path is obviously fine"                   | Run `make repo-refs`. This is the single most-missed rule in the repository.        |
 | "A glob or a `{tenant}` placeholder is clearer" | ADR-024 forbids both. Cite one concrete path that exists, then generalise in prose. |
 | "I'll paste the spec so the reader has it"      | ADR-013: reference, never copy. Link the authoritative live source.                 |
-| "The diagram explains it, prose is redundant"   | ADR-006 is prose-first. Every Mermaid diagram is paired with prose saying the same. |
+| "The diagram explains it, prose is redundant"   | ADR-006 is prose-first. Every diagram is paired with prose saying the same.         |
 | "This belongs in `patterns/`"                   | Only if every repository must follow it. Otherwise the repo axis.                   |
 | "As mentioned above…"                           | Documents must be self-contained. Use an explicit repo-relative reference.          |
 | "I'll set `current`, it looks right"            | Only after verifying every claim against live code. Looking right is not verifying. |
@@ -82,7 +82,11 @@ ADRs are immutable once accepted: supersede, never edit
 ### 3 — Write the body
 
 - **Front-loaded**: the first paragraph states what the document covers and why.
-- **Prose-first**: pair every Mermaid diagram with prose conveying the same information.
+- **Prose-first**: pair every diagram with prose conveying the same information.
+- **Diagrams are draw.io SVGs** ([ADR-028](../../../methodology/ADR-028-diagrams-drawio-svg.md)): one
+  `<document>.drawio.svg` next to the document, with the diagram embedded uncompressed, plain-text
+  labels and the light theme; link it with alt text. Never a Mermaid block, never a `.drawio` source in
+  `docs/`.
 - **Atomic**: one subject per file. No word-count limit — split only for atomicity.
 - **Self-contained**: explicit repo-relative cross-references, never "as above".
 - **Reference, never copy** ([ADR-013](../../../methodology/ADR-013-content-origin.md)): link the
