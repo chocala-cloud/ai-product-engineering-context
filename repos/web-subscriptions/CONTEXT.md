@@ -2,7 +2,7 @@
 type: reference
 scope: repo:web-subscriptions
 section_path: arc42/§1-§5
-last_updated: 2026-12-01
+last_updated: 2026-12-06
 status: needs-review
 tags:
   [web-subscriptions, frontend, nextjs, turborepo, pnpm, amplify, cdk, context]
@@ -140,10 +140,11 @@ pnpm --filter @repo/infra deploy:dev  # cdk deploy of the same selection (normal
 pnpm --filter @repo/infra diff:prod --profile avila-labs-prod    # the prod pair exists; PROD is never implicit
 ```
 
-Production is released by GitHub Actions from a `vX.Y.Z` tag — there is **no approval step and no tag
-ruleset**: on GitHub Free with a private repository neither exists, so pushing the tag is the release
-decision and anyone with write access can make it
-([`infrastructure/ci-cd-github-actions.md`](../../infrastructure/ci-cd-github-actions.md)) — so run
+Production is released by GitHub Actions from a `vX.Y.Z` tag. Since 2026-12-06 only the owner can
+create one (ruleset `release-tags`), and the deploy waits for the owner's approval in the environment
+`production`, which no longer accepts runs from `main`
+([`infrastructure/ci-cd-github-actions.md`](../../infrastructure/ci-cd-github-actions.md),
+[ADR-022](../../decisions/ADR-022-production-releases-approved-by-the-owner.md)). Run
 `diff:prod` locally before tagging: the workflow shows no diff before it deploys. The `diff:prod` /
 `deploy:prod` scripts always carry an explicit `--profile avila-labs-prod`, because direnv pins the
 shell to dev. After the very first `cdk deploy` of an environment the Amplify branch has no build:
@@ -273,8 +274,9 @@ that needs a build script must be approved with `pnpm approve-builds` (it lands 
   The DEV basic-auth username and password are the recorded exception: plain `String` parameters
   (`/avila-labs/development/web-subscriptions/basic-auth/username`, `…/password`), because `AWS::Amplify::Branch` does not
   accept a `SecureString` reference and Amplify returns the credentials through its own API anyway.
-- **Never push a `v*` tag as a test.** A tag matching `v*.*.*` **is** the production release; there is
-  no approval step and no tag ruleset in between ([`risks/prod-release-gate-is-the-tag-ruleset.md`](../../risks/prod-release-gate-is-the-tag-ruleset.md)).
+- **Never push a `v*` tag as a test.** A tag matching `v*.*.*` starts the production release; only the
+  owner's approval in the `production` environment stands between it and the deploy
+  ([`risks/prod-release-gate-is-the-tag-ruleset.md`](../../risks/prod-release-gate-is-the-tag-ruleset.md)).
 - **Never put a secret in an Amplify environment variable.** The GitHub token Amplify needs is a
   Secrets Manager dynamic reference resolved by CloudFormation — the recorded exception to the
   Parameter-Store rule; a test asserts it never appears in the template.

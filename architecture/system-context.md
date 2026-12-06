@@ -2,7 +2,7 @@
 type: reference
 scope: system-wide
 section_path: arc42/§3-context
-last_updated: 2026-12-04
+last_updated: 2026-12-06
 status: needs-review
 tags:
   [
@@ -67,7 +67,7 @@ Every connection, who initiates it and over what, at the business level. Contrac
 - **Visitor → platform (landing), HTTPS.** The public site is served by Amplify Hosting at the zone apex (`chocala.cloud` in prod, `dev.chocala.cloud` in dev), resolved by the platform's Route 53 zones; dev additionally sits behind Amplify basic auth. The sign-up call to action links to the subscriptions app (`NEXT_PUBLIC_SUBSCRIPTIONS_URL`, wired by the CDK stack in `${AVILA_REPOS_ROOT}/web-subscriptions/infra/lib/stacks/web-stack.ts`). In the target the landing site also reads anonymous data (plans) from the web API, through its own `/api/*` proxy; which routes are anonymous is open ([ADR-007](../decisions/ADR-007-api-entries-cloudfront-waf-http-apis.md)).
 - **Subscriber → platform (subscriptions area), HTTPS with a session cookie.** The authenticated area is served by Amplify Hosting at `app.<zone>`. Sign-in is **not** rendered by the platform: with no session, the app sends the browser to `/api/auth/login` on its own origin and, from there, to Cognito managed login. In the target every `/api/*` call the browser makes is same-origin — the frontend proxies it to the web API entry — so the browser holds `__Host-avl-session` and nothing else.
 - **Subscriber's browser ↔ Cognito managed login, HTTPS (OAuth 2.0 Authorization Code + PKCE).** Cognito renders the screens at `auth.<zone>` and redirects back to `app.<zone>/api/auth/callback` with an authorisation code. In the target the callback is proxied to `lambda-auth`, which exchanges the code with the web's confidential client and keeps the tokens server-side ([`system-landscape.md`](system-landscape.md), _Signing in on the web_). The code implements none of this yet.
-- **Engineer → GitHub, HTTPS.** Pull requests, merges to `main` and `vX.Y.Z` tags all happen in GitHub; the tag is the production release decision (no approval step, and no ruleset on GitHub Free — anyone with write access can create one).
+- **Engineer → GitHub, HTTPS.** Pull requests, merges to `main` and `vX.Y.Z` tags all happen in GitHub; the tag is the production release, and only the owner can create it (ruleset `release-tags`, since 2026-12-06); `web-subscriptions`' deploy also waits for the owner's approval in the GitHub environment `production`, and the CDK repositories follow ([ADR-022](../decisions/ADR-022-production-releases-approved-by-the-owner.md)).
 - **GitHub Actions → AWS, HTTPS (OIDC).** `web-subscriptions` workflows assume a per-account deploy role with short-lived credentials — no stored keys — to run `cdk diff`/`cdk deploy` and to start Amplify release jobs in production. `cdk-platform-infra` has no deploy workflow: its stacks are deployed by the engineer over SSO. See [`infrastructure/ci-cd-github-actions.md`](../infrastructure/ci-cd-github-actions.md).
 - **Amplify Hosting ← GitHub, webhook + Git read.** Through the Amplify GitHub App: in dev, every push to `main` triggers a build; in prod, builds are started explicitly by the release workflow.
 - **Engineer → AWS, HTTPS (IAM Identity Center SSO).** Human access uses SSO profiles; the dev profile is the default inside the repository, prod always needs an explicit profile ([`infrastructure/aws-accounts-and-environments.md`](../infrastructure/aws-accounts-and-environments.md)).

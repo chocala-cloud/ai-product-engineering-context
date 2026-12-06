@@ -35,8 +35,10 @@ related_docs:
 > AI-drafted on 2026-12-01 from the owner's decisions of that day. Updated on 2026-12-06 with the owner's
 > decision on the AWS account IDs (Consequences) and the secret scan of the five repositories: `gitleaks`
 > over every branch found no secret; its only findings, in `cdk-bff-subscriptions`, were test fixtures
-> (signed test tokens from a local issuer and a CDK logical ID). A named human must own this record and
-> verify every claim before it is accepted (ADR-015).
+> (signed test tokens from a local issuer and a CDK logical ID). The five repositories went public that
+> day, one at a time, each with private vulnerability reporting, secret scanning with push protection,
+> Dependabot and a `main` ruleset; the organization's profile is `chocala-cloud/.github`. A named human
+> must own this record and verify every claim before it is accepted (ADR-015).
 
 ## Context
 
@@ -180,10 +182,9 @@ licence stays reusable even if the licence later changes.
    The dev and prod accounts would host Chocala only, and another product would get its own accounts.
    That way the accounts can later move whole to another owner or AWS Organization, without migrating
    resources.
-2. **Avila Server's organization name.** `avila-server` was free on 2026-12-01. Until that organization
-   exists, the repository can wait in the owner's personal account.
-3. **`demo-repository` and `cdk-bff-web`.** Delete them, move them to the personal account, or keep them
-   private.
+2. **Avila Server's organization name.** `avila-server` was free on 2026-12-01. On 2026-12-06 the owner
+   kept `avila-server-ai-agents` private in `chocala-cloud`, to move it later.
+3. ~~**`demo-repository` and `cdk-bff-web`.**~~ Closed: neither is in the organization on 2026-12-06.
 4. **Project boards.** Whether Chocala's project board (project 5) becomes public to show how the work is
    run. A project's visibility is separate from its repositories'.
 

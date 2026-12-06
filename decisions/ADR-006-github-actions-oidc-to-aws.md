@@ -2,7 +2,7 @@
 type: adr
 scope: system-wide
 section_path: arc42/§9-decisions
-last_updated: 2026-12-01
+last_updated: 2026-12-06
 status: proposed
 authors: []
 tags: [github-actions, oidc, iam, aws, credentials, security, ci-cd, sso]
@@ -124,12 +124,13 @@ under the prod role's `GitHubActions` session;
 - **Risk rating:** LOW (observed on 2026-09-27: the prod role's Amplify grant is scoped to the
   `deploy-prod` branch, with only the app-ID segment left as a wildcard). Tokens are
   short-lived and minted per job; trust is scoped to repository and environment; the prod path is
-  reachable only from a `v*` tag or a manual run from `main`, which anyone with write access can trigger (no
-  tag ruleset exists on GitHub Free and there is no human approval —
+  reachable only from a `v*` tag. Since 2026-12-06 only the owner can create one, and the deploy waits
+  for the owner's approval in the `production` environment
+  ([ADR-022](ADR-022-production-releases-approved-by-the-owner.md),
   [`risks/prod-release-gate-is-the-tag-ruleset.md`](../risks/prod-release-gate-is-the-tag-ruleset.md)).
 - **Mitigation:** subject condition on repo **and** environment; least-privilege role (pass-through to CDK
-  roles); optionally pin the prod role's Amplify grant to the two app IDs; on a paid GitHub plan, branch
-  protection and a tag ruleset so only reviewed code reaches the environments.
+  roles); optionally pin the prod role's Amplify grant to the two app IDs; since the repositories went public,
+  the `main` and `release-tags` rulesets make sure only reviewed code reaches the environments.
 
 ## Consequences
 
