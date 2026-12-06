@@ -83,10 +83,20 @@ portfolio apart: a reader can follow every choice to the record that made it.
 
 ### The organization's profile README
 
-`chocala-cloud/.github` holds `profile/README.md`, the page GitHub shows on the organization. It says
-what Chocala is in two sentences, shows the deployed architecture, lists the repositories with one line
-each, and sends the reader to this context repository to start. It follows the rules below, and it links
-rather than repeats.
+`chocala-cloud/.github` holds `profile/README.md`, the page GitHub shows on the organization. It follows
+the same sections as a repository's README, in the same order, consolidated for the whole organization:
+
+- **Title and summary**: what Chocala is in two sentences, then a table of the repositories, one line
+  each, with their CI badges; the context repository comes first, as the place to start.
+- **Architecture**: the deployed view, linked from the context repository's image rather than copied,
+  with one line per repository, and a link to the agreed target.
+- **Costs**: one table in the standard's shape, with one row per repository instead of per service, a
+  row for the shared services and one for tax, summing to the whole organization's total per
+  environment. Each repository's README breaks its own row down.
+- **Getting started, deploy, tests and security**: what all the repositories share, with one row or line
+  per repository where they differ, and links to each repository's README for the details.
+
+It follows the rules below, and it links rather than repeats.
 
 ## Rules and Conventions
 
