@@ -2,7 +2,7 @@
 type: pattern
 scope: system-wide
 section_path: arc42/§8-crosscutting
-last_updated: 2026-12-04
+last_updated: 2026-12-06
 status: needs-review
 tags:
   [readme, documentation, portfolio, public-repositories, standard, onboarding]
@@ -55,7 +55,7 @@ portfolio apart: a reader can follow every choice to the record that made it.
 | 1   | Title and one-line summary | Yes                                | The H1 is the repository's name; one sentence says what it does. The CI badges follow it.                                                                                                         |
 | 2   | Why it exists              | Yes                                | The problem it solves and what it covers, in a short paragraph, plus links to the BDRs and ADRs that decided its shape.                                                                           |
 | 3   | Architecture               | Yes                                | One diagram of this repository's part of the system, with prose naming each component and why it is there. Links to the system-wide views in this repository; the whole system is never redrawn.  |
-| 4   | Costs                      | Yes, for a repository that deploys | Measured from AWS Cost Explorer, per month and per environment, stating the month measured, or a link to where that lives.                                                                        |
+| 4   | Costs                      | Yes, for a repository that deploys | Measured from AWS Cost Explorer for a stated month, shown as the table the rules below define.                                                                                                    |
 | 5   | Getting started            | Yes                                | Prerequisites with minimum versions, linked to the file that pins them, then the commands to install and run locally, in order.                                                                   |
 | 6   | Deploy                     | Yes, for a repository that deploys | What deploys it (the workflows and their triggers), how credentials reach AWS, and how a release reaches production, linked to the workflow files.                                                |
 | 7   | Usage                      | Yes                                | A concrete, minimal example of what the repository offers its consumers: a request to a route, a screenshot of a screen, or the parameters another repository reads.                              |
@@ -83,10 +83,20 @@ portfolio apart: a reader can follow every choice to the record that made it.
 
 ### The organization's profile README
 
-`chocala-cloud/.github` holds `profile/README.md`, the page GitHub shows on the organization. It says
-what Chocala is in two sentences, shows the deployed architecture, lists the repositories with one line
-each, and sends the reader to this context repository to start. It follows the rules below, and it links
-rather than repeats.
+`chocala-cloud/.github` holds `profile/README.md`, the page GitHub shows on the organization. It follows
+the same sections as a repository's README, in the same order, consolidated for the whole organization:
+
+- **Title and summary**: what Chocala is in two sentences, then a table of the repositories, one line
+  each, with their CI badges; the context repository comes first, as the place to start.
+- **Architecture**: the deployed view, linked from the context repository's image rather than copied,
+  with one line per repository, and a link to the agreed target.
+- **Costs**: one table in the standard's shape, with one row per repository instead of per service, a
+  row for the shared services and one for tax, summing to the whole organization's total per
+  environment. Each repository's README breaks its own row down.
+- **Getting started, deploy, tests and security**: what all the repositories share, with one row or line
+  per repository where they differ, and links to each repository's README for the details.
+
+It follows the rules below, and it links rather than repeats.
 
 ## Rules and Conventions
 
@@ -104,6 +114,12 @@ rather than repeats.
   same components.
 - **Costs are measured, not estimated**, from Cost Explorer, per environment, with the month stated. The
   owner approves any figure before it is published.
+- **Costs are always one table**, the same in every repository: a sentence naming the month and the
+  currency, then the columns `Service and resource`, `Development` and `Production`, with the figures
+  right-aligned; one row per service the repository runs, a bold `This repository` total, and a last row
+  for the whole account, every repository and tax included. A note under the table says how the split
+  was made (by service, or by the `Project` cost allocation tag once it is active) and that every figure
+  but the last row is before tax.
 - **No secrets and nothing that identifies an account**: no AWS account IDs, no ARNs that contain one, no
   tokens, no personal email addresses. Public domain names such as `chocala.cloud` are fine.
 - **Images live in `.github/readme/`.** `docs/` is git-ignored in every repository, so an image there
