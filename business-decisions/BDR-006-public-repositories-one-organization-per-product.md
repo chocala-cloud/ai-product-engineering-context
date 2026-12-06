@@ -2,7 +2,7 @@
 type: bdr
 scope: business
 section_path: business-decisions
-last_updated: 2026-12-01
+last_updated: 2026-12-06
 status: proposed
 tags:
   [
@@ -32,7 +32,10 @@ related_docs:
 **Status:** Proposed
 **Date:** 2026-12-01
 
-> AI-drafted on 2026-12-01 from the owner's decisions of that day. A named human must own this record and
+> AI-drafted on 2026-12-01 from the owner's decisions of that day. Updated on 2026-12-06 with the owner's
+> decision on the AWS account IDs (Consequences) and the secret scan of the five repositories: `gitleaks`
+> over every branch found no secret; its only findings, in `cdk-bff-subscriptions`, were test fixtures
+> (signed test tokens from a local issuer and a CDK logical ID). A named human must own this record and
 > verify every claim before it is accepted (ADR-015).
 
 ## Context
@@ -147,6 +150,12 @@ licence stays reusable even if the licence later changes.
 ### Negative
 
 - Everything in a published repository's history becomes public, including commit author emails.
+- **The AWS account IDs become public** (accepted by the owner on 2026-12-06). The development and
+  production account IDs appear in the code repositories' configuration, workflows and tests, and
+  throughout their history; this context repository has none. AWS does not treat an account ID as a
+  secret: knowing one grants no access, and the deploy roles trust only each repository's OIDC subject.
+  The cost is a target for phishing and reconnaissance. Removing them would mean rewriting every
+  repository's history, which breaks every clone, pull request and link to a commit.
 - This context repository's business decisions become public, including the list prices of
   [BDR-003](BDR-003-plans-priced-per-person.md).
 - Anyone can read the code. Copying it is not permitted, but it cannot be prevented technically.
