@@ -2,8 +2,8 @@
 type: adr
 scope: system-wide
 section_path: arc42/§9-decisions
-last_updated: 2026-10-12
-status: proposed
+last_updated: 2026-12-06
+status: superseded-by:ADR-022
 authors: []
 tags:
   [
@@ -32,11 +32,15 @@ related_docs:
 
 # ADR-005: Dev auto-builds `main`; production releases from a dedicated `deploy-prod` branch, driven by a `v*` tag — no approval step and no tag ruleset
 
-**Status:** Proposed
+**Status:** Superseded by [ADR-022](ADR-022-production-releases-approved-by-the-owner.md)
 **Date:** 2026-09-24
 **Authors:** _to be named before acceptance_
 **Supersedes:** —
 
+> Superseded on 2026-12-06 by [ADR-022](ADR-022-production-releases-approved-by-the-owner.md): only the
+> owner creates release tags and approves each production deploy. The pipeline below stands; its gate
+> section no longer does.
+>
 > AI-drafted on 2026-09-24 from the `web-subscriptions` code and the rationale its author recorded in the
 > repository's local learning notes (git-ignored); updated 2026-09-27 for the tag-only gate (commit
 > `f723a44`) after the first releases. A named human must own this record — verify every claim and fill

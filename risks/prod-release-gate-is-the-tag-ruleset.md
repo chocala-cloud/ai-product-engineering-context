@@ -2,7 +2,7 @@
 type: reference
 scope: system-wide
 section_path: arc42/§11-risks
-last_updated: 2026-12-01
+last_updated: 2026-12-06
 status: needs-review
 risk_status: accepted
 severity: medium
@@ -13,6 +13,7 @@ related_docs:
     risks/README.md,
     risks/deploy-prod-branch-unprotected.md,
     decisions/ADR-005-prod-releases-via-deploy-prod-branch.md,
+    decisions/ADR-022-production-releases-approved-by-the-owner.md,
     infrastructure/ci-cd-github-actions.md,
   ]
 ---
@@ -26,4 +27,8 @@ The release design of `web-subscriptions` originally placed a human approval on 
 
 - **Risk:** Anyone with write access to the repository — and anyone who obtains their credentials — releases production with one `git push --tags`, with no second person in the loop; a mistaken tag on the wrong commit releases it too, since the only checks are the automated ones in CI. The `workflow_dispatch` path of the same workflow, allowed on `main` by the environment's deployment-branch rule, has the same property for anyone who can run workflows.
 - **Impact:** The "deliberate prod" property ADR-005 promises rests on the size of the write-access list and on the environment's branch and tag policy staying configured; neither is visible to a test. `main` is not protected either, so a tagged commit is not guaranteed to be a merged, CI-passing one — the release workflow's `Verify` job (a full CI run) is the remaining automated check. Combined with [`risks/deploy-prod-branch-unprotected.md`](../risks/deploy-prod-branch-unprotected.md), production is protected by settings only.
+- **Planned mitigation:** [ADR-022](../decisions/ADR-022-production-releases-approved-by-the-owner.md)
+  (2026-12-06): only the owner creates release tags, and the owner approves each production deploy in
+  the `production` environment. Both apply as each repository goes public; until then this risk stays
+  accepted.
 - **Mitigation / owner:** Accepted for a team of this size. Keep write access to the people who may release and review it when membership changes; keep the `production` environment's deployment policy to `v*.*.*` tags and `main`; run `cdk diff` against prod locally before tagging (the workflow shows no diff before deploying). If the plan is upgraded to Pro or Team, add the `release-tags` ruleset (tags `v*`, restrict creations, updates and deletions, bypass for repository admins) and protect `main` with the four blocking CI checks; with Enterprise or a public repository, add required reviewers on `production`. Owner: the platform custodian.
