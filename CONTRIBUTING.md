@@ -40,6 +40,10 @@ type/AVL-<n>-short-reference
 - Reference: lowercase, hyphen-separated, two to five words
 - **Never commit directly to `main`**: merge through a pull request whose title carries the `AVL-<n>` key
   and whose description closes the repository's issue (`Closes #<issue>`)
+- **`main` is protected in every repository** by a ruleset: a pull request with one approval and the
+  repository's CI checks, squash or rebase only, linear history, and no force push or deletion. GitHub
+  does not let you approve your own pull request, so the owner merges theirs with the admin bypass:
+  `gh pr merge --rebase --admin`. Only the owner creates `v*` release tags.
 
 Illustrative — the shape, not real history:
 

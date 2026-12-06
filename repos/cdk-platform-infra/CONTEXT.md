@@ -2,7 +2,7 @@
 type: reference
 scope: repo:cdk-platform-infra
 section_path: arc42/§1-§5
-last_updated: 2026-12-01
+last_updated: 2026-12-06
 status: needs-review
 tags:
   [
@@ -287,10 +287,11 @@ check --fix`, `ruff format`, Prettier for YAML, JSON and Markdown, actionlint an
 
 1. Since AVL-27 the workflows deploy and `GithubAccessPlatform-<env-slug>` holds the OIDC roles, which
    trust a ref and, in production, the owner as actor
-   (`${AVILA_REPOS_ROOT}/cdk-platform-infra/infra/config/github.py`). There is still **no tag ruleset**:
-   rulesets need a paid GitHub plan, so the `v*.*.*` tag and that trust are the release gate — see
-   [`infrastructure/ci-cd-github-actions.md`](../../infrastructure/ci-cd-github-actions.md). Is that gate
-   enough?
+   (`${AVILA_REPOS_ROOT}/cdk-platform-infra/infra/config/github.py`). Since 2026-12-06 a `release-tags`
+   ruleset lets only the owner create the `v*.*.*` tag. ADR-022 adds the owner's approval in the
+   `production` environment once the production role trusts that environment's subject; until then the
+   tag still deploys at once — see
+   [`infrastructure/ci-cd-github-actions.md`](../../infrastructure/ci-cd-github-actions.md).
 2. The User Pool accepts **phone** as a sign-in alias, but `enable_sms_role=False` and SMS MFA is off, so
    a phone number cannot be verified by SMS; whether phone sign-in is meant for later is not recorded.
 3. The Amplify web ACL differs from [ADR-010](../../decisions/ADR-010-waf-per-entry.md) as drafted (an IP

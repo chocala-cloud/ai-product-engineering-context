@@ -2,7 +2,7 @@
 type: infrastructure
 scope: system-wide
 section_path: arc42/§7-deployment
-last_updated: 2026-12-01
+last_updated: 2026-12-06
 status: needs-review
 tags:
   [
@@ -99,9 +99,10 @@ from the code on 2026-11-20:
 | `Deploy DEV`  | every push to `main`, or by hand from `main` | the tests, then `cdk deploy '<Prefix>*-development' --require-approval destructive`                                                                                | the deploy role, trusted for `refs/heads/main`                  |
 | `Deploy PROD` | a `v*.*.*` tag, or by hand from a tag        | the tests, a diff, then `cdk deploy '<Prefix>*-production' --require-approval destructive`                                                                         | the deploy role, trusted for `refs/tags/v*` pushed by the owner |
 
-- **The gates live in AWS, not in GitHub.** The organisation is on GitHub Free and the repositories are
-  private, so there are no required reviewers, environment variables or deployment branch policies. Each
-  repository's `GithubAccess<Repo>-<env-slug>` stack, deployed locally only, imports the account's
+- **The gates live in AWS, and since 2026-12-06 in GitHub too.** The repositories are public, so GitHub
+  Free gives them rulesets and environment reviewers (see _GitHub settings_ below). Each repository has the
+  environment `production`, with the owner as reviewer, but no job declares it yet: ADR-022 decision 3
+  moves the production role to that subject first. Each repository's `GithubAccess<Repo>-<env-slug>` stack, deployed locally only, imports the account's
   existing GitHub OIDC provider by ARN and creates `github-deploy-<repo>` and `github-diff-<repo>`; their
   trust policies are the gates. No job declares `environment:`, because it would replace `ref:` in the
   OIDC subject; a pre-commit hook rejects it.
@@ -152,16 +153,30 @@ GitHub-side evidence (workflow run logs, the environments' variables and branch 
 
 GitHub-side settings the `web-subscriptions` workflows assume, as recorded in `${AVILA_REPOS_ROOT}/web-subscriptions/infra/README.md`; they are repository settings, not code, and were created by an administrator:
 
-| Setting                     | Value                                                                                                                                                                                                                                                                                                                                                                   |
-| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Environment `development`   | Variables `AWS_REGION`, `AWS_DEPLOY_ROLE_ARN` (the full dev role ARN); no protection rules                                                                                                                                                                                                                                                                              |
-| Environment `production`    | Same variables (prod role); **no required reviewers** (needs GitHub Enterprise for a private repository); deployment branches and tags restricted to tags `v*.*.*` and branch `main` (for manual runs). With write access, this policy is **the production gate** ([`risks/prod-release-gate-is-the-tag-ruleset.md`](../risks/prod-release-gate-is-the-tag-ruleset.md)) |
-| Ruleset `release-tags`      | **Does not exist** — rulesets need GitHub Pro or Team on a private repository (the API answers "Upgrade to GitHub Pro or make this repository public"). Listed for a plan upgrade: tags `v*`, restrict creations, updates and deletions, bypass for repository admins                                                                                                   |
-| Branch protection on `main` | **Does not exist**, for the same reason. Listed for a plan upgrade: required checks `Lint, format & types`, `Unit tests & coverage`, `Build`, `E2E (Playwright)`                                                                                                                                                                                                        |
-| Ruleset on `deploy-prod`    | **None — accepted on 2026-09-27**, and unavailable on the current plan anyway. Any collaborator with write access can move the branch; a prod `RELEASE` job still needs prod AWS credentials, and every tagged release rewrites the branch ([`risks/deploy-prod-branch-unprotected.md`](../risks/deploy-prod-branch-unprotected.md))                                    |
-| `deploy-prod` branch        | Created by the first release run (`v0.1.0`), not by hand                                                                                                                                                                                                                                                                                                                |
+| Setting                   | Value                                                                                                                                                                                                                                                                                                                                            |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Environment `development` | Variables `AWS_REGION`, `AWS_DEPLOY_ROLE_ARN` (the full dev role ARN); no protection rules                                                                                                                                                                                                                                                       |
+| Environment `production`  | Same variables (prod role); **the owner is the required reviewer** and only tags `v*.*.*` may deploy (`main` removed on 2026-12-06), so every production deploy waits for the owner's approval ([ADR-022](../decisions/ADR-022-production-releases-approved-by-the-owner.md))                                                                    |
+| Ruleset `release-tags`    | **Active since 2026-12-06**: tags `v*`; creations, updates and deletions restricted; repository admins bypass, so only the owner creates release tags                                                                                                                                                                                            |
+| Ruleset `main`            | **Active since 2026-12-06**: pull request with one approval (repository admins bypass, through a pull request only), squash or rebase only, linear history, no force push or deletion; required checks `Lint, format & types`, `Unit tests & coverage`, `Build`, `E2E (Playwright)`                                                              |
+| Ruleset on `deploy-prod`  | **None — accepted on 2026-09-27**; possible since the repository went public, not decided. Any collaborator with write access can move the branch; a prod `RELEASE` job still needs prod AWS credentials, and every tagged release rewrites the branch ([`risks/deploy-prod-branch-unprotected.md`](../risks/deploy-prod-branch-unprotected.md)) |
+| `deploy-prod` branch      | Created by the first release run (`v0.1.0`), not by hand                                                                                                                                                                                                                                                                                         |
 
 The Amplify GitHub App must be installed on the organisation for the region and limited to the repository, the organisation must allow deploy keys, and the GitHub token for Amplify (scopes `admin:repo_hook` and `repo`) stored in Secrets Manager per account — all account or organisation prerequisites, not workflow settings. So is the CDK bootstrap: `eu-west-1` for the main stack and, before `waf.enabled` is switched on, `us-east-1` for the WAF stack — a deploy of the wildcard selection fails otherwise ([`infrastructure/aws-accounts-and-environments.md`](../infrastructure/aws-accounts-and-environments.md)).
+
+### GitHub settings of every repository (since 2026-12-06)
+
+Every Chocala repository is public
+([BDR-006](../business-decisions/BDR-006-public-repositories-one-organization-per-product.md)).
+
+| Setting                  | Value                                                                                                                                                                                                                                                                                                            |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Security                 | Private vulnerability reporting, secret scanning with push protection, Dependabot alerts and security updates                                                                                                                                                                                                    |
+| Merges                   | Squash or rebase only; the branch is deleted on merge                                                                                                                                                                                                                                                            |
+| Ruleset `main`           | A pull request with one approval, which repository admins may bypass through a pull request only; linear history; no force push or deletion; the repository's CI checks required. The CDK repositories require `Format, types, architecture, tests, synth`, `CDK diff (development)` and `CDK diff (production)` |
+| Ruleset `release-tags`   | In the four code repositories: only repository admins create, move or delete `v*` tags                                                                                                                                                                                                                           |
+| Environment `production` | In the four code repositories: the owner as required reviewer, `v*.*.*` tags only. Only `web-subscriptions` runs its deploy there today ([ADR-022](../decisions/ADR-022-production-releases-approved-by-the-owner.md))                                                                                           |
+| Organization             | Workflows from pull requests of external contributors wait for approval                                                                                                                                                                                                                                          |
 
 ## Constraints
 
