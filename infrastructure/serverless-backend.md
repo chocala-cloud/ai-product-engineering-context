@@ -2,7 +2,7 @@
 type: infrastructure
 scope: system-wide
 section_path: arc42/§7-deployment
-last_updated: 2026-12-01
+last_updated: 2026-12-07
 status: needs-review
 tags:
   [
@@ -33,6 +33,7 @@ related_docs:
     risks/web-bff-ssm-dependency-cycle.md,
     risks/modulith-and-platform-without-continuous-delivery.md,
     risks/bff-alarms-without-subscriber.md,
+    patterns/lambda-x-ray-active-tracing.md,
   ]
 ---
 
@@ -44,7 +45,9 @@ related_docs:
 > `cdk-platform-infra` `c480078` on 2026-11-20, and from `cdk-bff-subscriptions` `f194fa2` and
 > `cdk-modulith-core` `ff97262` on 2026-11-22 (AVL-17, AVL-23, AVL-45); the deployed state was not re-read
 > from the accounts. On 2026-12-01 (AVL-49) the _Who deploys_ table was corrected from the release
-> workflows of the three CDK repositories. Awaiting a named human's curation (ADR-015). Verify every claim below before relying on it.
+> workflows of the three CDK repositories. On 2026-12-07 (AVL-54) the tracing, the BFF's functions and
+> the observability were updated from `cdk-modulith-core` `49401eb` and `cdk-bff-subscriptions`
+> `42721c5`. Awaiting a named human's curation (ADR-015). Verify every claim below before relying on it.
 
 ## Summary
 
@@ -74,14 +77,15 @@ the tables; the stateless ones can be destroyed and recreated. What each stack o
 
 ### Lambda artifacts
 
-Every function runs Python 3.14 on ARM64 with JSON logs. No CDK bundler is used: each repository builds
+Every function runs Python 3.14 on ARM64 with JSON logs and X-Ray active tracing
+([`patterns/lambda-x-ray-active-tracing.md`](../patterns/lambda-x-ray-active-tracing.md)). No CDK bundler is used: each repository builds
 its zip with its own build script (e.g. `${AVILA_REPOS_ROOT}/cdk-bff-subscriptions/scripts/build_artifact.sh`), installing arm64 `manylinux` wheels for the runtime and
 nothing from its CDK or test dependency groups.
 
-| Repository              | Artifact                                                                                          | Functions                                                                              | Memory  | Tracing |
-| ----------------------- | ------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | ------- | ------- |
-| `cdk-bff-subscriptions` | one, `dist/web/package`, shared by both functions; bytecode precompiled, `boto3` from the runtime | `auth` (the five `/auth/*` routes and `GET /v1/identities/me`), the session authorizer | 1769 MB | X-Ray   |
-| `cdk-modulith-core`     | one per module, `dist/<module>/package`                                                           | `person`: one HTTP function (`POST /v1/people`, `GET /v1/people/me`)                   | 1024 MB | none    |
+| Repository              | Artifact                                                                                               | Functions                                                                                                                                                                                                | Memory  | Tracing        |
+| ----------------------- | ------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- | -------------- |
+| `cdk-bff-subscriptions` | one, `dist/web/package`, shared by its three functions; bytecode precompiled, `boto3` from the runtime | `auth` (the five `/auth/*` routes and `GET /v1/identities/me`), the session authorizer, the origin authorizer (AVL-36: on the five `/auth/*` routes when the platform's origin-verify mode is `enforce`) | 1769 MB | X-Ray          |
+| `cdk-modulith-core`     | one per module, `dist/<module>/package`                                                                | `person`: one HTTP function (`POST /v1/people`, `GET /v1/people/me`)                                                                                                                                     | 1024 MB | X-Ray (AVL-54) |
 
 Each repository has a packaging test that runs its artifact in the arm64 Lambda image, and both CIs run
 it on every change (the modulith's under QEMU). Log
@@ -136,8 +140,13 @@ and the owner deploys that change from a workstation. The workflows are in
   `bff-subscriptions-alarms-<env-slug>`, which has **no subscription in code**
   ([`risks/bff-alarms-without-subscriber.md`](../risks/bff-alarms-without-subscriber.md)); and a dashboard,
   `BffSubscriptionsCloudWatch-<env-slug>`, with a Logs Insights table of cold starts (AVL-10).
-- **`cdk-modulith-core`**: logs and a dashboard, `ModulithCoreCloudWatch-<env-slug>` (AVL-32); no X-Ray
-  and no alarms yet, deferred by the owner's re-scope of AVL-32.
+- **`cdk-modulith-core`**: X-Ray on every function since AVL-54; logs and a dashboard,
+  `ModulithCoreCloudWatch-<env-slug>` (AVL-32); no alarms yet, deferred by the owner's re-scope of AVL-32.
+- **Reading traces.** In CloudWatch → Traces or Trace Map, in each environment's own account. X-Ray
+  samples invocations, and a trace starts at the Lambda function: the HTTP APIs, CloudFront and Amplify
+  Hosting add no segments. It shows the Lambda service's time, not the DynamoDB, Secrets Manager or
+  Cognito calls inside the function; instrumenting those is evaluated in AVL-55. The rule and its limits
+  are in [`patterns/lambda-x-ray-active-tracing.md`](../patterns/lambda-x-ray-active-tracing.md).
 
 ## Configuration
 

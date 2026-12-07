@@ -2,7 +2,7 @@
 type: reference
 scope: repo:cdk-modulith-core
 section_path: arc42/§5-building-blocks
-last_updated: 2026-12-04
+last_updated: 2026-12-07
 status: needs-review
 tags:
   [
@@ -23,6 +23,7 @@ related_docs:
     flows/onboarding.md,
     infrastructure/serverless-backend.md,
     patterns/communication-across-boundaries.md,
+    patterns/lambda-x-ray-active-tracing.md,
     decisions/ADR-017-function-granularity-and-cross-boundary-communication.md,
     methodology/ADR-026-per-repo-architecture-view.md,
   ]
@@ -32,7 +33,8 @@ related_docs:
 
 > `status` is `needs-review`: AI-drafted from the merged code for AVL-5 on 2026-11-17, updated from the
 > merged code for AVL-20, AVL-21, AVL-24 and AVL-32 on 2026-11-20 (`main` at `bc81d90`), and from the merged
-> code for AVL-23 and AVL-45 on 2026-11-22 (`main` at `ff97262`); awaiting a named human's curation
+> code for AVL-23 and AVL-45 on 2026-11-22 (`main` at `ff97262`), and for AVL-54 on 2026-12-07 (`main` at
+> `0405a43`); awaiting a named human's curation
 > (ADR-015). Verify every claim below before relying on it.
 
 The internal building blocks of the domain-services repository (arc42 §5, C4 Component level): a modular
@@ -60,12 +62,12 @@ Commands and conventions are in [`repos/cdk-modulith-core/CONTEXT.md`](CONTEXT.m
 
 ## How the parts relate
 
-| Stack                                 | Owns                                                                                                                                                                               |
-| ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ModulithCorePersonData-<env-slug>`   | the `persons` table (key `personId`, no stream since AVL-21)                                                                                                                       |
-| `ModulithCorePerson-<env-slug>`       | the person HTTP function and its routes on the BFF's web API, `POST /v1/people` and `GET /v1/people/me` (AVL-45), each with its own integration                                    |
-| `ModulithCoreCloudWatch-<env-slug>`   | the dashboard `modulith-core-<env-slug>`: errors, duration, invocations and concurrency of every function the module stacks expose (AVL-32), the person function only since AVL-23 |
-| `GithubAccessModulithCore-<env-slug>` | the GitHub Actions deploy and diff roles, on the account's existing OIDC provider; deployed locally only (AVL-24)                                                                  |
+| Stack                                 | Owns                                                                                                                                                                                 |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `ModulithCorePersonData-<env-slug>`   | the `persons` table (key `personId`, no stream since AVL-21)                                                                                                                         |
+| `ModulithCorePerson-<env-slug>`       | the person HTTP function, with X-Ray active tracing (AVL-54), and its routes on the BFF's web API, `POST /v1/people` and `GET /v1/people/me` (AVL-45), each with its own integration |
+| `ModulithCoreCloudWatch-<env-slug>`   | the dashboard `modulith-core-<env-slug>`: errors, duration, invocations and concurrency of every function the module stacks expose (AVL-32), the person function only since AVL-23   |
+| `GithubAccessModulithCore-<env-slug>` | the GitHub Actions deploy and diff roles, on the account's existing OIDC provider; deployed locally only (AVL-24)                                                                    |
 
 **Creating a person** (AVL-21). `POST /v1/people` puts the person on the `personId` derived from the
 caller's `identityId`, with `attribute_not_exists(personId)`. A repeated or concurrent request reads the
