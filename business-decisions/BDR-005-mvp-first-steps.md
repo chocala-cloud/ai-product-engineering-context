@@ -82,8 +82,8 @@ related_docs:
 > - **only a person's first organization is free**; every other is paid, per person (decision 8);
 > - **one member per person**: an invitation creates the invitee's account, so the same email is always the
 >   same person (decision 4);
-> - the free plan's people are **open again**: the agreements of 2026-12-09 set 5, this record says 3
->   (open item 2).
+> - the free plan has **five people**, the creator included, confirmed by the author the same day
+>   (decision 8; it said three since 2026-11-21).
 
 ## Context
 
@@ -202,8 +202,8 @@ a sports team, a group of friends or a small community can recognise each other 
 
 8. **Plans in the MVP.** Every organization is on the free plan of
    [BDR-003](BDR-003-plans-priced-per-person.md), the entry plan, with these numbers (decided 2026-11-21,
-   replacing the 5 people and 20 kudos of 2026-11-17):
-   - **at most three people** in the organization, the person who created it included;
+   replacing the 5 people and 20 kudos of 2026-11-17; the people set back to five on 2026-12-11):
+   - **at most five people** in the organization, the person who created it included;
    - **ten kudos per person a month**, high fives included
      ([BDR-001](BDR-001-kudos-recognition-rules.md) rule 7). It is the default quota and the most the
      organization can set;
@@ -339,7 +339,7 @@ a sports team, a group of friends or a small community can recognise each other 
   tour is running.
 - Checking slug availability as the person types needs a rate-limited lookup.
 - Bulk import is a paid-plan capability (decided 2026-11-22), so the free plan never sends invitations
-  that its three-person limit could not accept.
+  that its five-person limit could not accept.
 - A kudo given with a team value updates two rankings by value: the team value's and that of the
   organization value it is aligned with.
 
@@ -352,7 +352,7 @@ a sports team, a group of friends or a small community can recognise each other 
 - No email reaches a member created during the tour until the person confirms it at the end.
 - Kudos given during the product tour consume no quota. No other exception to the quota exists.
 - In the MVP every organization is on the free plan.
-- The free plan allows at most three people and ten kudos per person a month. Kudos not given in a month
+- The free plan allows at most five people and ten kudos per person a month. Kudos not given in a month
   are lost. The free plan does not expire. It allows one team and no bulk import. Only a person's first
   organization is on it.
 - An organization has at most one member per email. Adding again an invited member who has not joined
@@ -370,9 +370,8 @@ a sports team, a group of friends or a small community can recognise each other 
 1. **How a paying organization limits kudos per team**, beside the per-member quota of
    [BDR-001](BDR-001-kudos-recognition-rules.md) rule 5. Decided in a revision of
    [BDR-003](BDR-003-plans-priced-per-person.md); it does not block the MVP.
-2. **The free plan's people: 3 or 5** (added 2026-12-11). This record says three since 2026-11-21; the
-   agreements of 2026-12-09 in the AVL-30 plan say five. The number is written in the plan catalogue, so
-   it must be settled before the subscriptions module ships.
+2. ~~The free plan's people: 3 or 5~~ — decided on 2026-12-11: **five**, the creator included
+   (decision 8).
 3. **What a person sees when they create a second organization in the first stage** (added 2026-12-11),
    while there is no payment flow: the creation answers `403`, and the screen has to say why.
 

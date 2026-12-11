@@ -216,12 +216,17 @@ without one.
 2. **Where the custom-message trigger lives.** The user pool belongs to `cdk-platform-infra`; the message's
    content belongs to the organizations module. A trigger deployed by the platform must not wait for the
    modulith's deploy.
-3. **The cleanup of accounts nobody used** (decision 7): a scheduled job or a reaction to an expired
+3. **The cleanup of accounts nobody used** (decision 7), deferred by the author on 2026-12-11: it is
+   defined later and does not block the first invitations. A scheduled job or a reaction to an expired
    invitation.
 4. **Cognito's own email outside SES**, where an environment keeps it, is limited per day
    ([`risks/cognito-default-email-limit.md`](../risks/cognito-default-email-limit.md)).
-5. **How the `auth` library reaches `cdk-modulith-core`.** It lives in `cdk-bff-subscriptions`, so another
-   repository imports it as a pinned, versioned dependency
+5. **How the `auth` library reaches `cdk-modulith-core`.** The library does not exist yet (confirmed by
+   the author on 2026-12-11). Today `auth` is a workspace module of `cdk-bff-subscriptions`
+   (`${AVILA_REPOS_ROOT}/cdk-bff-subscriptions/modules/auth/pyproject.toml`), whose internal client
+   (`${AVILA_REPOS_ROOT}/cdk-bff-subscriptions/modules/auth/src/bff_subscriptions/auth/adapter/inbound/internal/identity_internal_client.py`)
+   is used only inside that repository. Making it a library is a ticket of its own, before the
+   invitations ticket. Another repository then imports it as a pinned, versioned dependency
    ([ADR-017](ADR-017-function-granularity-and-cross-boundary-communication.md) decision 6j). Where it is
    published, and how the `identities` table's ARN and the pool's id reach the organizations module (SSM,
    [ADR-002](ADR-002-cross-repo-contracts-via-ssm-parameter-store.md)), are settled with the first

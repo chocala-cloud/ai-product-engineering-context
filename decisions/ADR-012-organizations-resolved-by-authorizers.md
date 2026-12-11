@@ -179,7 +179,8 @@ related_docs:
 >   before they sign in (decisions 1, 2, 3, 5, 6, 11 and 15).
 > - **The slug has a life of its own**: an organization may change it, and deleting the organization
 >   releases it. `organizationSlugs` keeps each slug's status, and the authorizers keep it in memory for
->   minutes only (decisions 4, 5 and 6). How long a released slug stays reserved is open item 8.
+>   minutes only (decisions 4, 5 and 6). A released slug stays reserved for **5 days**, set by the author
+>   the same day; whether it redirects meanwhile is open item 8.
 > - **The caller's organizations are `GET /v1/people/me/organizations`** (it was `/v1/me/memberships`),
 >   served by the organizations module (decision 4).
 > - **The slug check `GET /v1/organizations/slugs/{slug}` reveals that a slug exists**, accepted because a
@@ -287,7 +288,8 @@ Nothing of this exists as code on 2026-09-29: `cdk-bff-subscriptions`, `svc-iden
    taken slug answers `409`. _Since 2026-12-11_ the slug has a **life of its own**: an organization may
    change it, and deleting the organization releases it. Each is one transaction — the new slug written
    `active` under `attribute_not_exists`, the old one marked `retired` with `retiredAt` and a `ttl` that
-   frees it when its reservation ends (open item 8), and the organization updated. While `orgId` is a ULID
+   frees it when its reservation ends, **5 days** after `retiredAt` (decided 2026-12-11), and the
+   organization updated. While `orgId` is a ULID
    and the slug can change, only an item keyed by the slug keeps it unique. `GET /v1/organizations/slugs/{slug}`
    tells the creation screen whether a slug is free and suggests others, so it reveals that a slug exists;
    that is accepted, since a slug is public in every URL, and the web API's stage throttles the route.
@@ -726,8 +728,8 @@ Nothing of this exists as code on 2026-09-29: `cdk-bff-subscriptions`, `svc-iden
   confirms it.
 - Adding someone already on the roster finds their member: an `invited` member is sent the invitation
   again with a new token that supersedes the previous one; a member who joined receives nothing.
-- A slug is unique through its `organizationSlugs` item. A changed or released slug stays `retired` until
-  its reservation ends, and the authorizers resolve only `active` slugs.
+- A slug is unique through its `organizationSlugs` item. A changed or released slug stays `retired` for
+  5 days, until its `ttl`, and the authorizers resolve only `active` slugs.
 - An organization's people limit is its `maxPeople`, copied from `subscription.changed`; a join fails
   while it is missing.
 - Only a subscriber's first organization is free, enforced by `subscriberCounters` in the creation's
@@ -768,8 +770,9 @@ Nothing of this exists as code on 2026-09-29: `cdk-bff-subscriptions`, `svc-iden
    write path. The author asked to defer the discussion; nothing in v1 depends on it.
 7. ~~A limit on resends~~ — decided on 2026-11-23: 24 hours after the member's last invitation
    (decision 11).
-8. **How long a released slug stays reserved** (added 2026-12-11), and whether the old slug redirects to
-   the organization's new one meanwhile, so that nobody else receives its links (decision 4).
+8. **Whether a released slug redirects** to the organization's new one while it stays reserved, so that
+   nobody else receives its links (decision 4; added 2026-12-11). How long it stays reserved was decided
+   the same day: 5 days.
 
 ## Next Steps
 

@@ -159,8 +159,10 @@ local read model. The use case does not.
 **Enforcement.** The BFF's `${AVILA_REPOS_ROOT}/cdk-bff-subscriptions/.importlinter` keeps the caller out of the callee's `domain` and outbound
 adapters, and allows only the import from the caller's `adapter.outbound.internal` to the callee's
 `adapter.inbound.internal`. `${AVILA_REPOS_ROOT}/cdk-modulith-core/.importlinter` today holds an
-`independence` contract that forbids any import between modules; the first in-process call there (the
-organizations module reading the caller's person, AVL-30) replaces it with the same pair of contracts.
+`independence` contract that forbids any import between modules. The first in-process call there (the
+organizations module reading the caller's person, AVL-30) keeps that contract and ignores exactly two
+edges: the caller's `adapter.outbound.internal` to the callee's `adapter.inbound.internal`, and the
+caller's `lambdas` to the callee's `config`, which builds the client (planned 2026-12-11).
 
 ### Data ownership
 

@@ -287,13 +287,16 @@ avoided because the free tier and the entitlements live in the platform, not in 
    free plan has 5 people and 20 kudos a month, and the one paid plan costs €1 (or $1) per person and
    month, billed per active member (so only the free plan caps people). _Lowered on 2026-11-21_ by
    [BDR-005](../business-decisions/BDR-005-mvp-first-steps.md) decision 8: the free plan has **3 people
-   and 10 kudos a month**, so its resolved entitlements are a people limit of 3 and a kudos cap of 10. Still open: the definition of
+   and 10 kudos a month**, so its resolved entitlements are a people limit of 3 and a kudos cap of 10.
+   _Set back on 2026-12-11_ by the author: the free plan has **5 people**, so its people limit is 5; the
+   kudos cap stays 10. Still open: the definition of
    an active member ([BDR-003](../business-decisions/BDR-003-plans-priced-per-person.md) open item 1),
    how activity is recorded and reported to the engine (a usage meter at month end is the likely shape),
    and when a plan change takes effect.
 5. From BDR-002: who attaches a company to its holding's billing account and whether it can leave it.
-6. **The free plan's people** (added 2026-12-11): the agreements of 2026-12-09 set 5, while BDR-003 and
-   BDR-005 say 3 since 2026-11-21. The author has to confirm the number before the catalogue is written.
+6. ~~The free plan's people~~ — decided on 2026-12-11: **5**, the creator included
+   ([BDR-003](../business-decisions/BDR-003-plans-priced-per-person.md) decision 1), so the catalogue
+   writes a people limit of 5.
 7. **The engine's flow** (added 2026-12-11): creating the subscription in the engine first, with the
    first invoice as the first payment, is recommended and not decided; and whether a paid organization
    may return to the free plan, or is suspended when it stops paying. A subscriber never holds two free
