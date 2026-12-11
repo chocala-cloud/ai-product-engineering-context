@@ -2,7 +2,7 @@
 type: pattern
 scope: system-wide
 section_path: arc42/§8-crosscutting
-last_updated: 2026-11-17
+last_updated: 2026-12-11
 status: needs-review
 tags:
   [
@@ -60,7 +60,7 @@ synchronously. Decided in
 | Where the two sides live                        | The user waits | Use                                                                                                                                                                                                                                 |
 | ----------------------------------------------- | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Same module, same function                      | Yes            | One **conditional write**, or a **`TransactWriteItems`**: up to 100 actions across tables of one account and Region, all or nothing, at twice the write capacity; `ClientRequestToken` makes a retry idempotent                     |
-| Different modules, same function                | Yes            | An **in-process call** to the other module's `api.py` facade, through an outbound port (below)                                                                                                                                      |
+| Different modules, same function                | Yes            | An **in-process call** to the other module's internal client, through the caller's outbound port (below)                                                                                                                            |
 | Different functions or repositories             | Yes            | **Restructure first**: move the data's ownership, derive identifiers, or merge the modules. If a need remains, an **HTTP call to the owner's route**, with a timeout and an idempotency key. Never `lambda:InvokeFunction` and wait |
 | A multi-step process with waits or compensation | Long or no     | **Step Functions Standard** (callbacks with `.waitForTaskToken`, up to a year, billed per state transition, idle waits free) or **Lambda durable functions** (code-first, checkpointed, waits up to a year without compute)         |
 | A short, idempotent synchronous orchestration   | Yes            | **Step Functions Express**, synchronous: up to 5 minutes, no callbacks, at-least-once steps                                                                                                                                         |
@@ -109,7 +109,9 @@ so none of these cases calls another module synchronously.
     when the plan changes**, never by calling subscriptions on the hot path:
     - kudos keeps `planCap` and bounds the quota by it;
     - organizations keeps the people limit and accepts an invitation in a transaction that checks its
-      member counter against it.
+      member counter against it. Until the first `subscription.changed` arrives there is no limit to
+      check, so the join fails rather than assuming the free plan (since 2026-12-11). A consumer applies an
+      event only when its version is newer than the one it holds, because events can arrive out of order.
   - **The local copy is in the consumer's table.** Organization or kudos settings are never copied into
     the subscription.
 - **A grace period after a failed payment** (wait, notify, restrict, suspend). It is owned by
@@ -129,62 +131,54 @@ so none of these cases calls another module synchronously.
 
 ### Module boundaries are kept in code, not in infrastructure
 
-Inside a function that hosts several modules, a module calls another **only through the callee's public
-facade**. That facade is a module `api.py` exposing plain functions and immutable view types.
+Inside a function that hosts several modules, a module calls another **only through the callee's internal
+client** (revised 2026-12-11; until then this pattern named an `api.py` facade that no repository built).
+It is the convention `cdk-bff-subscriptions` already follows, where the `web` module reaches `auth`:
 
-- **The caller** reaches it through one of **its own outbound ports**, implemented by an outbound adapter.
-  Its use cases never know whether the other side is in-process, over HTTP or a read model.
-- **The facade** delegates to the callee's **inbound port**, its use case.
+- **The callee** exposes an inbound adapter under `adapter/inbound/internal/`, an internal client that
+  delegates to its **inbound port**, its use case, and returns plain values. In the BFF it is
+  `${AVILA_REPOS_ROOT}/cdk-bff-subscriptions/modules/auth/src/bff_subscriptions/auth/adapter/inbound/internal/identity_internal_client.py`.
+- **The callee's `config/`** builds that client with its dependencies
+  (`${AVILA_REPOS_ROOT}/cdk-bff-subscriptions/modules/auth/src/bff_subscriptions/auth/config/identity_internal_client_config.py`).
+- **The caller** reaches it through one of **its own outbound ports**, implemented by an adapter under its
+  `adapter/outbound/internal/`
+  (`${AVILA_REPOS_ROOT}/cdk-bff-subscriptions/modules/web/src/bff_subscriptions/web/adapter/outbound/internal/internal_identity_client.py`). Its
+  use cases never know whether the other side is in-process, over HTTP or a read model.
+- **Only the caller's handlers wire it**: the Lambda entry point takes the client from the callee's
+  `config/` and hands it to the caller's adapter.
 
 The caller never imports:
 
-- the callee's **HTTP handler or controller**, which is transport code parsing API Gateway events;
-- the callee's **repository**, nor touches its **tables**.
+- the callee's **domain** (its model, ports and use cases) or its **outbound adapters**, its repository
+  and tables included;
+- the callee's **HTTP handler or controller**, which is transport code parsing API Gateway events.
 
-```python
-# modules/catalog/src/modulith_core/catalog/api.py — the only importable surface of `catalog`
-@dataclass(frozen=True, slots=True)
-class PlanLimitsView:
-    plan: str
-    max_members: int
+If the modules later live in separate functions, only the caller's adapter changes: an HTTP client, or a
+local read model. The use case does not.
 
-def get_plan_limits(plan: str) -> PlanLimitsView | None:
-    return _get_plan_limits_port().handle(plan)  # the callee's inbound port (use case)
-
-# modules/subscription/.../adapter/outbound/catalog/in_process_plan_catalog.py — implements subscription's port
-from modulith_core.catalog import api as catalog
-
-class InProcessPlanCatalog(PlanCatalog):
-    def limits_for(self, plan: str) -> PlanLimits | None:
-        view = catalog.get_plan_limits(plan)
-        return None if view is None else PlanLimits(plan=view.plan, max_members=view.max_members)
-```
-
-If the modules later live in separate functions, only the adapter changes: an HTTP client, or a local read
-model. The use case does not.
-
-**Enforcement.** `${AVILA_REPOS_ROOT}/cdk-modulith-core/.importlinter` today holds an `independence`
-contract that forbids any import between modules. When the first in-process call is needed, replace it
-with:
-
-- a `forbidden` contract that keeps every module out of the others' `domain`, `adapter` and `lambdas`
-  packages, leaving `api` open;
-- a contract that keeps `modulith_core.<caller>.domain` from importing other modules at all;
-- the dependency on the callee's package, declared in the caller's `pyproject.toml`.
+**Enforcement.** The BFF's `${AVILA_REPOS_ROOT}/cdk-bff-subscriptions/.importlinter` keeps the caller out of the callee's `domain` and outbound
+adapters, and allows only the import from the caller's `adapter.outbound.internal` to the callee's
+`adapter.inbound.internal`. `${AVILA_REPOS_ROOT}/cdk-modulith-core/.importlinter` today holds an
+`independence` contract that forbids any import between modules; the first in-process call there (the
+organizations module reading the caller's person, AVL-30) replaces it with the same pair of contracts.
 
 ### Data ownership
 
 - A module or service **writes only its own tables**.
-- It **reads another's only for the authorization lookups an authorizer needs**, such as `memberships`.
+- It **reads another's only for the authorization lookups an authorizer needs**, such as `memberships`,
+  or for a read listed under Exceptions below.
   The owner publishes those tables' ARNs in SSM, and the key schema is then a published contract.
-- Any other need for another owner's data uses its facade, its HTTP route, or a read model fed by its
-  events.
+- Any other need for another owner's data uses its internal client, its HTTP route, or a read model fed
+  by its events.
 
 ### Events
 
 - **Source.** A domain event leaves through the owning table's **DynamoDB stream** and an **EventBridge
   Pipe** to the platform bus. The stream only emits what was committed, so it is the outbox for free.
-- **Envelope.** Every event carries `id`, `type`, `version`, `occurredAt`, `orgId` and `correlationId`.
+- **Envelope.** Every event carries `id`, `type`, `version`, `occurredAt`, `orgId` and `correlationId`,
+  and its own fields in `data`, identifiers only.
+- **Where the Pipe lives.** In the owning module's data stack, next to its table, so the stream's ARN never
+  leaves that stack.
   - `orgId` gives tenant isolation and the real-time channel to publish on.
   - `version` lets the event change shape without breaking consumers.
 - **Delivery is at least once,** so every consumer is idempotent (the
@@ -213,8 +207,29 @@ This gets its own ADR with the first real-time screen.
 
 ## Exceptions
 
-None recorded yet. Any synchronous call between two functions that survives must be listed here with its
-reason.
+Any synchronous call between two functions that survives, and any read of another owner's table beyond an
+authorizer's lookups, must be listed here with its reason.
+
+- **`svc-kudos` reads `members` of `svc-organizations`**
+  ([ADR-015](../decisions/ADR-015-kudos-service-and-tables.md) decision 3). Recorded on 2026-11-22 (AVL-46).
+  - **Why.** Sending a kudo must see, in the same request, whether each recipient is a member, its status,
+    its teams and whether the product tour holds it, including a member created a moment before. A read
+    model fed by events would lag behind the tour, and a call to organizations' route would add a function
+    in series.
+  - **How it stays contained.** The read is a `BatchGetItem` through the table ARN that `svc-organizations`
+    publishes in SSM, with a grant for `GetItem` and `BatchGetItem` only. The attributes kudos reads
+    (`status`, `teamIds`, `held`) are a published contract that a test in organizations pins.
+  - **How it can be undone.** Kudos reaches them through an outbound port of its own, so a read model can
+    replace the adapter without changing the use case.
+  - **Sources** (the AVL-46 research of 2026-11-22): AWS Compute blog —
+    [Operating Lambda: anti-patterns in event-driven architectures, part 3](https://aws.amazon.com/blogs/compute/operating-lambda-anti-patterns-in-event-driven-architectures-part-3);
+    Prescriptive Guidance —
+    [orchestration](https://docs.aws.amazon.com/prescriptive-guidance/latest/modernization-integrating-microservices/orchestration.html);
+    Lambda developer guide —
+    [Orchestrating Lambda functions with Step Functions](https://docs.aws.amazon.com/lambda/latest/dg/with-step-functions.html).
+    They weigh the read against a call to organizations' route, a read model fed by events, a
+    synchronous Express workflow and merging the modules, which [`flows/send-kudos.md`](../flows/send-kudos.md)
+    step 3 takes as given.
 
 ## Related Decisions
 

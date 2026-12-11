@@ -2,7 +2,7 @@
 type: bdr
 scope: business
 section_path: business-decisions
-last_updated: 2026-10-05
+last_updated: 2026-12-11
 status: proposed
 tags:
   [
@@ -35,11 +35,25 @@ related_docs:
 # BDR-002: Three roles — company admin, intranet admin, member — and the billing account as the entity that pays, one per company by default and shared by a holding
 
 **Status:** Proposed
-**Date:** 2026-10-05
+**Date:** 2026-10-05 (revised 2026-12-11)
 **Supersedes:** —
 
 > AI-drafted on 2026-10-05 from the author's answers of that day. A named human must own this record —
 > verify every rule below — before it is accepted (ADR-015). No code exists.
+>
+> **Revised on 2026-12-11 for AVL-30 and AVL-46** (still `proposed`), from the agreements of 2026-12-09
+> in the AVL-30 plan and the author's decisions of 2026-12-11:
+>
+> - **The paying party is the subscriber**, abstract, with two kinds: an _individual_ (a person paying for
+>   themself) and a _legal entity_ (a company or any legal person, with its legal representative). An
+>   organization belongs to exactly one subscriber (decisions 5 to 7; [ADR-014](../decisions/ADR-014-subscriptions-and-billing-boundary.md) decision 8).
+> - **A legal entity is modelled** (decision 7), so Alternative B is no longer rejected: its own record
+>   holds what an individual does not have, and its legal representative is a person.
+> - **Creating an organization is always free and personal**: it belongs to its creator's individual
+>   subscriber, and only that subscriber's first organization is free. A legal entity appears at the first
+>   payment (decision 5).
+>
+> AI-drafted from the agreements and the author's decisions; verify before relying on it (ADR-015).
 
 ## Context
 
@@ -71,14 +85,22 @@ holding that pays for its companies.
 4. **One site.** Every role uses the same application; it shows more according to the role, and the
    backend authorises every request by role (Cedar). The platform's own back-office for Avila Labs staff
    stays separate (ADR-012).
-5. **The entity that pays is the billing account.** It stands for the paying legal entity; its legal and
-   tax data are collected by the payment engine at checkout, as already decided. A billing account is
-   created when an organization first moves to a paid plan, by a company admin.
-6. **One billing account per company by default; a holding's account may pay for its companies.**
-   Subscriptions stay **one per company**, each with its own plan; when a holding pays for several, their
-   subscriptions are all charged to the holding's billing account (consolidated billing).
-7. **The legal representative is not modelled yet.** Whoever completes the checkout acts for the paying
-   entity.
+5. **The entity that pays is the subscriber** (revised 2026-12-11; until then it was the billing
+   account). A subscriber is an _individual_ — a person, for the organizations they create — or a _legal
+   entity_. Creating an organization is always free and personal: it belongs to its creator's individual
+   subscriber, and only that subscriber's first organization is free. "Personally or as a legal entity"
+   is asked at the first payment, so paying for an organization may move it to a new legal entity, and a
+   new paid organization is created with its subscriber chosen first. A billing account is the
+   subscriber's account with the payment engine, created at its first payment.
+6. **One billing account per subscriber; it pays for all of that subscriber's organizations.**
+   Subscriptions stay **one per organization**, each with its own plan; a legal entity paying for three
+   organizations has three subscriptions and one billing account (consolidated billing). _Revised on
+   2026-12-11:_ this replaces "one billing account per company, and a holding's may pay for its
+   companies"; a holding is one more organization of its subscriber.
+7. **A legal entity has a legal representative** (revised 2026-12-11; until then the representative was
+   not modelled). The representative is a person, and they and the people they assign may create
+   organizations on the legal entity's account and pay for them. A person may represent several legal
+   entities, and holds one individual subscriber besides.
 8. **The billing account records who accepted the terms, and when**: the `personId` of the org admin
    who completed the checkout and the moment, as the proof of acceptance on behalf of the paying entity.
 
@@ -98,8 +120,11 @@ holding that pays for its companies.
   the organization and the billing account.
 - **Pros:** Explicit modelling of who contracts.
 - **Cons:** Duplicates what the payment engine already collects; a third concept to keep in sync.
-- **Rejected because:** The billing account already is the paying entity; a separate record waits until a
-  contract or a legal representative needs it.
+- **Rejected because (2026-10-05):** The billing account already is the paying entity; a separate record
+  waits until a contract or a legal representative needs it.
+- **Revisited on 2026-12-11:** adopted. A legal entity needs a representative and data an individual does
+  not have, so it has its own record ([ADR-014](../decisions/ADR-014-subscriptions-and-billing-boundary.md) decision 8); the payment engine still collects what it needs
+  for its invoices.
 
 ### Alternative C: Independent admin roles (company admin does not include intranet admin)
 
@@ -120,8 +145,8 @@ holding that pays for its companies.
 
 ### Negative
 
-- The proof of acceptance names the person who completed the checkout, not a legal representative, until
-  one is modelled.
+- The proof of acceptance names the person who completed the checkout; for a legal entity it is its
+  representative or someone they assigned.
 - Consolidated billing needs the payment engine to hold several subscriptions under one customer.
 
 ### Constraints Introduced
@@ -133,16 +158,20 @@ holding that pays for its companies.
 - Only an `org_admin` changes roles, the plan or billing; only an `org_admin` or an
   `member_admin` invites and administers the kudos context.
 - The billing account records the `personId` that accepted the terms and when.
-- Every organization has its own subscription; a billing account may pay for several organizations, the
-  one that opened it or the companies of the holding that opened it.
+- Every organization has its own subscription and belongs to exactly one subscriber, an individual or a
+  legal entity; a subscriber's billing account pays for all of its organizations.
+- Creating an organization is free and personal; only an individual subscriber's first organization is
+  free, and a legal entity exists only once it pays.
 
 ## Open items before acceptance
 
 1. ~~The machine names of the roles~~ — decided on 2026-10-05: `org_admin` (company admin),
    `member_admin` (intranet admin), `member`.
 2. ~~A record of who accepted the terms~~ — decided on 2026-10-05 (decision 8).
-3. Who attaches a company to its holding's billing account, and whether a company can leave it.
-4. The legal representative: whether, when and where it is ever modelled.
+3. Who moves an organization to another subscriber (a legal entity paying for it), and whether it can
+   leave it.
+4. ~~The legal representative~~ — decided on 2026-12-11: a legal entity has one, a person (decision 7).
+   Still open: how the representative assigns other people, and what those people may do.
 
 ## Realized By (Architecture Decisions)
 

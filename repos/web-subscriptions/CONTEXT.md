@@ -195,8 +195,9 @@ that needs a build script must be approved with `pnpm approve-builds` (it lands 
   `__Host-avl-login` cookie with the PKCE state — both set by `lambda-auth` through the proxy
   ([ADR-003](../../decisions/ADR-003-authenticate-with-cognito-managed-login.md)). _Target:_ every `/api/v1/*` call
   will also carry the `X-Org` header naming the organization it acts on, and the app's routes will be
-  organization-scoped (`/t/<org>/…` in the author's note; the segment name is an open item of
-  [ADR-012](../../decisions/ADR-012-organizations-resolved-by-authorizers.md)).
+  organization-scoped under `/org/<slug>/…`
+  ([ADR-012](../../decisions/ADR-012-organizations-resolved-by-authorizers.md) decision 4, decided
+  2026-11-22).
 - **Authentication — the BFF design, implemented in AVL-5.** Amazon Cognito managed
   login renders sign-in — never headless, the app never sees a password. The app itself does **not**
   complete the OAuth 2.0 flow: its session middleware (`${AVILA_REPOS_ROOT}/web-subscriptions/apps/subscriptions/src/middleware.ts` —

@@ -2,7 +2,7 @@
 type: integration
 scope: system-wide
 section_path: arc42/§3-context
-last_updated: 2026-11-22
+last_updated: 2026-12-11
 status: needs-review
 tags:
   [
@@ -112,6 +112,13 @@ OAuth 2.0 / OIDC endpoints of the managed-login domain (`https://auth.<zone>`, o
 | `/.well-known/jwks.json` | GET    | Signing keys to validate tokens — used by `lambda-auth` to verify the ID token at the callback and on `POST /auth/refresh`, and by the session authorizer on each hourly revalidation (AVL-17); later by the public API's authorizer | not recorded |
 
 Authoritative contract: Amazon Cognito's user-pool OIDC endpoints documentation (referenced, not copied).
+
+**Target, agreed on 2026-12-11** ([ADR-023](../decisions/ADR-023-members-are-persons-and-invitations-provision-the-identity.md)): the organizations module will also call the user-pool
+administrative API through the shared `auth` library when it invites someone — find the user by email,
+create it with the email verified and no message (`AdminCreateUser` with the message suppressed), and
+resend the invitation with a new temporary password when it is sent. A custom-message trigger builds that
+invitation with our link, the language, the organization and the inviter, received as client metadata.
+Where the trigger is deployed, and the quotas of user creation, are open items of ADR-023.
 
 ## Data Mapping
 

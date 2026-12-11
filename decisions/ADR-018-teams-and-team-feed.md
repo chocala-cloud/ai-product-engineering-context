@@ -2,10 +2,22 @@
 type: adr
 scope: system-wide
 section_path: arc42/§9-decisions
-last_updated: 2026-11-21
+last_updated: 2026-12-11
 status: proposed
 authors: []
-tags: [teams, members, organizations, kudos, feed, values, dynamodb, streams]
+tags:
+  [
+    teams,
+    members,
+    organizations,
+    kudos,
+    feed,
+    values,
+    dynamodb,
+    streams,
+    free-plan,
+    limits,
+  ]
 related_docs:
   [
     business-decisions/BDR-005-mvp-first-steps.md,
@@ -15,13 +27,14 @@ related_docs:
     decisions/ADR-015-kudos-service-and-tables.md,
     decisions/ADR-017-function-granularity-and-cross-boundary-communication.md,
     patterns/dynamodb-table-per-entity.md,
+    decisions/ADR-014-subscriptions-and-billing-boundary.md,
   ]
 ---
 
 # ADR-018: Teams group members inside an organization; a kudo records its recipient's teams when given, and each team's feed is indexed from the kudos stream
 
 **Status:** Proposed
-**Date:** 2026-11-21
+**Date:** 2026-11-21 (revised 2026-11-22 and 2026-12-11)
 **Authors:** _to be named before acceptance_
 **Supersedes:** —
 
@@ -29,6 +42,21 @@ related_docs:
 > and 9, and from the author's choice that members are known by a `memberId`
 > ([ADR-012](ADR-012-organizations-resolved-by-authorizers.md) decision 15). A named human must own this
 > record — verify every claim and fill **Authors** — before it is accepted (ADR-015). No code exists.
+>
+> **Revised on 2026-11-22 for AVL-46** (still `proposed`), from the author's answer that day: **on the
+> free plan an organization has one team** (decision 7; open item 2 closed). More teams belong to the paid
+> plan ([BDR-005](../business-decisions/BDR-005-mvp-first-steps.md) decision 8, revised that day).
+>
+> **Revised on 2026-12-11 for AVL-46** (still `proposed`), from the author's decisions of 2026-12-10 and
+> 2026-12-11:
+>
+> - **Members are persons** ([ADR-023](ADR-023-members-are-persons-and-invitations-provision-the-identity.md)): `teamMembers` is keyed by the member's `personId`, and the routes name
+>   it (decisions 1 and 2).
+> - **The teams limit arrives with the plan**: the subscriptions module ships before teams, so the limit is
+>   the organization's copy from `subscription.changed`, like the people limit, and no static default is
+>   kept (decision 7).
+>
+> AI-drafted from the author's decisions; verify before relying on it (ADR-015).
 
 ## Overview
 
@@ -51,7 +79,7 @@ they never limit who can be recognised.
 - on the paid plan, teams define values aligned with organization values (decision 9).
 
 [ADR-012](ADR-012-organizations-resolved-by-authorizers.md) knows organizations, members (by `memberId`
-since 2026-11-21) and memberships; [ADR-015](ADR-015-kudos-service-and-tables.md) indexes kudos by
+from 2026-11-21, by `personId` since 2026-12-11) and memberships; [ADR-015](ADR-015-kudos-service-and-tables.md) indexes kudos by
 recipient, giver and value. Nothing groups members, and no index answers "the kudos received by this
 team's members".
 
@@ -70,7 +98,7 @@ Two obvious shapes do not work:
    | Table         | Partition key / sort key                  | Attributes                       |
    | ------------- | ----------------------------------------- | -------------------------------- |
    | `teams`       | `orgId` / `teamId`                        | `name`, `createdAt`, `updatedAt` |
-   | `teamMembers` | `orgTeamId` (`orgId#teamId`) / `memberId` | `createdAt`                      |
+   | `teamMembers` | `orgTeamId` (`orgId#teamId`) / `personId` | `createdAt`                      |
 
    A member's teams are also kept on the member, as the set `teamIds`, so that reading a member returns
    them. Adding a member to a team writes the `teamMembers` item and adds the id to `teamIds` in one
@@ -81,7 +109,7 @@ Two obvious shapes do not work:
    ([ADR-017](ADR-017-function-granularity-and-cross-boundary-communication.md)):
    - create, rename and list teams (`POST /v1/teams`, `PATCH /v1/teams/{teamId}`, `GET /v1/teams`);
    - list a team's members, and add or remove one (`GET /v1/teams/{teamId}/members`,
-     `PUT` and `DELETE /v1/teams/{teamId}/members/{memberId}`).
+     `PUT` and `DELETE /v1/teams/{teamId}/members/{personId}`).
 
    Adding a member takes its teams in the same request (ADR-012 decision 11). Writes are for
    administrators and reads for every member, decided by Cedar
@@ -115,6 +143,21 @@ Two obvious shapes do not work:
 6. **Team values live with the other values**, in `svc-kudos`'s `values` table, with their `teamId` and the
    organization value they are aligned with ([ADR-015](ADR-015-kudos-service-and-tables.md), amended
    2026-11-21). `svc-kudos` learns a member's teams only from the `teamIds` of the members it already reads.
+
+7. **On the free plan an organization has one team** (decided 2026-11-22). The `organizations` item
+   counts its teams in `teamCount` ([ADR-012](ADR-012-organizations-resolved-by-authorizers.md)
+   decision 5). Creating a team is one transaction:
+   - the `teams` item, under `attribute_not_exists`;
+   - `ADD teamCount 1` on the organization, conditioned on `attribute_not_exists(teamCount) OR
+teamCount < :maxTeams`.
+
+   A failed condition answers `409` with `plan_limit`, so the screen can offer the paid plan. The limit is
+   the organizations module's local copy of the plan's entitlement, kept like the people limit
+   ([ADR-014](ADR-014-subscriptions-and-billing-boundary.md) decision 6). _Since 2026-12-11_ the
+   subscriptions module ships before teams, so `maxTeams` is copied from `subscription.changed` like
+   `maxPeople`, and creating a team fails while it is missing; the static default 1 is no longer needed. Deleting a team, when decided (open
+   item 1), subtracts 1 in the same transaction. A count of `teams` items cannot be a write condition,
+   which is why the counter exists.
 
 ## Alternatives Considered
 
@@ -178,12 +221,14 @@ Two obvious shapes do not work:
 - Teams narrow the feed and the values a kudo may use; they never limit who can be recognised.
 - A kudo's teams (`toTeamIds`) are fixed when it is given and never recomputed.
 - Only `index-team-feed` writes `teamKudos`, from the kudos stream; no use case writes it directly.
+- The number of teams is limited by `teamCount` on the organization, conditioned in the transaction that
+  creates a team; on the free plan the limit is one. Teams are never counted by querying `teams`.
 
 ## Open items before acceptance
 
 1. **Deleting a team**: what happens to its team values on the paid plan, to its feed, and to its
    members' `teamIds`. Renaming a team is a plain update.
-2. **Whether the free plan limits the number of teams.** BDR-005 sets no limit.
+2. ~~Whether the free plan limits the number of teams~~ — decided on 2026-11-22: one team (decision 7).
 
 ## Next Steps
 
@@ -194,9 +239,19 @@ Two obvious shapes do not work:
 ## References
 
 - [BDR-005](../business-decisions/BDR-005-mvp-first-steps.md) — teams, members and the values by plan.
-- [ADR-012](ADR-012-organizations-resolved-by-authorizers.md) — organizations, members (`memberId`) and
+- [ADR-012](ADR-012-organizations-resolved-by-authorizers.md) — organizations, members (`personId`) and
   memberships.
 - [ADR-015](ADR-015-kudos-service-and-tables.md) — the kudos tables, the send transaction and the
   streams.
 - [`patterns/dynamodb-table-per-entity.md`](../patterns/dynamodb-table-per-entity.md) — the data-modelling
   rules the tables follow.
+- Target descriptions drafted from this record on 2026-11-23:
+  [`data-models/team.md`](../data-models/team.md) and
+  [`data-models/team-feed-entry.md`](../data-models/team-feed-entry.md).
+- Sources from the AVL-46 research: AWS Database blog —
+  [Implement resource counters with Amazon DynamoDB](https://aws.amazon.com/blogs/database/implement-resource-counters-with-amazon-dynamodb)
+  (`teamCount`, decision 7); Lambda developer guide —
+  [batch failure reporting for DynamoDB streams](https://docs.aws.amazon.com/lambda/latest/dg/services-ddb-batchfailurereporting.html)
+  (`index-team-feed`); feeds, third-party — Stream,
+  [fan-out](https://getstream.io/blog/fan-out-activities-followers/) (a team's feed written on fan-out,
+  decision 5).

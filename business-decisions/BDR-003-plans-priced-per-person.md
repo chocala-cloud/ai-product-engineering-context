@@ -2,7 +2,7 @@
 type: bdr
 scope: business
 section_path: business-decisions
-last_updated: 2026-11-21
+last_updated: 2026-12-11
 status: proposed
 tags:
   [
@@ -33,7 +33,7 @@ related_docs:
 # BDR-003: Plans are priced per person; only the free plan caps kudos; integrations and rewards are add-ons
 
 **Status:** Proposed
-**Date:** 2026-11-17
+**Date:** 2026-11-17 (revised 2026-11-20, 2026-11-21 and 2026-12-11)
 **Supersedes:** —
 
 > AI-drafted on 2026-11-17 from the author's decisions of that day and a search of 2026 recognition
@@ -53,6 +53,12 @@ related_docs:
 > the entry plan, allows **3 people and 10 kudos per member a month**, down from 5 and 20, and kudos not
 > given in a month are lost (decision 1 and the table in decision 4). The free plan does not expire, for
 > now. Kudos limits per team on the paid plan are decided after the MVP (BDR-005 open item 1).
+>
+> **Revised on 2026-12-11** with the agreements of 2026-12-09 recorded in the AVL-30 plan: **only a
+> subscriber's first organization is on the free plan**; every other is paid, per person, with no cap
+> (decision 1). The free plan belongs only to an individual subscriber
+> ([BDR-002](BDR-002-roles-and-paying-entity.md) decision 5). The same agreements set the free plan
+> back to 5 people; that number is open until the author confirms it (open item 3).
 
 ## Context
 
@@ -100,7 +106,8 @@ Two consequences for this product:
    organization's own quota ([BDR-001](BDR-001-kudos-recognition-rules.md) rule 5) can be set only up to
    10 a month, which is also the default every organization starts with. Kudos not given in a month are
    lost. The 3 people include the person who created the organization. The free plan does not expire,
-   for now (decided 2026-11-21).
+   for now (decided 2026-11-21). _Since 2026-12-09_ a subscriber has **one free organization**, its
+   first; any other is on the paid plan.
 2. **Paid plans are priced per person and month.** They are limited by **number of people**, never by
    kudos, so the organization's quota is entirely its own policy.
 3. **Add-ons are sold on top of a plan:** integrations, first **Slack and Teams**, through which kudos
@@ -182,6 +189,8 @@ Two consequences for this product:
 ### Constraints Introduced
 
 - A plan's limits are **people** and, only on the free plan, **kudos**. Any other limit needs a new BDR.
+- A subscriber has at most one organization on the free plan, its first; only an individual subscriber
+  holds the free plan.
 - **The organization's kudos quota can never exceed its plan's kudos cap.**
 - **Plan limits are entitlements of the subscription,** owned by the subscription's catalogue
   ([ADR-014](../decisions/ADR-014-subscriptions-and-billing-boundary.md)). Other modules learn them
@@ -197,6 +206,9 @@ Two consequences for this product:
 2. **What the free plan's fourth person sees.** An invitation that would exceed 3 people cannot be accepted
    ([ADR-014](../decisions/ADR-014-subscriptions-and-billing-boundary.md), decision 6). Whether the screen
    offers the upgrade at that point is a product decision.
+3. **The free plan's people: 3 or 5** (added 2026-12-11). Decision 1 says 3 since 2026-11-21; the
+   agreements of 2026-12-09 in the AVL-30 plan say 5. To settle before the plan catalogue is written
+   ([BDR-005](BDR-005-mvp-first-steps.md) open item 2).
 
 ## Realized By (Architecture Decisions)
 

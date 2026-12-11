@@ -2,7 +2,7 @@
 type: adr
 scope: system-wide
 section_path: arc42/§9-decisions
-last_updated: 2026-11-22
+last_updated: 2026-12-11
 status: proposed
 authors: []
 tags:
@@ -37,7 +37,7 @@ related_docs:
 # ADR-013: Onboarding is user-driven and synchronous — a person exists only when the human provides their data; what has one correct answer (the free subscription) is provisioned asynchronously from the organization's creation event
 
 **Status:** Proposed
-**Date:** 2026-09-29 (revised 2026-11-17, 2026-11-20 and 2026-11-21)
+**Date:** 2026-09-29 (revised 2026-11-17, 2026-11-20, 2026-11-21 and 2026-12-11)
 **Authors:** _to be named before acceptance_
 **Supersedes:** —
 
@@ -75,6 +75,27 @@ related_docs:
 > `GET /v1/people/me`, and the web derives the first two steps from it with no polling (decision 5). The
 > memberships read is still target, so today every person with a person row lands on the organization
 > step. AI-drafted from the merged code; verify before relying on it (ADR-015).
+>
+> **Revised on 2026-11-23 for AVL-46** (still `proposed`), from the author's answer that day: skipping the
+> product tour applies only to the device where it was skipped, while finishing it applies on every
+> device, so the person's member records `tourCompletedAt` (decision 5). AI-drafted from the author's
+> answer; verify before relying on it (ADR-015).
+>
+> **Revised on 2026-12-11 for AVL-30 and AVL-46** (still `proposed`), from the author's decisions of
+> 2026-12-09 to 2026-12-11:
+>
+> - **`organization.created` carries the platform's envelope**, with `createdByPersonId`, `subscriberId` and
+>   `timeZone` in `data`, and the subscriptions module also creates the individual subscriber from it
+>   (decision 3; [ADR-014](ADR-014-subscriptions-and-billing-boundary.md)).
+> - **Nothing assumes the free plan while its limits travel**: a join fails until `subscription.changed`
+>   has been processed (decision 3; [ADR-012](ADR-012-organizations-resolved-by-authorizers.md) decision 15).
+> - **The organizations read is `GET /v1/people/me/organizations`** (it was `/v1/me/memberships`)
+>   (decision 5).
+> - **An invitation creates the invitee's identity, never their person** ([ADR-023](ADR-023-members-are-persons-and-invitations-provision-the-identity.md)): a new user gets Cognito's
+>   invitation with a temporary password, sets their password in managed login and creates their person in
+>   that first session (decisions 1, 5 and 6).
+>
+> AI-drafted from the author's decisions; verify before relying on it (ADR-015).
 
 ## Overview
 
@@ -117,7 +138,8 @@ the billing integration starts at the plan picker, not at sign-up.
    its `org_admin` membership (`POST /v1/organizations`, `svc-organizations`); invitations create memberships on
    acceptance. _Since 2026-11-21:_ an administrator adds members, each an `invited` member with its
    invitation, and accepting the invitation is joining
-   ([ADR-012](ADR-012-organizations-resolved-by-authorizers.md) decision 15). Each write is one request with a visible result the user can retry; the only thing that
+   ([ADR-012](ADR-012-organizations-resolved-by-authorizers.md) decision 15). _Since 2026-12-11_ adding a
+   member also creates the invitee's identity when they have none ([ADR-023](ADR-023-members-are-persons-and-invitations-provision-the-identity.md)), never their person. Each write is one request with a visible result the user can retry; the only thing that
    runs in the background is what the write implies with certainty (decision 3).
 2. **A person exists only once the human provides their mandatory data.** Registration returns an
    identity without a person — the identity already carries the `personId` the person will have, but no
@@ -131,38 +153,55 @@ the billing integration starts at the plan picker, not at sign-up.
 3. **The free tier is a subscription the system provisions, asynchronously, from the organization's
    creation.** `free` is a product of the plan catalogue. When `svc-organizations` writes an organization,
    the `organizations` table's DynamoDB stream — the owner's change feed, the analogue of a change stream —
-   feeds an EventBridge Pipe that publishes `organization.created { orgId, ownerPersonId, timeZone }` on the platform
-   bus; `svc-subscriptions` consumes it (rule → SQS → Lambda, retries, dead-letter queue) and writes
-   `subscriptions[orgId] = { plan: free, status: active, startDate, externalId: null }` with a conditional
-   put, so retries are harmless. No billing account and no payment-provider object are created; those
+   feeds an EventBridge Pipe that publishes `organization.created` on the platform
+   bus — since 2026-12-11 in the platform's envelope (`id`, `type`, `version`, `occurredAt`, `orgId`,
+   `correlationId`) with `data` = `createdByPersonId`, `subscriberId`, `timeZone`. `svc-subscriptions` consumes it
+   (rule → SQS → Lambda, retries, dead-letter queue), creates the individual subscriber if it does not exist
+   yet, and writes the organization's free subscription, with a snapshot of the plan's limits, with
+   conditional puts, so retries are harmless. No billing account and no payment-provider object are created; those
    appear at upgrade ([ADR-014](ADR-014-subscriptions-and-billing-boundary.md)). The window between the
-   two writes is milliseconds; a reader that finds no row in it treats the organization as `free` /
-   `active`. This is the transactional-outbox pattern by change data capture: the event cannot be lost
+   two writes is milliseconds. _Since 2026-12-11_ nothing enforces a limit from an assumption in it: the
+   subscription emits `subscription.changed` with its limits, the organizations module copies them, and a
+   join fails until they arrive ([ADR-012](ADR-012-organizations-resolved-by-authorizers.md) decision 15). This is the transactional-outbox pattern by change data capture: the event cannot be lost
    after the write succeeded, and no consumer ever attaches to another service's stream — only to the bus.
 4. **Automate only what has one correct answer.** When an organization is created its creator is its
    `org_admin` ([BDR-002](../business-decisions/BDR-002-roles-and-paying-entity.md)) and, since 2026-11-21, its first member; an organization starts on the free tier; defaults are defaults. Ask only what only the user
    knows: their name, the company's name, whom to invite, which plan.
 5. **The next onboarding step is derived, never stored.** The web derives it from two reads —
    whether the person exists (`GET /v1/people/me` of `svc-person`, AVL-45; since AVL-16 every session
-   carries a derived `personId`, so the session cannot tell) and `GET /api/v1/me/memberships`
-   (`svc-organizations`) — and from whether the login's `returnTo` carries an invitation token:
+   carries a derived `personId`, so the session cannot tell) and `GET /api/v1/people/me/organizations`
+   (`svc-organizations`; `/v1/me/memberships` until 2026-12-11) — and from whether the login's `returnTo`
+   carries an invitation token:
 
-   | person | memberships | invitation token in `returnTo` | Next step                                                    |
-   | ------ | ----------- | ------------------------------ | ------------------------------------------------------------ |
-   | none   | —           | —                              | person screen (name + company; two requests from one screen) |
-   | exists | 0           | yes                            | accept the invitation, then enter that organization          |
-   | exists | 0           | no                             | organization screen                                          |
-   | exists | 1           | —                              | enter the organization                                       |
-   | exists | > 1         | —                              | organization selector                                        |
+   | person | organizations | invitation token in `returnTo` | Next step                                                    |
+   | ------ | ------------- | ------------------------------ | ------------------------------------------------------------ |
+   | none   | —             | —                              | person screen (name + company; two requests from one screen) |
+   | exists | 0             | yes                            | accept the invitation, then enter that organization          |
+   | exists | 0             | no                             | organization screen                                          |
+   | exists | 1             | —                              | enter the organization                                       |
+   | exists | > 1           | —                              | organization selector                                        |
+
+   An invitee's first session starts on the first row: the invitation created their identity, so they
+   have a `personId` and no person; with the token in `returnTo`, the person screen is pre-filled from the
+   member and asks for no company (since 2026-12-11).
 
    No flag in `persons`, `identities` or the session records "where the user is"; the same rule serves any
    future client. Purely UI preferences (a dismissed tour) may live client-side. The product tour's
    progress is one of them (since 2026-11-21): its quota exemption is derived from the members the tour
    holds ([ADR-015](ADR-015-kudos-service-and-tables.md) decision 12), never from a tour flag.
+   _Amended on 2026-11-23:_ finishing the tour is the one exception. Its completion cannot be derived,
+   because a person who deletes the trial member at the end leaves the same data as one who has not
+   added it yet. The person's member records `tourCompletedAt` when the tour ends
+   ([ADR-012](ADR-012-organizations-resolved-by-authorizers.md) decision 11), and only the tour reads it.
+   Skipping the tour stays client-side, per device.
 
 6. **Invitations travel by link, not by lookup.** The invitation link `app.<zone>/invite/<token>` goes
    through login as `returnTo`; the invitee registers, creates their person if needed, and accepts. The
    platform does not pre-create a person for the invitee and does not search invitations by email in v1.
+   _Since 2026-12-11_ ([ADR-023](ADR-023-members-are-persons-and-invitations-provision-the-identity.md)) the invitee's account exists before they open the link: a new user receives
+   Cognito's invitation with a temporary password and our link, signs in on managed login, sets their own
+   password, creates their person and accepts. Someone who already has an account is invited as
+   themselves.
    _Since 2026-11-21:_ the invitation belongs to a member, and the person screen proposes the member's
    name and email, which the person may change. A member added during the tour gets no invitation, and no
    email, until the person confirms it at the end
@@ -240,11 +279,15 @@ the billing integration starts at the plan picker, not at sign-up.
 ### Constraints Introduced
 
 - No workflow, queue or scheduled job creates persons, organizations, memberships or billing accounts on
-  a user's behalf; each is created by a user request, by its owner.
+  a user's behalf; each is created by a user request, by its owner. The first payment's workflow, which
+  the user starts at upgrade, creates the billing account
+  ([ADR-014](ADR-014-subscriptions-and-billing-boundary.md)); an invitation creates the invitee's identity,
+  never their person.
 - A person is created only through `POST /v1/people` with the mandatory data; no `incomplete` state exists.
 - Every organization has exactly one current subscription; the `free` one is provisioned by
-  `svc-subscriptions` from `organization.created`, idempotently, and a missing row is read as `free` /
-  `active` only during that window. No billing account exists before an upgrade.
+  `svc-subscriptions` from `organization.created`, idempotently, with the individual subscriber it
+  belongs to. No limit is assumed before `subscription.changed` has been processed. No billing account
+  exists before an upgrade.
 - The next onboarding step is derived from data by the rule in decision 5; no onboarding flag is stored
   server-side.
 - Every creation event is published from the owning table's stream through an EventBridge Pipe onto the
@@ -276,3 +319,5 @@ the billing integration starts at the plan picker, not at sign-up.
 - AWS whitepaper — _SaaS Storage Strategies: Finding the right fit_ (pool versus silo onboarding); AWS APN blog — _Tenant onboarding best practices in SaaS with the AWS Well-Architected SaaS Lens_; AWS Prescriptive Guidance — _Tenant onboarding in SaaS architecture for the silo model_ (the Step Functions pattern this record does not adopt).
 - Stripe resources — _Freemium pricing explained_; PriceWell — _How to build a SaaS freemium model using Stripe Billing_ (billing integration starts at upgrade).
 - Product-led onboarding guidance — Raze, _SaaS sign-up flow UX patterns_; Journey Engine, _B2B SaaS customer onboarding: the product-led way_; PLG News, _The ultimate guide to product-led onboarding_ (minimum fields, progressive profiling).
+- [`flows/product-tour.md`](../flows/product-tour.md) — the tour, with its step derived on the web's
+  server and only its completion recorded (decision 5, amended 2026-11-23), drafted as target that day.

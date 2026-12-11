@@ -2,7 +2,7 @@
 type: bdr
 scope: business
 section_path: business-decisions
-last_updated: 2026-11-21
+last_updated: 2026-12-11
 status: proposed
 tags:
   [
@@ -30,6 +30,8 @@ related_docs:
     decisions/ADR-013-onboarding-user-driven-free-tier.md,
     decisions/ADR-014-subscriptions-and-billing-boundary.md,
     decisions/ADR-015-kudos-service-and-tables.md,
+    decisions/ADR-018-teams-and-team-feed.md,
+    decisions/ADR-019-notifications-module-command-queue-ses.md,
     flows/onboarding.md,
   ]
 ---
@@ -37,7 +39,7 @@ related_docs:
 # BDR-005: The MVP's first steps — a simple organization, teams, a guided product tour and member management, on the free plan
 
 **Status:** Proposed
-**Date:** 2026-11-20 (revised 2026-11-21)
+**Date:** 2026-11-20 (revised 2026-11-21, 2026-11-22, 2026-11-23 and 2026-12-11)
 **Supersedes:** —
 
 > AI-drafted on 2026-11-20 from the author's decisions of 2026-11-19 and 2026-11-20. **Revised on
@@ -58,6 +60,30 @@ related_docs:
 >
 > The one open item left concerns the paid plan and does not block the MVP. A named human must own this record
 > before it is accepted (ADR-015).
+>
+> **Revised on 2026-11-22** with the author's answers for AVL-46:
+>
+> - on the free plan an organization has **one team**; more teams belong to the paid plan (decisions 3
+>   and 8);
+> - **bulk import belongs to the paid plan**; on the free plan members are added one by one (decisions 4
+>   and 8);
+> - **one member per email**: adding again someone invited who has not joined resends the invitation
+>   (decision 4).
+>
+> **Revised on 2026-11-23** with the author's answer for AVL-46: skipping the tour applies only to the
+> device where it was skipped; finishing it applies on every device (decision 6). Also that day, with the
+> author's agreement to the rest of the AVL-46 research: what the MVP's first stage ships, and what
+> waits for the next stage or the paid plan (decision 10).
+>
+> **Revised on 2026-12-11** with the agreements of 2026-12-09 recorded in the AVL-30 plan and the
+> author's decisions of 2026-12-11:
+>
+> - an **e-sports team** is a kind of group of its own, with its game (decision 2);
+> - **only a person's first organization is free**; every other is paid, per person (decision 8);
+> - **one member per person**: an invitation creates the invitee's account, so the same email is always the
+>   same person (decision 4);
+> - the free plan's people are **open again**: the agreements of 2026-12-09 set 5, this record says 3
+>   (open item 2).
 
 ## Context
 
@@ -106,13 +132,17 @@ a sports team, a group of friends or a small community can recognise each other 
        marketing, media and communication; energy and utilities; agriculture and food; public sector;
        non-profit; other) and its size, as a range of people;
      - **Sports team or club** — its sport;
+     - **E-sports team** — its game (added 2026-12-09);
      - **School, class or academy** — its level;
      - **Community, association or NGO** — its focus;
      - **Friends or family** — nothing more;
      - **Other** — a short description.
    - The kind of group describes the organization. It does not choose the values (decision 9).
    - The time zone is still detected from the browser
-     ([ADR-013](../decisions/ADR-013-onboarding-user-driven-free-tier.md)).
+     ([ADR-013](../decisions/ADR-013-onboarding-user-driven-free-tier.md)), and it is required.
+   - The machine names are `company`, `sports_team`, `esports_team`, `school`, `community`,
+     `friends_family` and `other`, stored as the organization's `kind` with that kind's fields in
+     `kindDetails` ([ADR-012](../decisions/ADR-012-organizations-resolved-by-authorizers.md) decision 5).
 3. **Teams group members inside an organization.**
    - A team is a named group, for example Platform or HR. A member may belong to several teams.
    - Kudos remain organization-wide ([BDR-001](BDR-001-kudos-recognition-rules.md) rule 1): a team never
@@ -120,18 +150,30 @@ a sports team, a group of friends or a small community can recognise each other 
    - **A team's feed shows the kudos its members received**, by the teams they belonged to when each
      kudo was given (decided 2026-11-21).
    - Teams have no roles of their own in the MVP.
+   - **On the free plan an organization has one team** (decided 2026-11-22); more teams belong to the paid
+     plan.
 4. **Administrators add members, one by one or in bulk.**
    - One by one: name, email, teams, role in the organization
      ([BDR-002](BDR-002-roles-and-paying-entity.md)) and, optionally, the member's **title**, such as
      "Product designer". The title is information on the member's profile and grants nothing (decided
      2026-11-21).
    - **In bulk: a CSV file, one row per member with every field of the one-by-one form** (decided
-     2026-11-21). Any spreadsheet exports CSV, and the platform offers a template to download.
+     2026-11-21). Any spreadsheet exports CSV, and the platform offers a template to download. **Bulk
+     import belongs to the paid plan** (decided 2026-11-22); on the free plan members are added one by
+     one.
    - The person receives an invitation, and completes or edits their data when joining. The person is
-     still created by the person; the invitation only pre-fills it.
+     still created by the person; the invitation only pre-fills it. _Since 2026-12-11_ the invitation also
+     creates the person's account when they have none, and a new account's invitation brings a temporary
+     password, replaced at the first sign-in
+     ([ADR-023](../decisions/ADR-023-members-are-persons-and-invitations-provision-the-identity.md)).
    - **A pending invitation does not count toward the plan's people limit**; the limit is checked when
      one is accepted, as [ADR-014](../decisions/ADR-014-subscriptions-and-billing-boundary.md) decision 6
      already does (decided 2026-11-21).
+   - **One member per email in an organization** (decided 2026-11-22), which since 2026-12-11 is one
+     member per person: an email leads to one account. Adding again, one by one or in
+     bulk, someone who was invited and has not joined sends the invitation again, with a new link that
+     voids the previous one. Someone who already joined, or was inactivated, receives nothing. A member
+     held by the tour receives their invitation.
 5. **Administrators can delete a member who never joined, and inactivate one who did** (decided
    2026-11-21).
    - Deleting removes the invitation and the kudos given to that member. It is the one exception to
@@ -147,7 +189,8 @@ a sports team, a group of friends or a small community can recognise each other 
      each one: send the invitation, or delete the member (decided 2026-11-21).
    - **Kudos given during the tour consume no quota.** It is the only exception to the quota of
      [BDR-001](BDR-001-kudos-recognition-rules.md).
-   - The person can skip or close the tour at any point.
+   - The person can skip or close the tour at any point. Skipping it hides the tour only on that device;
+     finishing it hides it for that person in that organization on every device (decided 2026-11-23).
 7. **The dashboard looks like a social feed** (the author's reference is Instagram on the web):
    - the organization's kudo feed, newest first;
    - a prominent "give a kudo" button;
@@ -165,7 +208,13 @@ a sports team, a group of friends or a small community can recognise each other 
      ([BDR-001](BDR-001-kudos-recognition-rules.md) rule 7). It is the default quota and the most the
      organization can set;
    - **kudos not given in a month are lost.** Nothing carries over to the next month;
-   - **it does not expire**, for now: an organization may stay on it as long as it wants.
+   - **it does not expire**, for now: an organization may stay on it as long as it wants;
+   - **one team** (decided 2026-11-22);
+   - **no bulk import**: members are added one by one (decided 2026-11-22);
+   - **only for a person's first organization** (decided 2026-12-09). An organization always starts on
+     the free plan of its creator's individual subscriber
+     ([BDR-002](BDR-002-roles-and-paying-entity.md) decision 5); a second one is paid, per person, and
+     creating it is refused until the payment flow exists (open item 3).
 
    The numbers let a small group try the product and give a larger one a reason to pay. Once paying, the
    organization sets the kudos per member or per team as it wants, and the price grows with its members,
@@ -203,6 +252,19 @@ a sports team, a group of friends or a small community can recognise each other 
    - **Rankings keep each kudo's alignment at the time it was given.** A reassignment does not move past
      kudos from one organization value to another, as the team feed counts the teams a member had when
      each kudo was given (decision 3).
+
+10. **The MVP ships in stages** (decided 2026-11-23).
+    - **First stage, all on the free plan:** organizations with their slug and kind of group, one team,
+      members added one by one, invitations, email notifications, kudos, the feed with its value and
+      team filters, the quota and the product tour.
+    - **Next stage:** likes, high fives, comments and rankings
+      ([BDR-001](BDR-001-kudos-recognition-rules.md) rules 7 to 9), and in-app notifications. A high five
+      gives again a kudo someone else gave and consumes the giver's quota; a like is a reaction and
+      consumes nothing.
+    - **With the paid plan:** more teams, team values, more than five values and bulk import.
+
+    The rules above that concern the later stages, such as the rankings by value, stay decided and apply
+    when those stages ship.
 
 ## Alternatives Considered
 
@@ -276,9 +338,8 @@ a sports team, a group of friends or a small community can recognise each other 
 - Exempting tour kudos from the quota means the platform, not only the browser, must know whether the
   tour is running.
 - Checking slug availability as the person types needs a rate-limited lookup.
-- With three people, most of a bulk import on the free plan cannot join. Every row becomes an
-  invitation, but only two can be accepted before the organization pays
-  ([BDR-003](BDR-003-plans-priced-per-person.md) open item 2 decides what the others see).
+- Bulk import is a paid-plan capability (decided 2026-11-22), so the free plan never sends invitations
+  that its three-person limit could not accept.
 - A kudo given with a team value updates two rankings by value: the team value's and that of the
   organization value it is aligned with.
 
@@ -292,7 +353,10 @@ a sports team, a group of friends or a small community can recognise each other 
 - Kudos given during the product tour consume no quota. No other exception to the quota exists.
 - In the MVP every organization is on the free plan.
 - The free plan allows at most three people and ten kudos per person a month. Kudos not given in a month
-  are lost. The free plan does not expire.
+  are lost. The free plan does not expire. It allows one team and no bulk import. Only a person's first
+  organization is on it.
+- An organization has at most one member per email. Adding again an invited member who has not joined
+  resends the invitation; a member who joined receives nothing.
 - On the free plan an organization has at most five values, editable and organization-wide; values per
   team, and more than five, belong to the paid plan.
 - Every team value is aligned with exactly one organization value, and counts toward it in the rankings.
@@ -303,31 +367,46 @@ a sports team, a group of friends or a small community can recognise each other 
 
 ## Open items
 
-None blocks this record. One question concerns the paid plan and is decided after the MVP:
-
 1. **How a paying organization limits kudos per team**, beside the per-member quota of
    [BDR-001](BDR-001-kudos-recognition-rules.md) rule 5. Decided in a revision of
-   [BDR-003](BDR-003-plans-priced-per-person.md).
+   [BDR-003](BDR-003-plans-priced-per-person.md); it does not block the MVP.
+2. **The free plan's people: 3 or 5** (added 2026-12-11). This record says three since 2026-11-21; the
+   agreements of 2026-12-09 in the AVL-30 plan say five. The number is written in the plan catalogue, so
+   it must be settled before the subscriptions module ships.
+3. **What a person sees when they create a second organization in the first stage** (added 2026-12-11),
+   while there is no payment flow: the creation answers `403`, and the screen has to say why.
 
 ## Realized By (Architecture Decisions)
 
 Drafted in AVL-43 on 2026-11-21, all `proposed`:
 
 - [ADR-018](../decisions/ADR-018-teams-and-team-feed.md) — teams and team memberships in
-  `svc-organizations`, and each team's feed, indexed from the kudos stream (decision 3).
+  `svc-organizations`, and each team's feed, indexed from the kudos stream (decision 3); since
+  2026-11-22, the free plan's single team (decision 7).
 - [ADR-012](../decisions/ADR-012-organizations-resolved-by-authorizers.md) decisions 11 and 15 — members
-  known by a `memberId` before they join, their statuses, deleting and inactivating them, invitations
-  that pre-fill the person, one by one or from a CSV, and members held by the tour (decisions 4 to 6).
+  known by their `personId` from the invitation (since 2026-12-11), their statuses, deleting and inactivating them, invitations
+  that pre-fill the person, one by one or from a CSV, and members held by the tour (decisions 4 to 6);
+  since 2026-11-22, one member per email with resends, the derived invitation link and bulk import on the
+  paid plan (decision 11).
+- [ADR-019](../decisions/ADR-019-notifications-module-command-queue-ses.md) — the notifications module that
+  sends the invitations (decision 4), added on 2026-11-22.
+- [ADR-023](../decisions/ADR-023-members-are-persons-and-invitations-provision-the-identity.md) — members
+  are persons, and an invitation creates the invitee's account, with Cognito's invitation for a new one
+  (decision 4), added on 2026-12-11.
+- [ADR-020](../decisions/ADR-020-documents-module-and-asynchronous-member-import.md) — the documents
+  module and the asynchronous member import of the paid plan (decisions 4 and 10), added on 2026-11-23.
 - [ADR-013](../decisions/ADR-013-onboarding-user-driven-free-tier.md) — the organization screen's slug and
-  kind of group, and the tour's progress kept as a UI preference (decisions 2 and 6).
+  kind of group, and the tour's progress kept as a UI preference except its completion (decisions 2 and
+  6).
 - [ADR-015](../decisions/ADR-015-kudos-service-and-tables.md) decisions 3, 5, 7, 12 and 13 — kudos by
-  `memberId`, the values a kudo may use, team values and the free plan's cap of five, rankings by
+  `personId` (since 2026-12-11), the values a kudo may use, team values and the free plan's cap of five, rankings by
   organization value, the tour's quota exemption, and the kudos of a deleted member (decisions 5, 6
   and 9).
 - [ADR-014](../decisions/ADR-014-subscriptions-and-billing-boundary.md) — the free plan's entitlements
   (decision 8).
-- The data models (the organization's kind of group and its fields, members, teams, invitations) follow
-  the implementation ([ADR-018](../methodology/ADR-018-versioning-main-source-of-truth.md)).
+- The data models and flows of the first stage are drafted as **target** descriptions on 2026-11-23,
+  so the agreed design can be rebuilt from this repository, and are reconciled with the code when each
+  ticket ships ([ADR-018](../methodology/ADR-018-versioning-main-source-of-truth.md)).
 
 ## References
 
@@ -336,3 +415,5 @@ Drafted in AVL-43 on 2026-11-21, all `proposed`:
 - [BDR-003](BDR-003-plans-priced-per-person.md) — the free and paid plans, and the pricing benchmark.
 - [BDR-004](BDR-004-mobile-first-kudos-and-chat-channels.md) — a kudo as easy as a like.
 - [`flows/onboarding.md`](../flows/onboarding.md) — the onboarding this record extends.
+- [`flows/product-tour.md`](../flows/product-tour.md) and [`flows/invite-and-join.md`](../flows/invite-and-join.md)
+  — the tour and the invitation of the first stage, drafted as target on 2026-11-23.
