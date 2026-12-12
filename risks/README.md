@@ -46,6 +46,7 @@ Known risks and technical debt across the system (arc42 §11), surfaced so they 
 | `GET /v1/identities/me` calls Cognito's admin API on every request                                                                    | Low      | @chocala-cloud/platform | mitigated  | [`cognito-admin-api-on-request-path.md`](cognito-admin-api-on-request-path.md)                                 |
 | `web-subscriptions` and `cdk-bff-subscriptions` depend on each other through SSM                                                      | Low      | @chocala-cloud/platform | mitigated  | [`web-bff-ssm-dependency-cycle.md`](web-bff-ssm-dependency-cycle.md)                                           |
 | Leaving Cognito gets harder with every user; settle the identity provider early                                                       | Low      | @chocala-cloud/platform | accepted   | [`identity-provider-lock-in.md`](identity-provider-lock-in.md)                                                 |
+| Cognito managed login may ignore `login_hint` on sign-up, so the invited email is not pre-filled                                      | Low      | @chocala-cloud/platform | open       | [`cognito-login-hint-on-sign-up-unverified.md`](cognito-login-hint-on-sign-up-unverified.md)                   |
 
 `@chocala-cloud/platform` is a placeholder for the custodian team until real GitHub teams exist. The
 context repository's own staleness — drifting from the code it describes — is the standing candidate

@@ -9,3 +9,4 @@ External systems the platform integrates with: what they are, how we authenticat
 ## Documents
 
 - [Amazon Cognito](amazon-cognito.md) — the identity provider: managed login (Hosted UI), the shared User Pool owned by `cdk-platform-infra`, one app client per consumer, the OAuth 2.0 flow and the `auth.<zone>` custom-domain requirements.
+- [Amazon SES](amazon-ses.md) — the email the platform sends: Cognito's codes today, the notifications module's emails (target); the identity, its limits and the sandbox.

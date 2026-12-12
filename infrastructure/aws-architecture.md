@@ -2,7 +2,7 @@
 type: infrastructure
 scope: system-wide
 section_path: arc42/§7-deployment
-last_updated: 2026-12-04
+last_updated: 2026-12-11
 status: needs-review
 tags:
   [
@@ -56,6 +56,11 @@ related_docs:
 > `cdk-platform-infra` `4a7036f` (AVL-26); and on 2026-12-01 for AVL-49 (the release workflows; AVL-47
 > and AVL-48 changed no stack). Awaiting a named human's curation (ADR-015).
 > Verify every claim below before relying on it.
+>
+> The target updated on 2026-12-07 for AVL-46 with the notifications and documents modules
+> ([ADR-019](../decisions/ADR-019-notifications-module-command-queue-ses.md),
+> [ADR-020](../decisions/ADR-020-documents-module-and-asynchronous-member-import.md), both proposed), in the
+> text and the target diagram; the current state was not re-read.
 
 ## Summary
 
@@ -63,7 +68,7 @@ Two pictures of the AWS services the platform runs on, each service inside the r
 CloudFormation stack that deploys it, and nothing else: no repositories' internals, no delivery pipeline,
 no SSM contracts. The first shows what one environment's account holds today (dev and prod are
 identical) and which service calls which at runtime; the second, kept apart, shows the target the ADRs
-and BDRs agreed up to 2026-12-04. Use it to see the moving parts at
+and BDRs agreed up to 2026-12-07. Use it to see the moving parts at
 a glance; the journeys are in [`flows/sign-in.md`](../flows/sign-in.md) and
 [`flows/onboarding.md`](../flows/onboarding.md), the stacks and deploy order in
 [`infrastructure/serverless-backend.md`](serverless-backend.md), and current versus target in
@@ -162,9 +167,10 @@ Left out on purpose, because they are not on the runtime path or not active:
 
 ## Target — agreed in the ADRs and BDRs, not built yet
 
-The AWS picture once the decisions recorded up to 2026-12-04 are implemented: those of 2026-11-17
-(tickets AVL-10 to AVL-41, tracked as GitHub issues) and the MVP's first steps of 2026-11-21
-([BDR-005](../business-decisions/BDR-005-mvp-first-steps.md): members, teams and the product tour). It is
+The AWS picture once the decisions recorded up to 2026-12-07 are implemented: those of 2026-11-17
+(tickets AVL-10 to AVL-41, tracked as GitHub issues), the MVP's first steps of 2026-11-21
+([BDR-005](../business-decisions/BDR-005-mvp-first-steps.md): members, teams and the product tour) and
+AVL-46's notifications and documents modules of 2026-11-23 (ADR-019, ADR-020). It is
 drawn apart from the current state on purpose
 ([ADR-023](../methodology/ADR-023-system-architecture-overview.md)): nothing in this section exists yet
 unless the current-state section above shows it.
@@ -187,15 +193,20 @@ unless the current-state section above shows it.
 - **Domain** (`cdk-modulith-core`, ADR-017 decisions 6c, 6e and 6f). **One HTTP function per module**,
   each registering its own routes on the web API. The `identity` module disappears. Modules and tables:
   `person` (`persons`, with no pipe and no polling); `organizations` (`organizations`, `members`,
-  `memberships`, `invitations`, `organizationSlugs`, `teams` and `teamMembers`: the roster of members
-  known by `memberId` and their teams,
+  `memberships`, `invitations`, `organizationSlugs`, `subscriberCounters`, `teams` and `teamMembers`: the
+  roster of members known by their `personId` and their teams,
   [ADR-012](../decisions/ADR-012-organizations-resolved-by-authorizers.md) decision 15 and
   [ADR-018](../decisions/ADR-018-teams-and-team-feed.md)); `subscriptions` (`subscriptions`, with the
   plan's entitlements); `billing` (`billing`) ([ADR-014](../decisions/ADR-014-subscriptions-and-billing-boundary.md));
   `kudos` (eleven tables, among them `teamKudos`, each team's feed,
-  [ADR-015](../decisions/ADR-015-kudos-service-and-tables.md)). The product tour keeps no server-side
-  state: a kudo to a member the tour holds consumes no quota, derived from that member
-  ([ADR-013](../decisions/ADR-013-onboarding-user-driven-free-tier.md), ADR-015 decision 12).
+  [ADR-015](../decisions/ADR-015-kudos-service-and-tables.md)); `notifications` (`deliveries`, an SQS
+  command queue, `dispatch` and `track-delivery`,
+  [ADR-019](../decisions/ADR-019-notifications-module-command-queue-ses.md)); `documents` (one S3 bucket,
+  the upload-link route and `publish-uploaded`,
+  [ADR-020](../decisions/ADR-020-documents-module-and-asynchronous-member-import.md)). On the paid plan,
+  organizations adds `memberImports` and the member import, a Step Functions Standard workflow. The
+  product tour keeps no server-side state: a kudo to a member the tour holds consumes no quota,
+  derived from that member ([ADR-013](../decisions/ADR-013-onboarding-user-driven-free-tier.md), ADR-015 decision 12).
 - **Events** ([`patterns/communication-across-boundaries.md`](../patterns/communication-across-boundaries.md)).
   A table's stream feeds an **EventBridge Pipe** to the platform bus (`organization.created`,
   `membership.created`, `member.deleted`, `subscription.changed`, `billing.*`); a rule delivers each event to an **SQS**
@@ -204,8 +215,12 @@ unless the current-state section above shows it.
   SQS → consumer, with no public webhook. The kudos module reads its own tables' streams directly:
   `update-stats` precomputes the rankings and `index-team-feed` writes each team's feed; its
   `remove-member-kudos` consumer removes the kudos given to a member deleted before joining. The
-  invitations stream sends each invitation's link (ADR-012 decision 11); its sender is not designed
-  yet.
+  invitations stream feeds organizations' `invitation-emails`, which sends each invitation's link as a
+  command to the notifications queue; `dispatch` sends it through SES, and SES's events come back
+  through the account's default bus and a rule of the module to `track-delivery` (ADR-019 decisions 2
+  to 8). The documents bucket's `Object Created` events reach `publish-uploaded` through the default
+  bus too, which puts `document.uploaded` on the platform bus; on the paid plan a rule of
+  organizations starts the member import from it (ADR-020 decisions 5 and 8).
 - **Operations.** Every function traced and every dead-letter queue alarmed, with the SNS topic subscribed.
 - **Mobile, later.** The public API's authorizer creates the identity on a person's first call, with the
   shared `auth` library (ADR-017 decision 6j).
@@ -220,10 +235,16 @@ unless the current-state section above shows it.
    `sessions` and `identities` and talks to Cognito's token endpoint.
 4. Identity and person routes run the session authorizer; organization routes run the organization
    authorizer, which reads the organizations module's `memberships` and `organizationSlugs` and puts the
-   member's `memberId` in the user context.
+   member's `role` in the user context.
 5. Each module's routes reach that module's HTTP function, which writes its own tables.
 6. Table streams go through Pipes to the platform bus; rules deliver to the consumers' queues; Stripe's
    events reach the billing consumer through its partner bus.
+7. Organizations sends each invitation as a command to the notifications queue; `dispatch` records it
+   in `deliveries` and sends it through SES, and SES's events reach `track-delivery`, which updates the
+   delivery.
+8. The documents function signs an upload link; the browser uploads straight to the S3 bucket; the
+   bucket's events reach `publish-uploaded`, which puts `document.uploaded` on the platform bus, and on
+   the paid plan a rule of organizations starts the member import's workflow.
 
 ### Diagram
 
@@ -236,9 +257,10 @@ diagram also shows what the lists name only in passing: the alarms on every dead
 subscribed SNS topic, the BFF's Cognito app client, the WAF web ACL and the origin-verify secret in the
 platform's `us-east-1` stack. The faded lane at the bottom is the later work listed below. Not drawn: SSM
 Parameter Store, ACM, IAM (including each repository's `GithubAccess` stack, already deployed),
-CloudWatch Logs, the invitation links' sender and the Slack and Teams apps, which are not designed yet.
+CloudWatch Logs and the Slack and Teams apps, which are not designed yet. The notifications row
+labels where its commands come from instead of drawing an arrow across the other modules.
 
-![AWS architecture target agreed in the ADRs and BDRs up to 2026-12-04: each service inside its repository and stack, with a faded lane for later work](aws-architecture-target.drawio.svg)
+![AWS architecture target agreed in the ADRs and BDRs up to 2026-12-07: each service inside its repository and stack, with a faded lane for later work](aws-architecture-target.drawio.svg)
 
 ### Later, drawn apart
 
@@ -250,8 +272,8 @@ The target diagram shows these in a faded lane of their own; Slack and Teams are
   [ADR-007](../decisions/ADR-007-api-entries-cloudfront-waf-http-apis.md)).
 - **AppSync Events** for real-time updates per organization arrives with the first real-time screen, in an
   ADR of its own (ADR-017 decision 7).
-- **Step Functions and EventBridge Scheduler** arrive with the first long-running process or timer
-  (ADR-017 decision 5).
+- **Step Functions** for processes beyond the member import, which is drawn in the organizations module
+  (ADR-020), and **EventBridge Scheduler** with the first timer (ADR-017 decision 5).
 - **Slack and Teams** are channels for giving a kudo (BDR-004); their AWS components are not designed yet.
 
 ## Configuration

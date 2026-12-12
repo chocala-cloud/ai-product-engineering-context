@@ -2,7 +2,7 @@
 type: data-model
 scope: system-wide
 section_path: arc42/§5-building-blocks
-last_updated: 2026-11-17
+last_updated: 2026-12-11
 status: needs-review
 tags: [data-model, organization, holding, subscriber, organizations]
 related_docs:
@@ -25,11 +25,15 @@ related_docs:
 
 > `status` is `needs-review`: AI-drafted on 2026-09-28/29 from
 > [ADR-012](../decisions/ADR-012-organizations-resolved-by-authorizers.md); no code exists yet. Awaiting a
-> named human's curation (ADR-015).
+> named human's curation (ADR-015). Revised on 2026-12-11 for AVL-30 and AVL-46: the organization belongs
+> to a subscriber, has a kind of group, copies its people limit from `subscription.changed`, and its slug
+> may change.
 
 ## Business Definition
 
-The customer company whose employees use the platform — the **subscriber**: everything a customer owns
+The group whose members use the platform — a company, a team, a school. It belongs to one **subscriber**
+(its creator, or a legal entity that pays for it; until 2026-12-11 the organization was the subscriber
+itself). Everything a customer owns
 (members, subscription, data) belongs to exactly one organization, and every organization-scoped request
 acts on exactly one. It is created by its first person right after they gave their own data, and that
 person becomes its company admin; the system then provisions its `free` subscription from the creation event
@@ -38,16 +42,20 @@ that groups other organizations (phase 2). Vocabulary: [`glossary/organizations.
 
 ## Key Fields
 
-| Field                    | Business Meaning                                                                                                                                                                                                              | Constraints                                                                                                                                           |
-| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `orgId`                  | The organization's identity, used in every key and in the user context the authorizer builds                                                                                                                                  | Required; ULID, never sequential; immutable                                                                                                           |
-| `slug`                   | The organization's name in URLs and in the `X-Org` request header; screens work with it, the authorizer resolves it to `orgId` (decided 2026-11-17, [ADR-012](../decisions/ADR-012-organizations-resolved-by-authorizers.md)) | Required; lowercase kebab; unique through a registry item written in the creation transaction; immutable in v1                                        |
-| `name`                   | The company's name as shown to its members                                                                                                                                                                                    | Required — the mandatory datum of the first onboarding screen                                                                                         |
-| `type`                   | `company` or `holding`                                                                                                                                                                                                        | Required; a holding cannot be a child of another holding                                                                                              |
-| `parentOrgId`            | The holding this company belongs to, if any                                                                                                                                                                                   | Optional; must reference a `holding`; two levels at most                                                                                              |
-| `orgAdminCount`          | How many company admins the organization has                                                                                                                                                                                  | Starts at 1; never below 1 — the condition that protects the last company admin ([BDR-002](../business-decisions/BDR-002-roles-and-paying-entity.md)) |
-| `timeZone`               | The organization's IANA time zone (`Europe/Madrid`); sets where every quota period and ranking window begins                                                                                                                  | Required; detected from the creator's browser at creation and confirmed by them; one per organization, never the requester's                          |
-| `createdAt`, `updatedAt` | Creation (the `startDate` of its `free` subscription) and last change                                                                                                                                                         | `YYYY-MM-DDTHH:mm:ss.sssZ`                                                                                                                            |
+| Field                                                   | Business Meaning                                                                                                                                                                                                                      | Constraints                                                                                                                                           |
+| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `orgId`                                                 | The organization's identity, used in every key and in the user context the authorizer builds                                                                                                                                          | Required; ULID, never sequential; immutable                                                                                                           |
+| `slug`                                                  | The organization's current name in URLs and in the `X-Org` request header; screens work with it, the authorizer resolves it to `orgId` (decided 2026-11-17, [ADR-012](../decisions/ADR-012-organizations-resolved-by-authorizers.md)) | Required; lowercase kebab; unique through its `organizationSlugs` item; may change since 2026-12-11, and the old slug stays `retired` for 5 days      |
+| `name`                                                  | The company's name as shown to its members                                                                                                                                                                                            | Required — the mandatory datum of the first onboarding screen                                                                                         |
+| `kind`, `kindDetails`                                   | The kind of group (`company`, `sports_team`, `esports_team`, `school`, `community`, `friends_family`, `other`) and that kind's own fields ([BDR-005](../business-decisions/BDR-005-mvp-first-steps.md) decision 2)                    | Required; `kindDetails` holds only the kind's fields (added 2026-12-11)                                                                               |
+| `subscriberId`                                          | The subscriber it belongs to, an individual (its creator's `personId`) or a legal entity ([ADR-014](../decisions/ADR-014-subscriptions-and-billing-boundary.md) decision 8)                                                           | Required; the creator's at creation (added 2026-12-11)                                                                                                |
+| `activeMemberCount`, `maxPeople`, `subscriptionVersion` | Its active members, and the people limit copied from `subscription.changed` with the version it came in                                                                                                                               | `maxPeople` absent until the event arrives, and a join fails meanwhile (added 2026-12-11)                                                             |
+| `type`                                                  | `company` or `holding`                                                                                                                                                                                                                | Required; a holding cannot be a child of another holding                                                                                              |
+| `parentOrgId`                                           | The holding this company belongs to, if any                                                                                                                                                                                           | Optional; must reference a `holding`; two levels at most                                                                                              |
+| `orgAdminCount`                                         | How many company admins the organization has                                                                                                                                                                                          | Starts at 1; never below 1 — the condition that protects the last company admin ([BDR-002](../business-decisions/BDR-002-roles-and-paying-entity.md)) |
+| `teamCount`                                             | How many teams the organization has; the free plan allows one ([ADR-018](../decisions/ADR-018-teams-and-team-feed.md) decision 7, added 2026-11-22)                                                                                   | Starts at 0; conditioned in the transaction that creates a team, never a count of `teams`                                                             |
+| `timeZone`                                              | The organization's IANA time zone (`Europe/Madrid`); sets where every quota period and ranking window begins                                                                                                                          | Required; detected from the creator's browser at creation and confirmed by them; one per organization, never the requester's                          |
+| `createdAt`, `updatedAt`                                | Creation (the `startDate` of its `free` subscription) and last change                                                                                                                                                                 | `YYYY-MM-DDTHH:mm:ss.sssZ`                                                                                                                            |
 
 ## State Lifecycle
 
@@ -56,12 +64,16 @@ decided.
 
 ## Business Rules
 
-- Created together with its `org_admin` membership and its slug registration (`organizationSlugs[slug]`,
-  written only if absent) in one transaction; there is no organization without a member, and no two
-  organizations share a slug.
+- Created together with its creator's member and `org_admin` membership, its slug registration
+  (`organizationSlugs[slug]`, written only if absent) and its subscriber's organization counter in one
+  transaction; there is no organization without a member, and no two organizations share a slug. Only a
+  subscriber's first organization is free; a second answers `403` (since 2026-12-09).
+- Changing the slug, or deleting the organization, retires the old slug in the same transaction; it stays
+  reserved for 5 days, until its `ttl` (since 2026-12-11).
 - The `orgId` never reveals how many customers exist.
 - Gets its `free` subscription provisioned by `svc-subscriptions` from `organization.created` within
-  milliseconds of its creation; readers treat a missing subscription as `free` / `active` meanwhile
+  milliseconds of its creation; nothing assumes the free plan meanwhile, and a join fails until
+  `subscription.changed` has brought `maxPeople` (since 2026-12-11)
   ([ADR-013](../decisions/ADR-013-onboarding-user-driven-free-tier.md), [ADR-014](../decisions/ADR-014-subscriptions-and-billing-boundary.md)).
 - `timeZone` travels in `organization.created` and, when it changes, `organization.changed`; `svc-kudos` keeps a copy in its kudos settings ([ADR-015](../decisions/ADR-015-kudos-service-and-tables.md)).
 - Removing a company from a holding is a change of `parentOrgId`; inherited access disappears with it.
@@ -80,7 +92,8 @@ decided.
 ## Where It Lives
 
 Owned by `svc-organizations` (a module of the domain-services repository `cdk-modulith-core`, not created yet), in the DynamoDB table
-`organizations` (partition key `orgId`, GSI `byParent`) and the slug registry `organizationSlugs`
-(partition key `slug`, attribute `orgId`; read by the authorizers to resolve `X-Org`), following
+`organizations` (partition key `orgId`, GSI `byParent`, a stream that feeds `organization.created`), the
+slug registry `organizationSlugs` (partition key `slug`; `orgId`, `status`, `retiredAt`, `ttl`; read by
+the authorizers to resolve `X-Org`) and `subscriberCounters` (partition key `subscriberId`), following
 [`patterns/dynamodb-table-per-entity.md`](../patterns/dynamodb-table-per-entity.md). Created by
 `POST /v1/organizations`; read by both API authorizers to resolve holdings.

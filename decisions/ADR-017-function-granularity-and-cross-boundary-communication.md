@@ -2,7 +2,7 @@
 type: adr
 scope: system-wide
 section_path: arc42/§9-decisions
-last_updated: 2026-12-01
+last_updated: 2026-12-11
 status: proposed
 authors: []
 tags:
@@ -39,7 +39,7 @@ related_docs:
 # ADR-017: Group Lambda functions by module; no synchronous Lambda-to-Lambda calls; keep consistency inside one deployable; use events only for side effects
 
 **Status:** Proposed
-**Date:** 2026-11-16
+**Date:** 2026-11-16 (revised 2026-11-18, 2026-11-23 and 2026-12-11)
 **Authors:** _to be named before acceptance_
 **Supersedes:** — (amends the "one Lambda per use case" rule of ADR-012 decision 12 and of
 [`patterns/dynamodb-table-per-entity.md`](../patterns/dynamodb-table-per-entity.md))
@@ -54,6 +54,22 @@ related_docs:
 > entry creates and reads identities — in-process, through the shared `auth` library — and
 > Alternatives E to H record the options rejected for it. The identity operation is named
 > `create_identity` (idempotent); it was `ensure_identity`.
+>
+> **Revised on 2026-11-23 for AVL-46** (still `proposed`), with the author's agreement to the AVL-46
+> research: decision 4 records where each table's EventBridge Pipe is deployed, as
+> `cdk-modulith-core` already does. AI-drafted; verify before relying on it (ADR-015).
+>
+> **Revised on 2026-12-11 for AVL-30 and AVL-46** (still `proposed`), from the author's decisions of
+> 2026-12-10 and 2026-12-11:
+>
+> - **A module calls another through the callee's internal client**, the convention `cdk-bff-subscriptions`
+>   already follows, not through an `api.py` facade (decision 3 and its constraint).
+> - **The Pipe is deployed in the owning module's data stack**, next to its table, so the stream's ARN never
+>   leaves that stack (decision 4).
+> - **The organizations module also uses the `auth` library**, to create an invitee's identity
+>   ([ADR-023](ADR-023-members-are-persons-and-invitations-provision-the-identity.md)); it is the one writer of `identities` outside the API entries (decision 6j and its constraint).
+>
+> AI-drafted from the author's decisions; verify before relying on it (ADR-015).
 
 ## Overview
 
@@ -134,8 +150,12 @@ confirmed it in the code.
    ([`patterns/communication-across-boundaries.md`](../patterns/communication-across-boundaries.md)).
    What the user must see at once is decided in a single function:
    - inside a module: one conditional write, or a `TransactWriteItems`;
-   - across modules in the same function: an in-process call to the other module's public facade
-     (`api.py`) through an outbound port.
+   - across modules in the same function: an in-process call to the other module's **internal client**,
+     through the caller's own outbound port. _Revised on 2026-12-11:_ the callee exposes its internal client
+     under `adapter/inbound/internal/`; the caller reaches it from its own `adapter/outbound/internal/`
+     adapter, behind its own port; the callee's `config/` builds the client, and only the caller's
+     handlers wire it. This is the convention `cdk-bff-subscriptions` already follows, and it replaces the
+     `api.py` facade this decision named until then ([`patterns/communication-across-boundaries.md`](../patterns/communication-across-boundaries.md)).
 
    Module boundaries are enforced in code by import-linter, not by deployment. If two modules need a
    transaction between them, they belong in one module.
@@ -143,8 +163,17 @@ confirmed it in the code.
 4. **Events only for side effects.**
    - Domain events leave through the owning table's DynamoDB stream and an EventBridge Pipe to the
      platform bus, which serves as the outbox.
+   - **The Pipe belongs to the module that owns the table** (decided 2026-11-23). It is deployed with
+     that module, in its data stack next to the table (since 2026-12-11: an exported stream ARN would
+     block every later change of the stream, so the ARN never leaves the stack), reads its own table's stream, and targets the platform bus by the ARN that
+     `cdk-platform-infra` publishes in SSM (`events/bus-arn`). Its filter and transformation shape the
+     event, so the producer owns the event's contract, and the table and its event change in one pull
+     request. The platform keeps the bus, its resource policy, its archive and the alarm standards, and
+     never depends on a domain table. Each consumer creates its own rules and queues.
    - Consumers read from SQS and are idempotent.
-   - Every event carries `id`, `type`, `version`, `occurredAt`, `orgId` and `correlationId`.
+   - Every event carries `id`, `type`, `version`, `occurredAt`, `orgId` and `correlationId`, and its own
+     fields in `data` (since 2026-12-11; `organization.created`'s are `createdByPersonId`, `subscriberId`
+     and `timeZone`, [ADR-013](ADR-013-onboarding-user-driven-free-tier.md) decision 3).
 5. **Long-running processes and timers** (adopted with the first such flow, not before):
    - Step Functions Standard for multi-step processes with waits, callbacks, retries or compensation,
      such as checkout and dunning;
@@ -254,6 +283,10 @@ confirmed it in the code.
        dependency if it has a repository of its own.
      - **Why no other shape.** Every alternative adds a function to a sign-in path, couples
        repositories, or recreates today's separate identity function (Alternatives E to H).
+     - **The organizations module, since 2026-12-11** ([ADR-023](ADR-023-members-are-persons-and-invitations-provision-the-identity.md)). Inviting someone finds or creates their
+       Cognito user and calls `create_identity` through the same library, so it is the one caller outside
+       the API entries. It imports the library as a pinned, versioned dependency, the shape above for a
+       repository of its own, and it writes `identities` only through it.
    - **Implementation tickets.** Everything decided on 2026-11-16/17 is broken into tickets AVL-9 to
      AVL-41, tracked in the improvement tracker artifact and as GitHub issues in each repository.
      AVL-36 to AVL-39 make the WAF activatable; AVL-40 records the owner's decisions of 2026-11-17;
@@ -389,12 +422,16 @@ confirmed it in the code.
   reason recorded next to the code.
 - Writes the user waits for are decided in one function: a conditional write, a transaction or an
   in-process call. Never through an event.
-- Modules call each other only through the callee's `api.py` facade, enforced by import-linter.
+- Modules call each other only through the callee's internal client (`adapter/inbound/internal/`),
+  reached through the caller's own outbound port and adapter; import-linter keeps every other module
+  package private.
 - Events carry `orgId` and `correlationId`, and every consumer is idempotent.
 - Every API entry creates and reads identities in-process through the shared `auth` library. No entry
   invokes another entry's function, and none keeps its own copy of the identity code.
 - A repository never writes another repository's table. It never reads one either, except for the
-  authorization lookups an authorizer needs, published in SSM.
+  authorization lookups an authorizer needs, published in SSM. The one exception is `identities`, which
+  the organizations module writes only through the `auth` library that owns its schema (6j, since
+  2026-12-11).
 
 ## Next Steps
 
@@ -427,3 +464,9 @@ Status on 2026-11-22, from the merged code:
 - AWS — [Lambda durable functions (re:Invent 2025)](https://aws.amazon.com/blogs/compute/building-fault-tolerant-long-running-application-with-aws-lambda-durable-functions); Yan Cui — [The biggest re:Invent 2025 serverless announcements](https://theburningmonk.com/2025/12/the-biggest-reinvent-2025-serverless-announcements/); AWS — [Step Functions Standard vs Express](https://docs.amazonaws.cn/en_us/step-functions/latest/dg/concepts-standard-vs-express.html).
 - AWS — [AppSync Events concepts](https://docs.aws.amazon.com/appsync/latest/eventapi/event-api-concepts.html); Stripe — [Send events to Amazon EventBridge](https://docs.stripe.com/event-destinations/eventbridge).
 - [ADR-012](ADR-012-organizations-resolved-by-authorizers.md) — the identity, person and organization model this record amends; [ADR-003](ADR-003-authenticate-with-cognito-managed-login.md) — the token half of the BFF; [ADR-016](ADR-016-nextjs-server-is-the-web-view-bff.md) — the view half.
+- Sources for where the Pipes live (AVL-46, 2026-11-23): AWS Compute blog —
+  [Implementing the transactional outbox pattern with Amazon EventBridge Pipes](https://aws.amazon.com/blogs/compute/implementing-the-transactional-outbox-pattern-with-amazon-eventbridge-pipes);
+  AWS Architecture blog —
+  [Best practices for implementing event-driven architectures in your organization](https://aws.amazon.com/blogs/architecture/best-practices-for-implementing-event-driven-architectures-in-your-organization);
+  EventBridge user guide —
+  [Best practices for rules](https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-rules-best-practices.html).

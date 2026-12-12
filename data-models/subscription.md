@@ -2,7 +2,7 @@
 type: data-model
 scope: system-wide
 section_path: arc42/§5-building-blocks
-last_updated: 2026-11-17
+last_updated: 2026-12-11
 status: needs-review
 tags: [data-model, subscription, plan, free-tier, catalogue, subscriptions]
 related_docs:
@@ -24,7 +24,8 @@ related_docs:
 > `status` is `needs-review`: AI-drafted on 2026-09-29 from
 > [ADR-013](../decisions/ADR-013-onboarding-user-driven-free-tier.md) and
 > [ADR-014](../decisions/ADR-014-subscriptions-and-billing-boundary.md); no code exists yet. Awaiting a
-> named human's curation (ADR-015).
+> named human's curation (ADR-015). Revised on 2026-12-11 for AVL-46: a subscription is held by a
+> subscriber, keeps a snapshot of its plan and a version, and nothing reads a missing row as `free`.
 
 ## Business Definition
 
@@ -39,22 +40,25 @@ features); Cedar reads its `status` to refuse a suspended customer.
 
 ## Key Fields
 
-| Field                    | Business Meaning                                                            | Constraints                                                                                 |
-| ------------------------ | --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| `orgId`                  | The subscriber — the table's key: one current subscription per organization | Required; partition key                                                                     |
-| `subscriptionId`         | The subscription's own identifier, for history and events                   | Required; ULID; changes when a new subscription replaces the current one                    |
-| `plan`                   | The product contracted, from the plan catalogue (`free`, `team`, …)         | Required; must exist in `svc-subscriptions`' catalogue, which also holds each plan's limits |
-| `status`                 | The state of the subscription and, with it, of the customer                 | Required; `active` · `trialing` · `past_due` · `suspended` · `canceled`                     |
-| `startDate`              | When the current subscription started                                       | Required; `YYYY-MM-DDTHH:mm:ss.sssZ`; for `free`, the organization's creation               |
-| `currentPeriodEnd`       | When the current paid or trial period ends                                  | Null for an open-ended `free`; set for paid periods and trials                              |
-| `billingId`              | The billing account that pays it                                            | Null on `free`; may be a holding's account (BDR-002)                                        |
-| `externalId`             | The subscription in the external payment engine                             | Null on `free`; required on a paid plan; no provider name in the attribute                  |
-| `createdAt`, `updatedAt` | Creation and last change                                                    | `YYYY-MM-DDTHH:mm:ss.sssZ`                                                                  |
+| Field                     | Business Meaning                                                                            | Constraints                                                                                 |
+| ------------------------- | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `orgId`                   | The organization it is for — the table's key: one current subscription per organization     | Required; partition key                                                                     |
+| `subscriberId`            | The subscriber that holds it, an individual or a legal entity                               | Required (since 2026-12-11); GSI `bySubscriber` lists a subscriber's subscriptions          |
+| `subscriptionId`          | The subscription's own identifier, for history and events                                   | Required; ULID; changes when a new subscription replaces the current one                    |
+| `plan`                    | The product contracted, from the plan catalogue (`free`, `team`, …)                         | Required; must exist in `svc-subscriptions`' catalogue, which also holds each plan's limits |
+| `entitlements`, `version` | The plan's limits when it was taken (a snapshot), and a number that grows with every change | Required (since 2026-12-11); a later change of the catalogue does not touch the snapshot    |
+| `status`                  | The state of the subscription and, with it, of the customer                                 | Required; `active` · `trialing` · `past_due` · `suspended` · `canceled`                     |
+| `startDate`               | When the current subscription started                                                       | Required; `YYYY-MM-DDTHH:mm:ss.sssZ`; for `free`, the organization's creation               |
+| `currentPeriodEnd`        | When the current paid or trial period ends                                                  | Null for an open-ended `free`; set for paid periods and trials                              |
+| `billingAccountId`        | The billing account that pays it, its subscriber's                                          | Null on `free`; it was `billingId` until 2026-12-11                                         |
+| `externalId`              | The subscription in the external payment engine                                             | Null on `free`; required on a paid plan; no provider name in the attribute                  |
+| `createdAt`, `updatedAt`  | Creation and last change                                                                    | `YYYY-MM-DDTHH:mm:ss.sssZ`                                                                  |
 
 ## State Lifecycle
 
 1. **`active` on `free`** — provisioned by `svc-subscriptions` when it consumes `organization.created`
-   (from the `organizations` table's stream, through the platform bus), idempotently.
+   (from the `organizations` table's stream, through the platform bus), idempotently, with the individual
+   subscriber in the same transaction when it does not exist yet.
 2. **`trialing`** — a trial with a `currentPeriodEnd`, if the product offers one (same row).
 3. **`active` on a paid plan** — replaced from `billing.subscription.activated` at upgrade; `externalId`
    set.
@@ -67,21 +71,24 @@ one under `orgId`.
 
 ## Business Rules
 
-- Every organization has one current subscription; a reader that finds none (the milliseconds between
-  the organization's creation and the provisioning) treats it as `free` / `active`.
+- Every organization has one current subscription. In the milliseconds before it exists nothing assumes
+  the free plan: the modules that enforce limits wait for `subscription.changed` (since 2026-12-11).
+- Only an individual subscriber holds `free`, and only for its first organization.
 - No billing account and no `externalId` exist on `free`; both appear at the first upgrade
   ([`data-models/billing-account.md`](billing-account.md)).
 - Plan limits are read from the catalogue by `plan`; the payment engine is never consulted for them.
-- Every change emits `subscription.changed { orgId, plan, status }`.
+- Every change emits `subscription.changed` with `orgId`, `subscriberId`, `plan`, `status`, `entitlements`
+  and `version`; consumers apply only a version newer than the one they hold.
 - A `suspended` or `canceled` status is enforced by Cedar in the business Lambdas, not by the API
   authorizers, which only resolve identity and membership.
 
 ## Relationships
 
-| Related Entity  | Relationship | Business Meaning                                                  |
-| --------------- | ------------ | ----------------------------------------------------------------- |
-| Organization    | belongs to   | The subscriber; exactly one current subscription per organization |
-| Billing account | corresponds  | The organization's account in the payment engine, on paid plans   |
+| Related Entity  | Relationship | Business Meaning                                                                            |
+| --------------- | ------------ | ------------------------------------------------------------------------------------------- |
+| Organization    | belongs to   | The organization it is for; exactly one current subscription per organization               |
+| Subscriber      | is held by   | The individual or legal entity that holds it ([`data-models/subscriber.md`](subscriber.md)) |
+| Billing account | is paid by   | Its subscriber's account in the payment engine, on paid plans                               |
 
 ## Where It Lives
 
