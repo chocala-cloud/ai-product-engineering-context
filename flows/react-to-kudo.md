@@ -2,7 +2,7 @@
 type: flow
 scope: system-wide
 section_path: arc42/§6-runtime
-last_updated: 2026-11-17
+last_updated: 2026-12-13
 status: needs-review
 tags: [flow, kudos, like, high-five, comment, quota, transaction, target]
 related_docs:
@@ -53,7 +53,7 @@ change together or not at all; rankings follow within seconds.
 
 ## Preconditions
 
-- The member has a session and an active membership in the organization; the kudo exists in it.
+- The member has a session and is an `ACTIVE` member of the organization; the kudo exists in it.
 
 ## Step-by-Step Flow
 

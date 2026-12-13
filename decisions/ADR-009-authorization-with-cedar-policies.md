@@ -2,7 +2,7 @@
 type: adr
 scope: system-wide
 section_path: arc42/§9-decisions
-last_updated: 2026-11-17
+last_updated: 2026-12-13
 status: proposed
 authors: []
 tags:
@@ -87,7 +87,7 @@ the context's fields on 2026-09-28 ([ADR-012](ADR-012-organizations-resolved-by-
    (`orgId`, with its `role` and `via`),
    and the organization a resource belongs to, are entity attributes that policies compare. The
    principal's organization is **resolved by the authorizers** — the session authorizer for the web, the
-   JWT authorizer for the public entry — from the `X-Org` header and the memberships table
+   JWT authorizer for the public entry — from the `X-Org` header and the members table
    ([ADR-012](ADR-012-organizations-resolved-by-authorizers.md)) and placed in the user context; a Lambda
    never derives it from a claim, a header or a request body itself.
 

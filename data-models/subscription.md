@@ -2,7 +2,7 @@
 type: data-model
 scope: system-wide
 section_path: arc42/§5-building-blocks
-last_updated: 2026-12-11
+last_updated: 2026-12-13
 status: needs-review
 tags: [data-model, subscription, plan, free-tier, catalogue, subscriptions]
 related_docs:
@@ -73,7 +73,8 @@ one under `orgId`.
 
 - Every organization has one current subscription. In the milliseconds before it exists nothing assumes
   the free plan: the modules that enforce limits wait for `subscription.changed` (since 2026-12-11).
-- Only an individual subscriber holds `free`, and only for its first organization.
+- Only an individual subscriber holds `free`, for at most `maxFreeOrganizations` of its organizations; a
+  free organization that goes paid gives its place back (since 2026-12-12).
 - No billing account and no `externalId` exist on `free`; both appear at the first upgrade
   ([`data-models/billing-account.md`](billing-account.md)).
 - Plan limits are read from the catalogue by `plan`; the payment engine is never consulted for them.

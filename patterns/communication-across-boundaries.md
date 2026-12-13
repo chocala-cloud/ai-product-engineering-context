@@ -2,7 +2,7 @@
 type: pattern
 scope: system-wide
 section_path: arc42/§8-crosscutting
-last_updated: 2026-12-11
+last_updated: 2026-12-13
 status: needs-review
 tags:
   [
@@ -90,7 +90,7 @@ so none of these cases calls another module synchronously.
   [ADR-014](../decisions/ADR-014-subscriptions-and-billing-boundary.md)):
   1. **Billing** processes the provider's event idempotently, by its event ID. It translates the price
      into a plan (that mapping is billing's) and emits `billing.subscription.activated`.
-  2. **Subscriptions** checks the plan against its **own** catalogue and updates its row with a
+  2. **Subscriptions** checks the plan against the catalogue module's, through its internal client, and updates its row with a
      conditional write. The condition rejects an event older than the last one applied, because the
      provider does not guarantee order. It then emits `subscription.changed`.
   3. **Clients** hear about it by push. After checkout the screen shows "activating…" until then.
@@ -103,7 +103,7 @@ so none of these cases calls another module synchronously.
   organization's policy in `kudosSettings` ([BDR-001](../business-decisions/BDR-001-kudos-recognition-rules.md)).
 - **A plan limit that another module enforces.** Examples are the free plan's kudos cap and a plan's
   number of people ([BDR-003](../business-decisions/BDR-003-plans-priced-per-person.md)).
-  - **Subscriptions** resolves its catalogue into `entitlements` on its own row and sends them with
+  - **Subscriptions** resolves the plan, read from the catalogue module, into `entitlements` on its own row and sends them with
     `subscription.changed`.
   - **The enforcing module** keeps a local copy and applies it **when its own configuration changes and
     when the plan changes**, never by calling subscriptions on the hot path:
@@ -167,11 +167,16 @@ caller's `lambdas` to the callee's `config`, which builds the client (planned 20
 ### Data ownership
 
 - A module or service **writes only its own tables**.
-- It **reads another's only for the authorization lookups an authorizer needs**, such as `memberships`,
+- It **reads another's only for the authorization lookups an authorizer needs**, such as `members`,
   or for a read listed under Exceptions below.
   The owner publishes those tables' ARNs in SSM, and the key schema is then a published contract.
 - Any other need for another owner's data uses its internal client, its HTTP route, or a read model fed
   by its events.
+- **An internal client runs in the caller's function**, so that function's role needs whatever the callee
+  reads. The catalogue module (categories, kinds, starting values and plans, AVL-75) is read this way by
+  the subscriptions and kudos modules: it starts from constants, and once its tables exist the caller's
+  function gets read-only grants on them. The channel stays the client; no module queries the catalogue's
+  tables itself (decided 2026-12-13).
 
 ### Events
 

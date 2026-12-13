@@ -2,7 +2,7 @@
 type: flow
 scope: system-wide
 section_path: arc42/§6-runtime
-last_updated: 2026-12-11
+last_updated: 2026-12-13
 status: needs-review
 tags:
   [
@@ -29,7 +29,7 @@ related_docs:
     data-models/person.md,
     data-models/identity.md,
     data-models/organization.md,
-    data-models/membership.md,
+    data-models/member.md,
     data-models/invitation.md,
     decisions/ADR-017-function-granularity-and-cross-boundary-communication.md,
     flows/sign-in.md,
@@ -77,13 +77,19 @@ related_docs:
 > subscriber and is free only for a person's first; `organization.created` carries the platform's
 > envelope; nothing assumes the free plan before `subscription.changed`; and an invited colleague's
 > account exists before they sign in ([ADR-023](../decisions/ADR-023-members-are-persons-and-invitations-provision-the-identity.md)). AI-drafted; verify before relying on it (ADR-015).
+>
+> Updated on 2026-12-13 by AVL-80 (AVL-30 is being built): one `members` table holds the access, so there
+> is no `memberships` table and no `membership.created`; only free organizations count; the kind of group
+> has a category; the slug is `TAKEN` or `RETIRED`; `organization.created` carries the organization; and
+> no `member.created` is published until a consumer needs it. AI-drafted; verify before relying on it
+> (ADR-015).
 
 ## Summary
 
 A person from a company registers on the web, gives their name and the company's name, lands in the
 company's workspace on the free tier, and invites one or two colleagues, who follow a link, register and
 join. Every step is a request the person makes; what the app shows next is derived from what exists
-(identity, person, memberships), so the flow can be abandoned and resumed at any point.
+(identity, person, members), so the flow can be abandoned and resumed at any point.
 
 ## Implemented so far (2026-11-22)
 
@@ -122,7 +128,7 @@ The phone field and the done page were dropped from the screens (ADR-013).
 - **`lambda-auth` and the session authorizer** (`cdk-bff-subscriptions`).
 - **The auth component** (`cdk-bff-subscriptions`, the former `svc-identity`), **`svc-person`** (the
   `person` module of `cdk-modulith-core`) and **`svc-organizations`** (not built) — the owners of
-  identities, persons, and organizations / memberships / invitations.
+  identities, persons, and organizations / members / invitations.
 
 ## Repositories Involved
 
@@ -131,7 +137,7 @@ The phone field and the done page were dropped from the screens (ADR-013).
 | `web-subscriptions`                | Middleware redirects to login; screens for person, organization, invitations; derives the next step                                                                                         |
 | `cdk-bff-subscriptions`            | `lambda-auth` (login, callback, refresh, logout, `GET /auth/session`, `GET /v1/identities/me`), the session authorizer, `sessions`, the identity mapping (`identities`, created in-process) |
 | `svc-person` (`cdk-modulith-core`) | `persons`; `POST /v1/people`, `GET /v1/people/me`; no event                                                                                                                                 |
-| `svc-organizations`                | `organizations`, `memberships`, `invitations`; creates the organization, invites, accepts                                                                                                   |
+| `svc-organizations`                | `organizations`, `members`, `invitations`; creates the organization, invites, accepts                                                                                                       |
 | `cdk-platform-infra`               | The User Pool and managed-login domain; the event bus                                                                                                                                       |
 
 ## Preconditions
@@ -176,11 +182,12 @@ associated and inserts the origin header.
    person, or `404` with `code: person_not_found`; the session's `personId` cannot tell, because it is
    present from the first login. With a person, it calls `GET /v1/people/me/organizations`
    (`svc-organizations`, person-scoped; `/v1/me/memberships` until 2026-12-11) → the organizations where
-   the person has an active membership, with their role. The rule of
+   the person is an `ACTIVE` member, each with the creation's body (no role: an organization-scoped
+   request gets it from the authorizer), read from the `members` table's `byPerson` index. The rule of
    [ADR-013](../decisions/ADR-013-onboarding-user-driven-free-tier.md) decides: no person → step 8; person
-   without membership and an invitation token in `returnTo` → step 13; person without membership → step
-   10; one membership → the organization; several → the selector. _Built: the person read (AVL-45,
-   AVL-25); the memberships read is target, so today every person goes to step 10's screen._
+   in no organization and an invitation token in `returnTo` → step 13; person in no organization → step
+   10; one organization → it; several → the selector. _Built: the person read (AVL-45, AVL-25); the
+   organizations read comes with AVL-30, so until then every person goes to step 10's screen._
 
 **Create the person and the organization (one screen, two requests)**
 
@@ -196,28 +203,33 @@ associated and inserts the origin header.
     context `{ identityId, personId }`). The screen proposes the slug from the name, checks it as the
     person types (`GET /v1/organizations/slugs/{slug}`) and the person may edit it. `svc-organizations`
     writes `organizations[orgId]` (with `subscriberId` = the person's `personId`, their individual
-    subscriber), `organizationSlugs[slug] = { orgId, status: active }` (only if the slug is free; a taken
-    one answers `409`), the subscriber's organization counter (only the first is free; a second answers
-    `403`), the organization's first member (`orgId` / `personId`, `active`, `org_admin`; ADR-012
-    decision 15) and `memberships[personId, orgId] = { role: org_admin, scope: self, status: active }` in
-    one `TransactWriteItems`, emits `organization.created` (envelope plus `createdByPersonId`,
-    `subscriberId`, `timeZone`) and `membership.created` (from its tables' streams), and returns `orgId`
-    and `slug`. `svc-subscriptions` consumes `organization.created`, creates the individual subscriber if
+    subscriber, `type: SINGLE`, the `category` and `kind`, and `countedAsFree: true`),
+    `organizationSlugs[slug] = { orgId, status: TAKEN }` (only if the slug is free; a taken one answers
+    `409` with suggestions, an invalid one `400 slug_invalid`), the subscriber's count of free
+    organizations (conditioned on `freeOrganizationsCount < maxFreeOrganizations`, 1 today; one more
+    answers `403 organization_limit_reached`) and the organization's first member (`orgId` / `personId`,
+    `ACTIVE`, `ORG_ADMIN`, `SELF`, holding only the `personId`; ADR-012 decision 15), which is also the
+    access the authorizers read, in one `TransactWriteItems`. It emits `organization.created` from the
+    `organizations` table's stream (envelope plus `slug`, `name`, `category`, `kind`, `timeZone`,
+    `createdByPersonId`, `subscriberId`, `createdAt`) and returns the organization. No `member.created`
+    is published until a consumer needs one (decided 2026-12-13). `svc-subscriptions` consumes `organization.created`, creates the individual subscriber if
     missing and provisions the `free` subscription within milliseconds, then emits `subscription.changed`,
     from which organizations copies `maxPeople`; nothing assumes the free plan meanwhile. `svc-kudos`
-    consumes both events and writes its kudos settings and values (10 kudos a month and 5 active values,
-    in the organization's `timeZone` — detected from the browser and confirmed on the same screen)
+    consumes both events and writes its kudos settings and the five values of the group's category,
+    asked to the catalogue module (10 kudos a month, in the organization's `timeZone` — detected from the
+    browser and confirmed on the same screen); a kudo before the settings exist answers
+    `409 kudos_not_ready`
     ([ADR-013](../decisions/ADR-013-onboarding-user-driven-free-tier.md), [ADR-014](../decisions/ADR-014-subscriptions-and-billing-boundary.md), [ADR-015](../decisions/ADR-015-kudos-service-and-tables.md)).
 11. The app navigates to the organization's URL (its slug); every organization-scoped call from now on
-    carries the slug in `X-Org`, and the organization authorizer resolves it to `orgId` and the membership
-    into `{ identityId, personId, orgId, orgSlug, role, via }`. The product tour starts here
+    carries the slug in `X-Org`, and the organization authorizer resolves it to `orgId` and the person's
+    `ACTIVE` member into `{ identityId, personId, orgId, orgSlug, role, via }`. The product tour starts here
     ([`flows/product-tour.md`](product-tour.md)).
 
 **Invite a colleague and join**
 
 12. From the organization, an administrator adds the colleague as a member with `POST /api/v1/members`
     (organization-scoped). organizations finds or creates the colleague's account and identity, then
-    writes the `invited` member and its invitation in one transaction, and the invitation's stream sends
+    writes the `INVITED` member and its invitation in one transaction, and the invitation's stream sends
     the link `app.<zone>/invite/<token>`: Cognito's invitation with a temporary password for a new
     account, the notifications module's email otherwise. One member per person, resends and the 24-hour
     limit are in
@@ -227,7 +239,7 @@ associated and inserts the origin header.
     the identity the invitation created, and they pass step 8, pre-filled from the member. The app then calls
     `POST /api/v1/invitations/{token}/accept`, person-scoped. organizations checks that the invitation
     is pending, unexpired and not superseded, and that the verified email in the context equals the
-    invited address. In one transaction it makes the member `active`, creates the membership, marks the
+    invited address. In one transaction it makes the member `ACTIVE`, which is their access, marks the
     invitation accepted and counts the person toward the plan's limit
     ([`flows/invite-and-join.md`](invite-and-join.md) steps 5–14).
 14. The app navigates to that organization (step 11).
@@ -244,15 +256,15 @@ associated and inserts the origin header.
 
 ## Data Exchanged
 
-| Step | Contract                                                                                                             | Data (business level)                                                                           | Auth context                               |
-| ---- | -------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- | ------------------------------------------ |
-| 2–4  | Cognito `/oauth2/authorize`, `/oauth2/token` ([`integrations/amazon-cognito.md`](../integrations/amazon-cognito.md)) | authorization code, tokens (read once)                                                          | client secret + PKCE                       |
-| 5    | the auth component's `identities` (in-process, `cdk-bff-subscriptions`)                                              | `sub`, `email`, `email_verified` → `identityId` with its derived `personId`                     | `lambda-auth`'s own table                  |
-| 7    | `GET /v1/people/me` (`svc-person`), `GET /v1/people/me/organizations` (target)                                       | person presence; the person's organizations                                                     | session cookie                             |
-| 8    | `POST /v1/people`                                                                                                    | name → `personId`; no event                                                                     | cookie; context `{ identityId, personId }` |
-| 10   | `POST /v1/organizations`                                                                                             | name, slug, kind and its details, time zone → `orgId`, `slug`; company admin membership; events | cookie; context `{ identityId, personId }` |
-| 12   | `POST /v1/members`                                                                                                   | name, email, role, teams → member and invitation; email from the stream                         | cookie + `X-Org`; administrator role       |
-| 13   | `POST /v1/invitations/{token}/accept`                                                                                | token → active member and membership                                                            | cookie; verified email in context          |
+| Step | Contract                                                                                                             | Data (business level)                                                                       | Auth context                               |
+| ---- | -------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- | ------------------------------------------ |
+| 2–4  | Cognito `/oauth2/authorize`, `/oauth2/token` ([`integrations/amazon-cognito.md`](../integrations/amazon-cognito.md)) | authorization code, tokens (read once)                                                      | client secret + PKCE                       |
+| 5    | the auth component's `identities` (in-process, `cdk-bff-subscriptions`)                                              | `sub`, `email`, `email_verified` → `identityId` with its derived `personId`                 | `lambda-auth`'s own table                  |
+| 7    | `GET /v1/people/me` (`svc-person`), `GET /v1/people/me/organizations` (target)                                       | person presence; the person's organizations                                                 | session cookie                             |
+| 8    | `POST /v1/people`                                                                                                    | name → `personId`; no event                                                                 | cookie; context `{ identityId, personId }` |
+| 10   | `POST /v1/organizations`                                                                                             | name, slug, kind and its details, time zone → the organization; company admin member; event | cookie; context `{ identityId, personId }` |
+| 12   | `POST /v1/members`                                                                                                   | name, email, role, teams → member and invitation; email from the stream                     | cookie + `X-Org`; administrator role       |
+| 13   | `POST /v1/invitations/{token}/accept`                                                                                | token → active member                                                                       | cookie; verified email in context          |
 
 Route definitions are the services' public interface and are referenced from [`repos.md`](../repos.md)
 once they exist; nothing is copied here.
@@ -270,7 +282,7 @@ once they exist; nothing is copied here.
   by construction. Every attempt computes the same derived `personId`, so the second write fails its
   condition and the request returns the person the first one created
   ([ADR-012](../decisions/ADR-012-organizations-resolved-by-authorizers.md), decision 3).
-- **Organization created, membership write failed**: impossible by construction — one transaction.
+- **Organization created, member write failed**: impossible by construction — one transaction.
 - **Invitation expired, already used, superseded by a resend, or the accepter's verified email
   differs**: `svc-organizations` answers a clear error; the person may ask for a new invitation. No
   person is created by an invitation ([`flows/invite-and-join.md`](invite-and-join.md)).

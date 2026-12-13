@@ -2,14 +2,13 @@
 type: data-model
 scope: system-wide
 section_path: arc42/§5-building-blocks
-last_updated: 2026-12-11
+last_updated: 2026-12-13
 status: needs-review
 tags: [data-model, invitation, onboarding, organizations, membership]
 related_docs:
   [
     data-models/README.md,
     data-models/organization.md,
-    data-models/membership.md,
     data-models/person.md,
     glossary/organizations.md,
     decisions/ADR-012-organizations-resolved-by-authorizers.md,
@@ -38,9 +37,9 @@ related_docs:
 ## Business Definition
 
 An organization administrator's offer, sent to an **address on a channel** (an email today), to join the
-organization with a given role. It is how every membership other than the creator's is created: the
-invitee follows the link, signs in or registers, creates their person if they have none, and accepts —
-the platform then turns the invitation into a membership. The invitation targets an address, and
+organization with a given role. It is how every member other than the creator joins: the invitee follows
+the link, signs in or registers, creates their person if they have none, and accepts — the platform then
+makes their member `ACTIVE`, which is their membership since 2026-12-12. The invitation targets an address, and
 since 2026-12-11 the identity that address leads to: adding the member finds or creates the invitee's
 account, so the invitation carries their `personId` ([ADR-023](../decisions/ADR-023-members-are-persons-and-invitations-provision-the-identity.md)). No person is created on their behalf; they
 create it in their first session.
@@ -55,19 +54,19 @@ create it in their first session.
 | `orgId`                  | The organization the invitee would join                                 | Required                                                                                                       |
 | `channel`                | How the invitation is delivered and checked: `EMAIL` today              | Required; `PHONE` and an open `LINK` later                                                                     |
 | `address`                | Whom to reach on that channel — the invited email                       | Required for `EMAIL`/`PHONE`; null for `LINK`                                                                  |
-| `role`                   | The role the membership will carry                                      | Required; same vocabulary as the membership role                                                               |
-| `status`                 | `pending`, `accepted`, `expired`, `revoked` or `superseded`             | Required; `superseded` since 2026-11-22                                                                        |
+| `role`                   | The role the member will carry                                          | Required; same vocabulary as the member's role                                                                 |
+| `status`                 | `PENDING`, `ACCEPTED`, `EXPIRED`, `REVOKED` or `SUPERSEDED`             | Required; `SUPERSEDED` since 2026-11-22; upper case since 2026-12-12                                           |
 | `invitedByPersonId`      | Who issued it                                                           | Required; audit and the pending list                                                                           |
 | `createdAt`, `expiresAt` | When it was issued and when it stops being valid                        | Seven days; `YYYY-MM-DDTHH:mm:ss.sssZ`. A `ttl` attribute removes stale items later                            |
 
 ## State Lifecycle
 
-1. **pending** — created by an administrator; the link is sent on the channel.
-2. **accepted** — a signed-in person whose verified address matches accepted it: the membership is
-   created and the invitation marked used in one transaction.
-3. **expired** — seven days passed without acceptance; the link no longer works.
-4. **revoked** — withdrawn by an administrator before acceptance.
-5. **superseded** — a resend replaced it with a new invitation and a new token; its link no longer works
+1. **`PENDING`** — created by an administrator; the link is sent on the channel.
+2. **`ACCEPTED`** — a signed-in person whose verified address matches accepted it: the member becomes
+   `ACTIVE` and the invitation is marked used in one transaction.
+3. **`EXPIRED`** — seven days passed without acceptance; the link no longer works.
+4. **`REVOKED`** — withdrawn by an administrator before acceptance.
+5. **`SUPERSEDED`** — a resend replaced it with a new invitation and a new token; its link no longer works
    (since 2026-11-22).
 
 ## Business Rules
@@ -75,18 +74,17 @@ create it in their first session.
 - **Accepted only by the invited address.** On `EMAIL`, the accepter's verified email (the claim of the
   identity they signed in with, verified by Cognito or the federated provider) must equal `address`;
   otherwise the acceptance is refused. A `LINK` invitation has no such check by design.
-- Accepting creates a membership, never a second person: an invitee who already has a person gets a
-  membership added to it.
+- Accepting never creates a second person: an invitee who already has a person joins as themselves.
 - The token is single-use and compared by hash; the clear value is never stored. Because it is derived
   from `invitationId`, `invitation-emails` rebuilds the link from the `invitations` stream and sends it
   through the notifications module ([`flows/invite-and-join.md`](../flows/invite-and-join.md)). An
   account that has never signed in receives Cognito's invitation instead, with a temporary password and
   the same link (since 2026-12-11).
 - Adding again a member who was invited and has not joined resends: a new invitation, the previous one
-  `superseded`, at most once every 24 hours per member.
-- Accepting also makes the member `active` and counts toward the plan's people limit, in the same
+  `SUPERSEDED`, at most once every 24 hours per member.
+- Accepting makes the member `ACTIVE` and counts toward the plan's people limit, in the same
   transaction ([`data-models/member.md`](member.md)).
-- Acceptance and the membership creation are one transaction across the two tables.
+- Acceptance and the member's activation are one transaction across the two tables.
 - Inviting an existing person by `personId` (`invitedPersonId`) and finding pending invitations by email
   are later options ([ADR-012](../decisions/ADR-012-organizations-resolved-by-authorizers.md), open item 5).
 
@@ -96,7 +94,6 @@ create it in their first session.
 | -------------- | ------------ | --------------------------------------------------- |
 | Organization   | belongs to   | The organization extending the offer                |
 | Person         | issued by    | The administrator who invited (`invitedByPersonId`) |
-| Membership     | creates      | The membership that exists once accepted            |
 | Member         | belongs to   | The member it was sent for (`orgId` / `personId`)   |
 
 ## Where It Lives

@@ -2,7 +2,7 @@
 type: bdr
 scope: business
 section_path: business-decisions
-last_updated: 2026-12-11
+last_updated: 2026-12-13
 status: proposed
 tags:
   [
@@ -25,7 +25,7 @@ related_docs:
     decisions/ADR-009-authorization-with-cedar-policies.md,
     glossary/organizations.md,
     glossary/subscriptions.md,
-    data-models/membership.md,
+    data-models/member.md,
     data-models/organization.md,
     data-models/billing-account.md,
     data-models/subscription.md,
@@ -54,6 +54,13 @@ related_docs:
 >   payment (decision 5).
 >
 > AI-drafted from the agreements and the author's decisions; verify before relying on it (ADR-015).
+>
+> **Revised on 2026-12-13 by AVL-80** with the author's decisions of 2026-12-12: **only free
+> organizations count** toward an individual's free one, so paying for it gives the place back
+> (decision 5), and the roles' machine names are **upper case**, `ORG_ADMIN`, `MEMBER_ADMIN` and
+> `ORG_MEMBER` (decision 1; open item 1).
+>
+> AI-drafted from the author's decisions; verify before relying on it (ADR-015).
 
 ## Context
 
@@ -88,7 +95,9 @@ holding that pays for its companies.
 5. **The entity that pays is the subscriber** (revised 2026-12-11; until then it was the billing
    account). A subscriber is an _individual_ — a person, for the organizations they create — or a _legal
    entity_. Creating an organization is always free and personal: it belongs to its creator's individual
-   subscriber, and only that subscriber's first organization is free. "Personally or as a legal entity"
+   subscriber, which holds at most the free plan's number of free organizations (one today); since
+   2026-12-12 only free ones count, so a free organization that starts paying gives its place back.
+   "Personally or as a legal entity"
    is asked at the first payment, so paying for an organization may move it to a new legal entity, and a
    new paid organization is created with its subscriber chosen first. A billing account is the
    subscriber's account with the payment engine, created at its first payment.
@@ -151,22 +160,23 @@ holding that pays for its companies.
 
 ### Constraints Introduced
 
-- A membership has exactly one role: `org_admin`, `member_admin` or `member`.
-- Every permission of `member_admin` is also granted to `org_admin`.
-- The creator of an organization receives `org_admin`.
-- No write may leave an organization without an `org_admin`.
-- Only an `org_admin` changes roles, the plan or billing; only an `org_admin` or an
-  `member_admin` invites and administers the kudos context.
+- A member has exactly one role: `ORG_ADMIN`, `MEMBER_ADMIN` or `ORG_MEMBER`.
+- Every permission of `MEMBER_ADMIN` is also granted to `ORG_ADMIN`.
+- The creator of an organization receives `ORG_ADMIN`.
+- No write may leave an organization without an `ORG_ADMIN`.
+- Only an `ORG_ADMIN` changes roles, the plan or billing; only an `ORG_ADMIN` or a
+  `MEMBER_ADMIN` invites and administers the kudos context.
 - The billing account records the `personId` that accepted the terms and when.
 - Every organization has its own subscription and belongs to exactly one subscriber, an individual or a
   legal entity; a subscriber's billing account pays for all of its organizations.
-- Creating an organization is free and personal; only an individual subscriber's first organization is
-  free, and a legal entity exists only once it pays.
+- Creating an organization is free and personal; an individual subscriber holds at most the free plan's
+  number of free organizations, only free ones count, and a legal entity exists only once it pays.
 
 ## Open items before acceptance
 
 1. ~~The machine names of the roles~~ — decided on 2026-10-05: `org_admin` (company admin),
-   `member_admin` (intranet admin), `member`.
+   `member_admin` (intranet admin), `member`; upper case since 2026-12-12: `ORG_ADMIN`, `MEMBER_ADMIN`,
+   `ORG_MEMBER`.
 2. ~~A record of who accepted the terms~~ — decided on 2026-10-05 (decision 8).
 3. Who moves an organization to another subscriber (a legal entity paying for it), and whether it can
    leave it.

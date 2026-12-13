@@ -2,14 +2,14 @@
 type: data-model
 scope: system-wide
 section_path: arc42/§5-building-blocks
-last_updated: 2026-11-22
+last_updated: 2026-12-13
 status: needs-review
 tags: [data-model, person, identity, organizations, profile]
 related_docs:
   [
     data-models/README.md,
     data-models/identity.md,
-    data-models/membership.md,
+    data-models/member.md,
     glossary/organizations.md,
     decisions/ADR-012-organizations-resolved-by-authorizers.md,
     decisions/ADR-013-onboarding-user-driven-free-tier.md,
@@ -85,7 +85,7 @@ another (decided; not built yet — see _Where It Lives_). Suspension, deletion 
 | -------------- | ------------ | ---------------------------------------------------------- |
 | Identity       | has          | The way(s) this person signs in; one at creation           |
 | Membership     | has many     | The organizations this person may act in, with a role each |
-| Invitation     | accepts      | Accepting one creates a membership for this person         |
+| Invitation     | accepts      | Accepting one makes this person's member `ACTIVE`          |
 
 ## Where It Lives
 

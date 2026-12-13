@@ -2,7 +2,7 @@
 type: data-model
 scope: system-wide
 section_path: arc42/§5-building-blocks
-last_updated: 2026-12-11
+last_updated: 2026-12-13
 status: needs-review
 tags: [data-model, subscriber, legal-entity, subscriptions, billing, target]
 related_docs:
@@ -62,8 +62,9 @@ Closing a subscriber, and what happens to its organizations, is not decided.
 - A person has exactly one individual subscriber and may represent any number of legal entities.
 - An individual's id is its person's id, so creating it from an event needs no lookup and never
   duplicates it.
-- Only an individual holds the free plan, and only for its first organization; the organizations module
-  counts each subscriber's organizations
+- Only an individual holds the free plan, for at most `maxFreeOrganizations` of its organizations (1
+  today); the organizations module counts each subscriber's free organizations, and only free ones count:
+  one that goes paid gives its place back (since 2026-12-12)
   ([ADR-012](../decisions/ADR-012-organizations-resolved-by-authorizers.md) decision 4).
 - An organization belongs to exactly one subscriber; moving it to another (a legal entity paying for it)
   moves its count too.

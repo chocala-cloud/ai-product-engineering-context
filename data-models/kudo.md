@@ -13,7 +13,7 @@ related_docs:
     data-models/high-five.md,
     data-models/comment.md,
     data-models/quota-usage.md,
-    data-models/membership.md,
+    data-models/member.md,
     glossary/kudos.md,
     business-decisions/BDR-001-kudos-recognition-rules.md,
     decisions/ADR-015-kudos-service-and-tables.md,

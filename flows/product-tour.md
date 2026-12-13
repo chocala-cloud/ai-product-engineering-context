@@ -2,7 +2,7 @@
 type: flow
 scope: system-wide
 section_path: arc42/§6-runtime
-last_updated: 2026-12-11
+last_updated: 2026-12-13
 status: needs-review
 tags:
   [product-tour, onboarding, nextjs, ssr, members, teams, kudos, quota, target]
@@ -44,7 +44,7 @@ organization on every device.
 
 ## Actors
 
-- The person who created the organization, its `org_admin`.
+- The person who created the organization, its `ORG_ADMIN`.
 - `web-subscriptions`: the organization layout on the Next.js server and the `<Tour>` component in the
   browser.
 - The BFF's organization authorizer.
@@ -55,7 +55,7 @@ organization on every device.
 | Repository              | Role in this flow                                                                                                 |
 | ----------------------- | ----------------------------------------------------------------------------------------------------------------- |
 | `web-subscriptions`     | Derives the step on the server, draws the tour over the real screens, keeps two local flags                       |
-| `cdk-bff-subscriptions` | The organization authorizer adds `orgId` and `role` to every request; the shared `auth` library                   |
+| `cdk-bff-subscriptions` | The organization authorizer adds `orgId` and `role` to every request; the `auth` module                           |
 | `cdk-modulith-core`     | organizations writes the team, the held member, the invitation and `tourCompletedAt`; kudos writes the trial kudo |
 
 ## Preconditions
@@ -127,7 +127,7 @@ call to what the dashboard already reads.
    sent yet. The person writes Ana's name, email and, optionally, her title.
 7. The screen sends `POST /v1/members` with `held: true` and the team, the only thing the tour changes
    in the request. organizations finds or creates Ana's account and identity, with no message sent
-   ([ADR-023](../decisions/ADR-023-members-are-persons-and-invitations-provision-the-identity.md) decision 3), then writes, in one transaction, the `invited` member (`orgId` / Ana's
+   ([ADR-023](../decisions/ADR-023-members-are-persons-and-invitations-provision-the-identity.md) decision 3), then writes, in one transaction, the `INVITED` member (`orgId` / Ana's
    `personId`) with `held: true` and its team membership, and no invitation, so no email leaves
    ([ADR-012](../decisions/ADR-012-organizations-resolved-by-authorizers.md) decision 11).
 8. After the refresh, the layout sees a held member without a kudo: step 4, with Ana as the recipient,

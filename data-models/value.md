@@ -2,7 +2,7 @@
 type: data-model
 scope: system-wide
 section_path: arc42/§5-building-blocks
-last_updated: 2026-10-05
+last_updated: 2026-12-13
 status: needs-review
 tags: [data-model, value, active-value, suggested-values, kudos]
 related_docs:
@@ -56,7 +56,11 @@ A value moves between the two states any number of times. It is never deleted.
 ## Business Rules
 
 - A new organization receives the suggested values when it is created, from `organization.created`.
-  Which values, and whether they arrive active, are open (BDR-001 open item 1).
+  _Since 2026-12-13_ they are the five of its category, served by the catalogue module ([BDR-005](../business-decisions/BDR-005-mvp-first-steps.md)
+  decision 9): Work — Ownership, Customer first, Teamwork, Bold ideas, Integrity; Sports and esports —
+  Effort, Team play, Good comms, Leadership, Clutch moment; Education — Helping out, Curiosity,
+  Perseverance, Teamwork, Great idea; Community and personal — Showing up, Kindness, Initiative,
+  Generosity, Teamwork. Whether they arrive active is open (BDR-001 open item 1).
 - Creating values is unlimited; activating one is allowed only while the organization's active values are
   below `maxActiveValues` — enforced by a counter in the kudos settings, changed in the same transaction.
 - Lowering `maxActiveValues` below the number of active values is allowed: the interface warns, no value

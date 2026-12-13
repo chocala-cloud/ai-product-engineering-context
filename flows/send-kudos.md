@@ -2,7 +2,7 @@
 type: flow
 scope: system-wide
 section_path: arc42/§6-runtime
-last_updated: 2026-12-11
+last_updated: 2026-12-13
 status: needs-review
 tags:
   [flow, kudos, send, quota, transaction, rankings, teams, product-tour, target]
@@ -71,7 +71,7 @@ organization's feed at once and in each recipient team's feed a moment later.
 
 ## Preconditions
 
-- The sender has a session and an active membership in the organization named by `X-Org`
+- The sender has a session and is an `ACTIVE` member of the organization named by `X-Org`
   ([ADR-012](../decisions/ADR-012-organizations-resolved-by-authorizers.md)).
 - The value is active and one the kudo may use
   ([BDR-005](../business-decisions/BDR-005-mvp-first-steps.md) decision 9).
@@ -86,7 +86,7 @@ organization's feed at once and in each recipient team's feed a moment later.
    read-only through the ARN organizations publishes in SSM. This read of another module's table is a
    recorded exception
    ([`patterns/communication-across-boundaries.md`](../patterns/communication-across-boundaries.md)).
-   Each recipient must be `invited` or `active`; the read also returns their `teamIds` and `held`
+   Each recipient must be `INVITED` or `ACTIVE`; the read also returns their `teamIds` and `held`
    (ADR-015 decision 3).
 4. It checks that the value is one the kudo may use: an active organization value, or an active team
    value of a team the sender belongs to or that every recipient belongs to.
