@@ -43,15 +43,15 @@ the user context, memberships, Cedar policies, audit.
 
 ## Key Fields
 
-| Field                    | Business Meaning                                             | Constraints                                                                                    |
-| ------------------------ | ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- |
-| `personId`               | The person's identity in the platform                        | Required; ULID derived from `identityId`, never sequential; immutable; never the Cognito `sub` |
-| `identityId`             | The identity that created this person                        | Required; immutable; tells a repeated `POST /v1/people` from a hash collision                  |
-| `email`                  | Contact email, pre-filled from the identity used to register | Required; contact data — uniqueness as a credential belongs to the identity                    |
-| `name`                   | How the person is addressed                                  | Required — the mandatory datum of the first onboarding screen; editable                        |
-| `phone`, …               | Contact and profile data the product needs                   | Optional; collected after onboarding, never from Cognito attributes                            |
-| `status`                 | Whether the person may use the platform                      | `active` is the only value named; suspension is not decided                                    |
-| `createdAt`, `updatedAt` | Creation and last change                                     | `YYYY-MM-DDTHH:mm:ss.sssZ`                                                                     |
+| Field                    | Business Meaning                                             | Constraints                                                                                                   |
+| ------------------------ | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------- |
+| `personId`               | The person's identity in the platform                        | Required; ULID derived from `identityId`, never sequential; immutable; never the Cognito `sub`                |
+| `identityId`             | The identity that created this person                        | Required; immutable; tells a repeated `POST /v1/people` from a hash collision                                 |
+| `email`                  | Contact email, pre-filled from the identity used to register | Required; contact data — uniqueness as a credential belongs to the identity                                   |
+| `name`                   | How the person is addressed                                  | Required — the mandatory datum of the first onboarding screen; editable                                       |
+| `phone`, …               | Contact and profile data the product needs                   | Optional; collected after onboarding, never from Cognito attributes                                           |
+| `status`                 | Whether the person may use the platform                      | `active` is the only value named; suspension is not decided; `ACTIVE` once AVL-76 applies the upper-case rule |
+| `createdAt`, `updatedAt` | Creation and last change                                     | `YYYY-MM-DDTHH:mm:ss.sssZ`                                                                                    |
 
 ## State Lifecycle
 

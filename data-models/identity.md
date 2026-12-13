@@ -2,7 +2,7 @@
 type: data-model
 scope: system-wide
 section_path: arc42/§5-building-blocks
-last_updated: 2026-11-22
+last_updated: 2026-12-13
 status: needs-review
 tags: [data-model, identity, cognito, sub, person, authentication, registration]
 related_docs:
@@ -43,16 +43,16 @@ the human provides their data. Nothing links them afterwards.
 
 ## Key Fields
 
-| Field             | Business Meaning                                                                | Constraints                                                                               |
-| ----------------- | ------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| `identityId`      | The identity's own identifier, referenced by sessions and audit                 | Required; ULID; never the `sub`                                                           |
-| `providerSubject` | Which authenticated subject this is: provider, user pool and `sub` in one value | Required; unique — one `sub` maps to exactly one identity (it is the table's key)         |
-| `personId`        | The person this identity belongs to, whether or not that person exists yet      | Derived from `identityId` and written once, at registration (since AVL-16); never changed |
-| `username`        | The Cognito username used to look the user up                                   | Required; written at registration                                                         |
-| `email`           | The email the person signed in with, as the ID token states it                  | Written at registration and rewritten at every login and revalidation (since AVL-17)      |
-| `emailVerified`   | Whether Cognito verified that email                                             | Same writes as `email`; only the boolean `true` counts as verified                        |
-| `status`          | Whether this account may sign in                                                | `active` is the only value named                                                          |
-| `createdAt`       | When it was registered                                                          | `YYYY-MM-DDTHH:mm:ss.sssZ`                                                                |
+| Field             | Business Meaning                                                                | Constraints                                                                                                                         |
+| ----------------- | ------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `identityId`      | The identity's own identifier, referenced by sessions and audit                 | Required; ULID; never the `sub`                                                                                                     |
+| `providerSubject` | Which authenticated subject this is: provider, user pool and `sub` in one value | Required; unique — one `sub` maps to exactly one identity (it is the table's key)                                                   |
+| `personId`        | The person this identity belongs to, whether or not that person exists yet      | Derived from `identityId` and written once, at registration (since AVL-16); never changed                                           |
+| `username`        | The Cognito username used to look the user up                                   | Required; written at registration                                                                                                   |
+| `email`           | The email the person signed in with, as the ID token states it                  | Written at registration and rewritten at every login and revalidation (since AVL-17)                                                |
+| `emailVerified`   | Whether Cognito verified that email                                             | Same writes as `email`; only the boolean `true` counts as verified                                                                  |
+| `status`          | Whether this account may sign in                                                | `active` is the only value named; it becomes `ACTIVE` when `cdk-bff-subscriptions` applies the upper-case rule (ADR-012 decision 2) |
+| `createdAt`       | When it was registered                                                          | `YYYY-MM-DDTHH:mm:ss.sssZ`                                                                                                          |
 
 ## State Lifecycle
 
@@ -111,8 +111,7 @@ following [`patterns/dynamodb-table-per-entity.md`](../patterns/dynamodb-table-p
   the authorizer and the refresh route also rewrite the email when they revalidate.
 - **Not migrated** from the modulith's old table: the owner confirmed on 2026-11-22 that no migration was needed, so an identity that
   existed only there is created again at its next login.
-  `${AVILA_REPOS_ROOT}/cdk-bff-subscriptions/scripts/migrate_identities.py` stays unused until
-  `cdk-bff-subscriptions#24` removes it.
+  The migration script was never run, and [`cdk-bff-subscriptions#24`](https://github.com/chocala-cloud/cdk-bff-subscriptions/pull/24) removed it on 2026-12-07.
 
 **The modulith's old table.** Removed from `cdk-modulith-core`'s code by AVL-23, with `get_identity` and
 `create_identity`. Its stacks and the `RETAIN` table are deleted by hand after the deploy

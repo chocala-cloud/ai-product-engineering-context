@@ -40,15 +40,15 @@ adapts them. Vocabulary: [`glossary/kudos.md`](../glossary/kudos.md).
 | `valueId`                | The value's identity                                  | Required; ULID; immutable                               |
 | `name`                   | What members see; orders the list of active values    | Required                                                |
 | `description`            | What the value means in that company                  | Optional                                                |
-| `status`                 | Whether new kudos can name it                         | `inactive` · `active`; `inactive` on creation           |
-| `activeOrgId`            | Present only while active; puts it in the active list | Equals `orgId` when `status = active`; absent otherwise |
+| `status`                 | Whether new kudos can name it                         | `INACTIVE` · `ACTIVE`; `INACTIVE` on creation           |
+| `activeOrgId`            | Present only while active; puts it in the active list | Equals `orgId` when `status = ACTIVE`; absent otherwise |
 | `createdAt`, `updatedAt` | Creation and last change                              | `YYYY-MM-DDTHH:mm:ss.sssZ`                              |
 
 ## State Lifecycle
 
-1. **`inactive`** — on creation by an administrator, and after deactivation. No new kudo can name it;
+1. **`INACTIVE`** — on creation by an administrator, and after deactivation. No new kudo can name it;
    existing kudos and rankings keep referring to it.
-2. **`active`** — an administrator activated it while the organization had fewer active values than its
+2. **`ACTIVE`** — an administrator activated it while the organization had fewer active values than its
    maximum. New kudos can name it.
 
 A value moves between the two states any number of times. It is never deleted.

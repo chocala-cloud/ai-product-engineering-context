@@ -24,7 +24,7 @@ Organizations context ([`glossary/organizations.md`](../glossary/organizations.m
 
 Subscriptions context ([`glossary/subscriptions.md`](../glossary/subscriptions.md); decided in [ADR-014](../decisions/ADR-014-subscriptions-and-billing-boundary.md); `svc-subscriptions` exists from the first organization, `svc-billing` from the first paid plan):
 
-- [Subscription](subscription.md) — the one current subscription every organization has: `free` provisioned from `organization.created`, a paid plan after an upgrade; its `status` is the customer's state (`svc-subscriptions`).
+- [Subscription](subscription.md) — the one current subscription every organization has: `FREE` provisioned from `organization.created`, a paid plan after an upgrade; its `status` is the customer's state (`svc-subscriptions`).
 - [Billing account](billing-account.md) — the organization's account in the external payment engine, created at upgrade (`svc-billing`).
 
 Kudos context ([`glossary/kudos.md`](../glossary/kudos.md); decided in [BDR-001](../business-decisions/BDR-001-kudos-recognition-rules.md) and [ADR-015](../decisions/ADR-015-kudos-service-and-tables.md); `svc-kudos`, no code yet):

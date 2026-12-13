@@ -2,7 +2,7 @@
 type: data-model
 scope: system-wide
 section_path: arc42/§5-building-blocks
-last_updated: 2026-11-21
+last_updated: 2026-12-13
 status: needs-review
 tags: [data-model, kudos-settings, quota, time-zone, kudos]
 related_docs:
@@ -42,7 +42,7 @@ rhythm of change (rarely) and a moment of creation.
 | ------------------------ | --------------------------------------------------- | --------------------------------------------------------------------------- |
 | `orgId`                  | The organization                                    | Required; one record per organization                                       |
 | `amount`                 | Kudos plus high fives a member may give per period  | Required; positive; default 10                                              |
-| `periodType`             | The quota period                                    | `month` · `quarter` · `half` · `year`; default `month`                      |
+| `periodType`             | The quota period                                    | `MONTH` · `QUARTER` · `HALF` · `YEAR`; default `MONTH`                      |
 | `timeZone`               | The organization's IANA time zone (`Europe/Madrid`) | Required; a copy of the organization's, updated from `organization.changed` |
 | `maxActiveValues`        | How many values may be active at once               | Required; positive; default 5                                               |
 | `activeValueCount`       | How many values are active now                      | Maintained by activating and deactivating; never above `maxActiveValues`    |

@@ -178,7 +178,7 @@ once they exist; nothing is copied here.
   2026-12-11):
   - a member who joined, or is inactive: nothing is sent; the form says "already a member";
   - an `INVITED` member who has not joined: the invitation is sent again with a new token, and the
-    previous one is marked `superseded`, so its link stops working;
+    previous one is marked `SUPERSEDED`, so its link stops working;
   - a member held by the tour: their invitation is sent, as at the end of the tour.
 - **A resend within 24 hours** of the member's last invitation: refused with `409`
   `invitation_recently_sent` and the time the next one is allowed (decided 2026-11-23).

@@ -2,7 +2,7 @@
 type: reference
 scope: system-wide
 section_path: arc42/§12-glossary
-last_updated: 2026-11-21
+last_updated: 2026-12-13
 status: needs-review
 tags: [glossary, ubiquitous-language, kudos, recognition, bounded-context]
 related_docs:
@@ -69,15 +69,15 @@ value, and the most-liked kudos, for each **ranking window**. Kudos are permanen
 
 | Enum              | Values                                                                                          |
 | ----------------- | ----------------------------------------------------------------------------------------------- |
-| _QuotaPeriodType_ | `month` · `quarter` · `half` · `year`                                                           |
+| _QuotaPeriodType_ | `MONTH` · `QUARTER` · `HALF` · `YEAR`                                                           |
 | _RankingWindow_   | a month (`2026-10`) · a quarter (`2026-Q4`) · a half-year (`2026-H2`) · a year (`2026`) · `ALL` |
-| _RankingMetric_   | `given` · `received` (kudos and high fives) · likes (for the most-liked kudos)                  |
-| _ValueStatus_     | `inactive` · `active`                                                                           |
+| _RankingMetric_   | `GIVEN` · `RECEIVED` (kudos and high fives) · likes (for the most-liked kudos)                  |
+| _ValueStatus_     | `INACTIVE` · `ACTIVE`                                                                           |
 
 ## Lifecycle states (if any)
 
 A kudo has no lifecycle: it exists from the moment it is sent and never changes except its counters. A
-value is `inactive` when created and moves between `inactive` and `active` at an administrator's request,
+value is `INACTIVE` when created and moves between `INACTIVE` and `ACTIVE` at an administrator's request,
 within the maximum of active values. The lifecycle of the quota is the quota period.
 
 ## Relationships to other contexts

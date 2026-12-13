@@ -2,7 +2,7 @@
 type: data-model
 scope: system-wide
 section_path: arc42/§5-building-blocks
-last_updated: 2026-10-05
+last_updated: 2026-12-13
 status: needs-review
 tags: [data-model, ranking, leaderboard, member-stats, kudos]
 related_docs:
@@ -34,7 +34,7 @@ most _Ownership_ kudos this year". It is derived data: it can be rebuilt from ku
 
 | Field       | Business Meaning                                        | Constraints                                                                                     |
 | ----------- | ------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| `boardKey`  | Which ranking: organization, window, metric and value   | Required; e.g. `org_ACME#2026-Q3#received#val_OWN`; metric `given` · `received`; value or `ALL` |
+| `boardKey`  | Which ranking: organization, window, metric and value   | Required; e.g. `org_ACME#2026-Q3#received#val_OWN`; metric `GIVEN` · `RECEIVED`; value or `ALL` |
 | `personId`  | The member ranked                                       | Required                                                                                        |
 | `kudoCount` | Kudos plus high fives given or received in that ranking | Required; never negative                                                                        |
 

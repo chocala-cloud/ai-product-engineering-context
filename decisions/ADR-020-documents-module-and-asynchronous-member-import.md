@@ -2,7 +2,7 @@
 type: adr
 scope: system-wide
 section_path: arc42/§9-decisions
-last_updated: 2026-12-11
+last_updated: 2026-12-13
 status: proposed
 authors: []
 tags:
@@ -103,7 +103,7 @@ through the same use case as adding one member.
    - its levels and how its file is named;
    - which module may read or write which of its stages.
 
-   The first purpose is `member-import`, for `org_admin` and `member_admin`, with the stages
+   The first purpose is `member-import`, for `ORG_ADMIN` and `MEMBER_ADMIN`, with the stages
    `original`, `normalized` and `errors` and a ULID as its file name.
 
 4. **Uploads use a presigned POST valid for five minutes** (the valet-key pattern). The policy fixes the
@@ -126,11 +126,11 @@ through the same use case as adding one member.
    `document.uploaded` with `purpose = member-import`:
    1. An EventBridge rule of organizations starts the workflow directly, with no function in between.
       The rule retries, and keeps an event it cannot deliver in its dead-letter queue.
-   2. The first state writes the `memberImports` item (key `orgId` / `documentId`, `status: importing`)
+   2. The first state writes the `memberImports` item (key `orgId` / `documentId`, `status: IMPORTING`)
       under `attribute_not_exists`. A repeated event ends there.
    3. `import-normalize` reads the original file, CSV or Excel, checks its columns and formats, and
       writes a clean CSV to `stage=normalized`. A file that is wrong as a whole ends the import as
-      `failed`, with its reason, and creates nothing.
+      `FAILED`, with its reason, and creates nothing.
    4. A Distributed Map reads the clean CSV and hands batches of 25 rows, with the `orgId` and the
       `documentId`, to `import-batch`, with a few batches at a time so DynamoDB is not flooded. It
       tolerates failed rows and can be redriven.
@@ -143,7 +143,7 @@ through the same use case as adding one member.
    6. At the end of its batch, `import-batch` makes one update to `memberImports`. It adds the rows that
       succeeded and failed, conditioned on that batch's marker not being in `processedBatches`, so a
       retried batch is not counted twice. It does not change the import's status.
-   7. The last state marks the import `completed` and writes the failed rows, with their reasons, to
+   7. The last state marks the import `COMPLETED` and writes the failed rows, with their reasons, to
       `stage=errors`.
 
    While it runs, the web asks for its progress every few seconds through an organization-scoped route
@@ -152,8 +152,8 @@ through the same use case as adding one member.
    through the notifications module, at the rate SES accepts
    ([ADR-019](ADR-019-notifications-module-command-queue-ses.md) decision 5).
 
-9. **`memberImports`** (`orgId` / `documentId`), owned by organizations, holds `status` (`importing`,
-   `completed`, `failed`), the counts of rows `succeeded` and `failed`, `processedBatches`, the reason
+9. **`memberImports`** (`orgId` / `documentId`), owned by organizations, holds `status` (`IMPORTING`,
+   `COMPLETED`, `FAILED`), the counts of rows `SUCCEEDED` and `FAILED`, `processedBatches`, the reason
    of a failed file, the member who started it, and timestamps.
 
 ### Monitoring

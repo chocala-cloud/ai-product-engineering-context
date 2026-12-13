@@ -119,7 +119,7 @@ organization on the first screen, memberships through invitations, a paid subscr
 **Nothing the user must decide is provisioned ahead of them**, and no wizard state is stored: what the
 user still has to do is **derived from the data** (is there a person? a membership?) and is therefore
 resumable at any time. What has **one correct answer** is provisioned by the system, asynchronously,
-from the creation event of the record that implies it: every new organization gets its `free`
+from the creation event of the record that implies it: every new organization gets its `FREE`
 subscription from `organization.created`. Creation events come from each table's stream — never from
 code that might forget to publish them — and are the seam for any automation that comes later.
 
@@ -156,7 +156,7 @@ the billing integration starts at the plan picker, not at sign-up.
    runs in the background is what the write implies with certainty (decision 3).
 2. **A person exists only once the human provides their mandatory data.** Registration returns an
    identity without a person — the identity already carries the `personId` the person will have, but no
-   person record exists yet; the person is created by `POST /v1/people`. There is no `incomplete` person: if
+   person record exists yet; the person is created by `POST /v1/people`. There is no `INCOMPLETE` person: if
    the record exists, the mandatory data was given. **What is mandatory is minimal**: the person's name
    and the company's name, in one screen; everything else (phone, role, size, tax data) is collected
    later, where it is needed — tax and billing details by the payment provider at upgrade. _Extended on
@@ -164,7 +164,7 @@ the billing integration starts at the plan picker, not at sign-up.
    organization screen also asks for the slug, typed and checked like a repository name, and the kind of
    group with that kind's fields.
 3. **The free tier is a subscription the system provisions, asynchronously, from the organization's
-   creation.** `free` is a product of the plan catalogue. When `svc-organizations` writes an organization,
+   creation.** `FREE` is a product of the plan catalogue. When `svc-organizations` writes an organization,
    the `organizations` table's DynamoDB stream — the owner's change feed, the analogue of a change stream —
    feeds an EventBridge Pipe that publishes `organization.created` on the platform
    bus — since 2026-12-11 in the platform's envelope (`id`, `type`, `version`, `occurredAt`, `orgId`,
@@ -228,7 +228,7 @@ the billing integration starts at the plan picker, not at sign-up.
    later automation (sample data, analytics, CRM sync) that must not require changing the synchronous
    flow. `person.created` existed until AVL-21 removed it: with `personId` derived on both sides, nothing
    consumed it. The event bus is platform infrastructure ([`patterns/cross-repo-infrastructure-contracts.md`](../patterns/cross-repo-infrastructure-contracts.md)).
-8. **Asynchrony is used where the outcome is certain or external:** provisioning the `free`
+8. **Asynchrony is used where the outcome is certain or external:** provisioning the `FREE`
    subscription, e-mail delivery of invitations, and the
    payment provider's webhooks. Decisions only the user can take (their data, their company, whom to
    invite, which plan) stay synchronous requests.
@@ -245,7 +245,7 @@ the billing integration starts at the plan picker, not at sign-up.
   the user has not given (which company?); eventual consistency in the first screens; DLQs, idempotency
   and compensation to build and operate.
 - **Rejected because:** Three DynamoDB writes do not need a workflow; the user's own requests are the
-  workflow. The one step that is provisioned — the `free` subscription — is a single event consumer, not
+  workflow. The one step that is provisioned — the `FREE` subscription — is a single event consumer, not
   a workflow.
 
 ### Alternative B: Pre-created person (and organization) at first login
@@ -273,7 +273,7 @@ the billing integration starts at the plan picker, not at sign-up.
 - **Pros:** Every organization has a subscription row from day one; upgrade is a plan change.
 - **Cons:** Billing infrastructure and provider objects for customers who may never pay; the freemium
   guidance from the provider ecosystem recommends starting the billing integration at upgrade.
-- **Rejected because:** The `free` subscription is domain state the platform provisions itself; the
+- **Rejected because:** The `FREE` subscription is domain state the platform provisions itself; the
   payment provider's objects are not needed until someone pays.
 
 ## Consequences
@@ -300,8 +300,8 @@ the billing integration starts at the plan picker, not at sign-up.
   the user starts at upgrade, creates the billing account
   ([ADR-014](ADR-014-subscriptions-and-billing-boundary.md)); an invitation creates the invitee's identity,
   never their person.
-- A person is created only through `POST /v1/people` with the mandatory data; no `incomplete` state exists.
-- Every organization has exactly one current subscription; the `free` one is provisioned by
+- A person is created only through `POST /v1/people` with the mandatory data; no `INCOMPLETE` state exists.
+- Every organization has exactly one current subscription; the `FREE` one is provisioned by
   `svc-subscriptions` from `organization.created`, idempotently, with the individual subscriber it
   belongs to. No limit is assumed before `subscription.changed` has been processed. No billing account
   exists before an upgrade.

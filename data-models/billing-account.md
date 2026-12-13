@@ -2,7 +2,7 @@
 type: data-model
 scope: system-wide
 section_path: arc42/§5-building-blocks
-last_updated: 2026-12-11
+last_updated: 2026-12-13
 status: needs-review
 tags: [data-model, billing, payments, external-engine, subscriptions]
 related_docs:
@@ -41,16 +41,16 @@ in the engine and is shown through its hosted portal; the platform stores the re
 | `subscriberId`                       | The subscriber it belongs to, an individual or a legal entity   | Required; one billing account per subscriber (since 2026-12-11; it was the organization that opened it) |
 | `externalId`                         | The customer in the external payment engine                     | Required; no provider name in the attribute; webhooks are matched through it                            |
 | `termsAcceptedBy`, `termsAcceptedAt` | Who accepted the terms on behalf of the paying entity, and when | Required; the `personId` of the org admin who completed the checkout; `YYYY-MM-DDTHH:mm:ss.sssZ`        |
-| `status`                             | Whether the account is usable                                   | `active` is the only value named                                                                        |
+| `status`                             | Whether the account is usable                                   | `ACTIVE` is the only value named                                                                        |
 | `createdAt`, `updatedAt`             | Creation and last change                                        | `YYYY-MM-DDTHH:mm:ss.sssZ`                                                                              |
 
 ## State Lifecycle
 
-Created `active` by a subscriber's first payment. Closure is not decided.
+Created `ACTIVE` by a subscriber's first payment. Closure is not decided.
 
 ## Business Rules
 
-- Created only at a subscriber's first payment; a subscriber whose only organization is on `free` has
+- Created only at a subscriber's first payment; a subscriber whose only organization is on `FREE` has
   none.
 - Pays for all of its subscriber's organizations; each keeps its own subscription, which names the
   paying `billingAccountId` (consolidated billing,

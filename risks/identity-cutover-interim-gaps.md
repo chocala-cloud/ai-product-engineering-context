@@ -2,7 +2,7 @@
 type: reference
 scope: system-wide
 section_path: arc42/§11-risks
-last_updated: 2026-12-01
+last_updated: 2026-12-13
 status: needs-review
 risk_status: open
 severity: low
@@ -51,9 +51,8 @@ and two of the original gaps are closed. The production rollout of 2026-11-23 cl
 What remains is operational, each item named in the pull requests that created it:
 
 - **No migration, and the modulith's stacks.** The owner confirmed on 2026-11-22 that no identity needed
-  migrating, so `${AVILA_REPOS_ROOT}/cdk-bff-subscriptions/scripts/migrate_identities.py` is never run; an
-  identity that existed only in the modulith's old table is created again at its next login.
-  `cdk-bff-subscriptions#24`, still open, removes the script, the last reader of the modulith's
+  migrating, so the migration script was never run; an identity that existed only in the modulith's old
+  table is created again at its next login. [`cdk-bff-subscriptions#24`](https://github.com/chocala-cloud/cdk-bff-subscriptions/pull/24) removed the script on 2026-12-07; it was the last reader of the modulith's
   `identity/identities-table-arn`. The modulith's pull request orders the cleanup: merge #24 first, then
   delete `ModulithCoreIdentity-<env-slug>` and `ModulithCoreIdentityData-<env-slug>` by hand, then the
   `RETAIN` table, whose deletion protection must be turned off first. In production they are gone: the

@@ -117,8 +117,8 @@ related_docs:
 >   member joins.
 > - **The roster is the new `members` table; `memberships` stays the access the authorizers read**, now
 >   with `memberId` (decisions 5 and 6).
-> - **Statuses are named** (open item 2): a member is `invited`, `active` or `inactive`; a membership
->   `active` or `inactive`.
+> - **Statuses are named** (open item 2): a member is `INVITED`, `ACTIVE` or `INACTIVE`; a membership
+>   `ACTIVE` or `INACTIVE`.
 > - **The user context carries `memberId`** (decisions 2 and 6).
 > - **An invitation belongs to a member.** It pre-fills the person; members are added one by one or from
 >   a CSV; a member added during the product tour gets no invitation until the person confirms it
@@ -213,8 +213,8 @@ related_docs:
 > - **One slug status** (2026-12-12 and 2026-12-13): the item stores `TAKEN` or `RETIRED`, and the check
 >   answers `AVAILABLE`, `RESERVED` or `TAKEN`; a slug that breaks the rules answers `400 slug_invalid`
 >   (decisions 4 and 5).
-> - **Enum values are upper case** (2026-12-12), like the person module's; error codes stay lower case
->   (decisions 2 and 14).
+> - **Every constant, enum value and status is upper case** (2026-12-12, extended on 2026-12-13 to every
+>   module); error codes stay lower case (decisions 2 and 14).
 > - **`GET /v1/people/me/organizations` returns organizations** (2026-12-12), each with the creation's
 >   body, and no caller's role: each organization-scoped request gets it from the authorizer (decision 4).
 > - **No shared `auth` library for now** (2026-12-13): `auth` stays a module of the BFF until the mobile
@@ -286,8 +286,9 @@ Nothing of this exists as code on 2026-09-29: `cdk-bff-subscriptions`, `svc-iden
    `{ identityId, personId?, orgId?, orgSlug?, role?, via? }`. Data and payloads are **camelCase**; identifiers are
    ULIDs, never sequential; **no identity or billing provider is named in an attribute or a table**
    ([`patterns/dynamodb-table-per-entity.md`](../patterns/dynamodb-table-per-entity.md)). _Since
-   2026-12-12_ **enum values are upper case** (`ORG_ADMIN`, `ACTIVE`, `TAKEN`), like the person module's,
-   and **error codes lower case** (`slug_taken`).
+   2026-12-12_ **every constant, enum value and status is upper case** (`ORG_ADMIN`, `ACTIVE`, `TAKEN`,
+   `FREE`, `DIRECT`), and **error codes lower case** (`slug_taken`). Code built before then follows in its
+   own tickets: the person's `status` (AVL-76) and the identity's `status` in `cdk-bff-subscriptions`.
 3. **Identity is separate from person.** Cognito's `sub` appears in exactly one place, the `identities`
    table of the auth component in `cdk-bff-subscriptions` (it was `svc-identity` until AVL-16), keyed by
    the composite provider subject so that one `sub` maps to one identity only. **Registration creates an
@@ -380,10 +381,10 @@ Nothing of this exists as code on 2026-09-29: `cdk-bff-subscriptions`, `svc-iden
       minutes, since a slug can change (decision 4); a `RETIRED` slug is treated as unknown. An unknown slug answers `403`, exactly like a non-member, so slugs reveal no customer.
    3. One strongly consistent `BatchGetItem`: `members[orgId, personId]` and `organizations[orgId]`
       (`memberships[personId, orgId]` until 2026-12-12).
-   4. An `ACTIVE` member → allow with `via: direct` and its `role`; an `INVITED` or `INACTIVE` member is
+   4. An `ACTIVE` member → allow with `via: DIRECT` and its `role`; an `INVITED` or `INACTIVE` member is
       not admitted.
    5. Otherwise, if the organization has a `parentOrgId`: `GetItem members[parentOrgId, personId]`; an
-      `ACTIVE` member with `scope: DESCENDANTS` → allow with `via: holding` and the holding's `role`.
+      `ACTIVE` member with `scope: DESCENDANTS` → allow with `via: HOLDING` and the holding's `role`.
    6. Otherwise → `403`.
    7. Context `{ identityId, personId, orgId, orgSlug, role, via }` — the single shape both authorizers produce
       ([ADR-009](ADR-009-authorization-with-cedar-policies.md)).
@@ -421,7 +422,7 @@ Nothing of this exists as code on 2026-09-29: `cdk-bff-subscriptions`, `svc-iden
 10. **Platform administrators (phase 2)** are not members. They use a separate back-office with its own
     Cognito client, mandatory MFA and, ideally, a **separate User Pool** for staff; they "act as" an
     organization explicitly, stating a reason, for a bounded time; the context then carries
-    `via: platform` and an `actorId`, so services and audit logs can tell staff from customers.
+    `via: PLATFORM` and an `actorId`, so services and audit logs can tell staff from customers.
 11. **Invitations.** A company admin or an intranet admin (decision 14) invites an address on a channel (`channel: EMAIL`,
     `address: <email>`; `PHONE` and an open `LINK` later); `svc-organizations` stores the invitation by
     the hash of its token (seven-day expiry, `invitedByPersonId`) and sends the link
@@ -521,7 +522,7 @@ Nothing of this exists as code on 2026-09-29: `cdk-bff-subscriptions`, `svc-iden
     staff back-office with "act as" and audit; IAM-enforced isolation with `dynamodb:LeadingKeys`;
     `PHONE` and `LINK` invitations.
 14. **Roles** ([BDR-002](../business-decisions/BDR-002-roles-and-paying-entity.md)). A member has
-    exactly one `role`: `ORG_ADMIN`, `MEMBER_ADMIN` or `ORG_MEMBER` (`org_admin`, `member_admin` and
+    exactly one `role`: `ORG_ADMIN`, `MEMBER_ADMIN` or `ORG_MEMBER` (`ORG_ADMIN`, `MEMBER_ADMIN` and
     `member` until 2026-12-12). `ORG_ADMIN` includes every
     permission of `MEMBER_ADMIN` (the Cedar policies grant both roles what `MEMBER_ADMIN` may), plus
     roles, plan and billing. The organization's creator receives `ORG_ADMIN` in the transaction that
@@ -771,7 +772,7 @@ Nothing of this exists as code on 2026-09-29: `cdk-bff-subscriptions`, `svc-iden
   ([ADR-017](ADR-017-function-granularity-and-cross-boundary-communication.md) decision 1).
 - A member's `role` is one of `ORG_ADMIN`, `MEMBER_ADMIN`, `ORG_MEMBER`; no write leaves an
   organization without an `ORG_ADMIN`, enforced by `orgAdminCount` in the same transaction.
-- Enum values are upper case and error codes lower case.
+- Every constant, enum value and status is upper case; error codes are lower case.
 - Organization-scoped data refers to a member by `personId`, within the organization's partition;
   `members` is keyed `orgId` / `personId`. A member is
   `INVITED`, `ACTIVE` or `INACTIVE`; only an `INVITED` member is deleted, and a joined one is only
@@ -797,9 +798,9 @@ Nothing of this exists as code on 2026-09-29: `cdk-bff-subscriptions`, `svc-iden
 
 ## Open items before acceptance
 
-1. ~~The role vocabulary~~ — decided on 2026-10-05 (decision 14), with the machine names `org_admin`,
+1. ~~The role vocabulary~~ — decided on 2026-10-05 (decision 14), with the machine names `ORG_ADMIN`,
    `member_admin` and `member`, upper case since 2026-12-12: `ORG_ADMIN`, `MEMBER_ADMIN`, `ORG_MEMBER`.
-2. **`status` values** for memberships and identities (`active` is the only one named); organizations
+2. **`status` values** for memberships and identities (`ACTIVE` is the only one named); organizations
    have none — their state is the subscription's. _Answered for members and memberships on 2026-11-21_ (upper case since 2026-12-12)
    (decision 15); still open for identities.
 3. **Verifying Cognito's on-request linking** before a second provider is offered: Cognito documents

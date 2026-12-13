@@ -2,7 +2,7 @@
 type: reference
 scope: system-wide
 section_path: arc42/§12-glossary
-last_updated: 2026-12-11
+last_updated: 2026-12-13
 status: needs-review
 tags: [glossary, ubiquitous-language, subscriptions, bounded-context]
 related_docs:
@@ -44,7 +44,7 @@ The platform offers a service **by subscription** to companies: a public landing
 offering and its plans and sends a visitor to sign up; once authenticated, a member of an organization
 manages the organization's subscription in the subscriptions app. The **subscriber** is an _individual_
 (a person) or a _legal entity_, and every organization belongs to exactly one (revised 2026-12-11; from
-2026-09-29 it was the organization itself); every organization holds exactly one current subscription — `free`
+2026-09-29 it was the organization itself); every organization holds exactly one current subscription — `FREE`
 from its creation, a paid product after an upgrade — and that subscription's `status` is the customer's
 state ([ADR-014](../decisions/ADR-014-subscriptions-and-billing-boundary.md)). What is sold, how plans differ and how billing works are **not recorded anywhere
 yet** — the code holds shapes, not meaning. Ask the domain owner before inferring them. Who the customer
@@ -64,7 +64,7 @@ is — an _organization_ — is defined in [`glossary/organizations.md`](organiz
 | _User_                 | _Candidate._ An identity with `id`, `email` and optional `name`. Source: `${AVILA_REPOS_ROOT}/web-subscriptions/packages/types/src/user.ts`. Authentication is delegated to Amazon Cognito; whether "user" equals "Cognito user" is not decided.                                                                                                                                                                                                                                                                                 |
 | _Tenant_               | **Retired (2026-09-28).** The type in `${AVILA_REPOS_ROOT}/web-subscriptions/packages/types/src/tenant.ts` (`id`, `name`) predates the vocabulary: the customer company is an _Organization_ ([`glossary/organizations.md`](organizations.md), [ADR-012](../decisions/ADR-012-organizations-resolved-by-authorizers.md)) and the UI's "per-tenant themes" are _brands_. The type is to be renamed when the package is next touched.                                                                                              |
 | _Organization_         | Owned by the organizations context ([`glossary/organizations.md`](organizations.md)); here a subscription belongs to one organization (`orgId`), and the organization belongs to one _subscriber_ (`subscriberId`).                                                                                                                                                                                                                                                                                                              |
-| _Free tier_            | A subscription on the `free` product of the catalogue, provisioned by `svc-subscriptions` from `organization.created` when the organization is created; open-ended (a _free trial_ would be the same row with `status: trialing` and a `currentPeriodEnd`); no billing account and no `externalId`. Only an individual subscriber's first organization is on it (since 2026-12-09) ([ADR-013](../decisions/ADR-013-onboarding-user-driven-free-tier.md), [ADR-014](../decisions/ADR-014-subscriptions-and-billing-boundary.md)). |
+| _Free tier_            | A subscription on the `FREE` product of the catalogue, provisioned by `svc-subscriptions` from `organization.created` when the organization is created; open-ended (a _free trial_ would be the same row with `status: TRIALING` and a `currentPeriodEnd`); no billing account and no `externalId`. Only an individual subscriber's first organization is on it (since 2026-12-09) ([ADR-013](../decisions/ADR-013-onboarding-user-driven-free-tier.md), [ADR-014](../decisions/ADR-014-subscriptions-and-billing-boundary.md)). |
 | _Billing account_      | A subscriber's account with the payment engine, created at the subscriber's first payment and referenced by `externalId`; it pays for all of that subscriber's organizations, each keeping its own subscription ([BDR-002](../business-decisions/BDR-002-roles-and-paying-entity.md), revised 2026-12-11); owned by `svc-billing`, never named after the provider.                                                                                                                                                               |
 
 ## Enumerations (controlled vocabularies)
@@ -77,7 +77,7 @@ is — an _organization_ — is defined in [`glossary/organizations.md`](organiz
 ## Lifecycle states (if any)
 
 `SubscriptionStatus` names four states but no transition is defined in code or prose. A subscription
-lifecycle (when it becomes `trialing`, `past_due`, `canceled`; whether `canceled` is terminal) belongs in
+lifecycle (when it becomes `TRIALING`, `PAST_DUE`, `CANCELED`; whether `CANCELED` is terminal) belongs in
 `data-models/` once the domain owner defines it — not here.
 
 ## Relationships to other contexts

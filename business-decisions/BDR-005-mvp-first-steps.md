@@ -335,7 +335,7 @@ a sports team, a group of friends or a small community can recognise each other 
 
 - **Description:** Start every organization on a trial of the paid plan.
 - **Pros:** It pushes toward paying sooner.
-- **Cons:** It needs the `trialing` state, end dates and notices before the MVP, and the paid plan has
+- **Cons:** It needs the `TRIALING` state, end dates and notices before the MVP, and the paid plan has
   nothing extra to try yet.
 - **Rejected for now:** the free plan does not expire (decided 2026-11-21). A trial can return when the
   paid plan has something to try.

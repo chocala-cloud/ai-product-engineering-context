@@ -220,8 +220,8 @@ and 2026-10-04, and BDR-001 records them.
      high five recorded in `period`, which matters when the window straddles a period boundary.
    - "Edit a comment only as its author" is `personId = :me` on the comment; deleting is the same
      condition for the author, and no ownership condition for an administrator, whom Cedar authorises.
-   - A value state change is conditioned on the value's current status (`IF status = inactive` to
-     activate, `IF status = active` to deactivate), so a repeated request never moves the counter twice.
+   - A value state change is conditioned on the value's current status (`IF status = INACTIVE` to
+     activate, `IF status = ACTIVE` to deactivate), so a repeated request never moves the counter twice.
    - Recipients are validated against `members` (`BatchGetItem`, read-only, through the ARN
      `svc-organizations` publishes in SSM —
      [ADR-002](ADR-002-cross-repo-contracts-via-ssm-parameter-store.md)) before the transaction: each
@@ -251,9 +251,9 @@ and 2026-10-04, and BDR-001 records them.
    instead was rejected: a condition cannot sum several items, so concurrent sends could exceed the
    quota.
 
-5. **Active values: a counter for the cap, a sparse index for the reads.** A value is created `inactive`
-   with no counter change. Activating it is one transaction: `SET status = active, activeOrgId = :org`
-   on the value (`IF status = inactive`) and `ADD activeValueCount 1` on `kudosSettings`
+5. **Active values: a counter for the cap, a sparse index for the reads.** A value is created `INACTIVE`
+   with no counter change. Activating it is one transaction: `SET status = ACTIVE, activeOrgId = :org`
+   on the value (`IF status = INACTIVE`) and `ADD activeValueCount 1` on `kudosSettings`
    (`IF activeValueCount < maxActiveValues`); deactivating reverses both (`REMOVE activeOrgId`,
    `ADD activeValueCount -1`). Because `activeOrgId` exists only on active values, the GSI `byActive`
    holds exactly the active values, ordered by `name`: `Query values.byActive activeOrgId = :org`. The
@@ -275,7 +275,7 @@ and 2026-10-04, and BDR-001 records them.
      value on `planTeamValues`. _Since 2026-12-11_ a missing `kudosSettings` row means "not ready", not
      the free plan's defaults (decision 6).
    - **Renaming** changes `name` only: the alignment and past kudos stay as they are.
-   - **Removing** marks the value `removed`, which leaves the pickers and the settings and decrements
+   - **Removing** marks the value `REMOVED`, which leaves the pickers and the settings and decrements
      `valueCount`. The item is never deleted, so past kudos keep showing its name. Replacing is removing
      one value and creating another.
    - **Removing or replacing an organization value reassigns its team values.** The request names the
@@ -313,7 +313,7 @@ activeValueCount: 0 }` with `attribute_not_exists(orgId)`; the event carries the
    kudo or high five (5 windows × given/received × total/value) and **10** `topKudos` rows per like
    (5 windows × total/value). Windows come from the **item's** time — the high five's `createdAt`, the
    kudo's time encoded in its ULID — never from the event's processing time. A high five updates the
-   same `given`/`received` rows as a kudo of the kudo's value; `highFives` copies `toPersonId` and
+   same `GIVEN`/`RECEIVED` rows as a kudo of the kudo's value; `highFives` copies `toPersonId` and
    `valueId` (and `likes` copies `valueId`) so that a `REMOVE` record carries everything needed.
 
    _Amended on 2026-11-21_ ([BDR-005](../business-decisions/BDR-005-mvp-first-steps.md) decision 9):
@@ -418,7 +418,7 @@ activeValueCount: 0 }` with `attribute_not_exists(orgId)`; the event carries the
 
 ### Alternative F: Read the active values with a filter, or from a map in `kudosSettings`
 
-- **Description:** `Query values orgId = :org` with `FilterExpression status = active`; or an
+- **Description:** `Query values orgId = :org` with `FilterExpression status = ACTIVE`; or an
   `activeValues` map on `kudosSettings`, maintained by the activation transaction, whose `size()` would
   also replace the counter.
 - **Pros:** The filter needs no index and costs little with a handful of values; the map makes the read
@@ -487,7 +487,7 @@ activeValueCount: 0 }` with `attribute_not_exists(orgId)`; the event carries the
   deleted, except the kudos given to a member who never joined, when that member is deleted
   (decision 13).
 - Organization-scoped kudos data refers to members by `personId`, within the organization's partition; a
-  recipient is `invited` or `active`.
+  recipient is `INVITED` or `ACTIVE`.
 - `kudosSettings` has one writer, the consumer of `organization.created` and `subscription.changed`; no
   default time zone or plan is assumed while it is missing.
 - The suggested values are read from `kudosTemplates`, whose content is written on deploy from git.
@@ -499,8 +499,8 @@ activeValueCount: 0 }` with `attribute_not_exists(orgId)`; the event carries the
 ## Open items before acceptance
 
 1. The suggested values and whether they arrive active (BDR-001 open item 1).
-2. Route names. (Who administers values, settings and comment deletion is decided: `member_admin`,
-   and `org_admin` through inclusion — [BDR-002](../business-decisions/BDR-002-roles-and-paying-entity.md);
+2. Route names. (Who administers values, settings and comment deletion is decided: `MEMBER_ADMIN`,
+   and `ORG_ADMIN` through inclusion — [BDR-002](../business-decisions/BDR-002-roles-and-paying-entity.md);
    the Cedar policies name them.)
 3. Whether `kudos` also publishes `kudo.created` on the platform bus (notifications), and its payload.
 4. ~~`timeZone` on the organization and in its events~~ — decided on 2026-12-09: required at creation and

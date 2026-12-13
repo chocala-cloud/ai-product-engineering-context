@@ -43,8 +43,8 @@ organizations has three subscriptions and one billing account. Vocabulary:
 | Field                         | Business Meaning                                            | Constraints                                                                      |
 | ----------------------------- | ----------------------------------------------------------- | -------------------------------------------------------------------------------- |
 | `subscriberId`                | The subscriber's identity                                   | Required; an individual's is its person's `personId`; a legal entity's is a ULID |
-| `kind`                        | `individual` or `legal_entity`                              | Required; never changes                                                          |
-| `status`                      | Whether the subscriber may hold subscriptions               | Required; only `active` is defined                                               |
+| `kind`                        | `INDIVIDUAL` or `LEGAL_ENTITY`                              | Required; never changes                                                          |
+| `status`                      | Whether the subscriber may hold subscriptions               | Required; only `ACTIVE` is defined                                               |
 | `createdAt`                   | When it was created                                         | `YYYY-MM-DDTHH:mm:ss.sssZ`                                                       |
 | Legal name, tax id, address   | A legal entity's legal data: registered address and country | Legal entity only; an individual's personal data stays in the person             |
 | `legalRepresentativePersonId` | The person who acts for the legal entity                    | Legal entity only; a person may represent several legal entities                 |

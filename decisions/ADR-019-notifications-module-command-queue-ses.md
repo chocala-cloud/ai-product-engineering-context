@@ -2,7 +2,7 @@
 type: adr
 scope: system-wide
 section_path: arc42/§9-decisions
-last_updated: 2026-12-11
+last_updated: 2026-12-13
 status: proposed
 authors: []
 tags:
@@ -111,13 +111,13 @@ records them too.
    - calls SES `SendEmail` with the template, the module's configuration set and the tags `requestId`
      and `type`;
    - returns a `Throttling` answer to the queue as a failed item, so it is retried later;
-   - marks a permanent rejection as `failed`, without retrying it.
+   - marks a permanent rejection as `FAILED`, without retrying it.
 6. **Every delivery is tracked.** The configuration set publishes sends, deliveries, bounces,
    complaints, rejections and rendering failures to EventBridge. A rule of the module sends them through
    SQS to `track-delivery`, which updates the `deliveries` item found by the `requestId` tag. Bounces and
    complaints go to the account-level suppression list, so SES does not retry those addresses.
-7. **`deliveries`** (key `requestId`) holds `orgId`, `type`, `status` (`pending`, `sent`, `delivered`,
-   `bounced`, `complained`, `failed`), `sesMessageId`, `attempts` and timestamps, with a TTL of 90 days.
+7. **`deliveries`** (key `requestId`) holds `orgId`, `type`, `status` (`PENDING`, `SENT`, `DELIVERED`,
+   `BOUNCED`, `COMPLAINED`, `FAILED`), `sesMessageId`, `attempts` and timestamps, with a TTL of 90 days.
    It stores no email address: the producer's own record, such as the invitation, holds it.
 8. **Invitations are the first producer.** `invitation-emails`, a consumer in the organizations module,
    reads the `invitations` stream. For each new pending invitation it rebuilds the link from the

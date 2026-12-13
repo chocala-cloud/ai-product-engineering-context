@@ -213,7 +213,7 @@ associated and inserts the origin header.
     `organizations` table's stream (envelope plus `slug`, `name`, `category`, `kind`, `timeZone`,
     `createdByPersonId`, `subscriberId`, `createdAt`) and returns the organization. No `member.created`
     is published until a consumer needs one (decided 2026-12-13). `svc-subscriptions` consumes `organization.created`, creates the individual subscriber if
-    missing and provisions the `free` subscription within milliseconds, then emits `subscription.changed`,
+    missing and provisions the `FREE` subscription within milliseconds, then emits `subscription.changed`,
     from which organizations copies `maxPeople`; nothing assumes the free plan meanwhile. `svc-kudos`
     consumes both events and writes its kudos settings and the five values of the group's category,
     asked to the catalogue module (10 kudos a month, in the organization's `timeZone` — detected from the

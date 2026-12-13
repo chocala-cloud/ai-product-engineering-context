@@ -37,7 +37,7 @@ The group whose members use the platform — a company, a team, a school. It bel
 itself). Everything a customer owns
 (members, subscription, data) belongs to exactly one organization, and every organization-scoped request
 acts on exactly one. It is created by its first person right after they gave their own data, and that
-person becomes its company admin; the system then provisions its `free` subscription from the creation event
+person becomes its company admin; the system then provisions its `FREE` subscription from the creation event
 ([ADR-013](../decisions/ADR-013-onboarding-user-driven-free-tier.md)). An organization may be a **holding**
 that groups other organizations (phase 2). Vocabulary: [`glossary/organizations.md`](../glossary/organizations.md).
 
@@ -57,7 +57,7 @@ that groups other organizations (phase 2). Vocabulary: [`glossary/organizations.
 | `orgAdminCount`                                                     | How many company admins the organization has                                                                                                                                                                                                                                                                                                  | Starts at 1; never below 1 — the condition that protects the last company admin ([BDR-002](../business-decisions/BDR-002-roles-and-paying-entity.md))                                         |
 | `teamCount`                                                         | How many teams the organization has; the free plan allows one ([ADR-018](../decisions/ADR-018-teams-and-team-feed.md) decision 7, added 2026-11-22)                                                                                                                                                                                           | Starts at 0; conditioned in the transaction that creates a team, never a count of `teams`                                                                                                     |
 | `timeZone`                                                          | The organization's IANA time zone (`Europe/Madrid`); sets where every quota period and ranking window begins                                                                                                                                                                                                                                  | Required; detected from the creator's browser at creation and confirmed by them; one per organization, never the requester's                                                                  |
-| `createdAt`, `updatedAt`                                            | Creation (the `startDate` of its `free` subscription) and last change                                                                                                                                                                                                                                                                         | `YYYY-MM-DDTHH:mm:ss.sssZ`                                                                                                                                                                    |
+| `createdAt`, `updatedAt`                                            | Creation (the `startDate` of its `FREE` subscription) and last change                                                                                                                                                                                                                                                                         | `YYYY-MM-DDTHH:mm:ss.sssZ`                                                                                                                                                                    |
 
 ## State Lifecycle
 
@@ -75,7 +75,7 @@ what happens to members and data, are not decided.
 - Changing the slug, or deleting the organization, retires the old slug in the same transaction; it stays
   reserved for 5 days, until its `ttl` (since 2026-12-11).
 - The `orgId` never reveals how many customers exist.
-- Gets its `free` subscription provisioned by `svc-subscriptions` from `organization.created` within
+- Gets its `FREE` subscription provisioned by `svc-subscriptions` from `organization.created` within
   milliseconds of its creation; nothing assumes the free plan meanwhile, and a join fails until
   `subscription.changed` has brought `maxPeople` (since 2026-12-11)
   ([ADR-013](../decisions/ADR-013-onboarding-user-driven-free-tier.md), [ADR-014](../decisions/ADR-014-subscriptions-and-billing-boundary.md)).
@@ -93,7 +93,7 @@ what happens to members and data, are not decided.
 | Organization   | belongs to (`parentOrgId`) | A company may belong to one holding; a holding has many companies                             |
 | Member         | has many                   | The persons on its roster and who may act in it, each with a role; at least one company admin |
 | Invitation     | has many                   | Pending offers to join it                                                                     |
-| Subscription   | has exactly one current    | `free` from creation, a paid plan after an upgrade; it carries the customer's status          |
+| Subscription   | has exactly one current    | `FREE` from creation, a paid plan after an upgrade; it carries the customer's status          |
 
 ## Where It Lives
 

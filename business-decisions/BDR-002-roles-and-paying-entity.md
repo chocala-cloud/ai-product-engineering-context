@@ -174,7 +174,7 @@ holding that pays for its companies.
 
 ## Open items before acceptance
 
-1. ~~The machine names of the roles~~ — decided on 2026-10-05: `org_admin` (company admin),
+1. ~~The machine names of the roles~~ — decided on 2026-10-05: `ORG_ADMIN` (company admin),
    `member_admin` (intranet admin), `member`; upper case since 2026-12-12: `ORG_ADMIN`, `MEMBER_ADMIN`,
    `ORG_MEMBER`.
 2. ~~A record of who accepted the terms~~ — decided on 2026-10-05 (decision 8).
