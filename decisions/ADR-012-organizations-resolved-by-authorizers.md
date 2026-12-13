@@ -2,7 +2,7 @@
 type: adr
 scope: system-wide
 section_path: arc42/§9-decisions
-last_updated: 2026-12-11
+last_updated: 2026-12-13
 status: proposed
 authors: []
 tags:
@@ -33,7 +33,6 @@ related_docs:
     data-models/person.md,
     data-models/identity.md,
     data-models/organization.md,
-    data-models/membership.md,
     data-models/invitation.md,
     integrations/amazon-cognito.md,
     architecture/system-landscape.md,
@@ -44,11 +43,11 @@ related_docs:
   ]
 ---
 
-# ADR-012: Customers are organizations — several per person, named on every request (`X-Org`, the organization's slug) and resolved by the API authorizers from memberships; identity, person and organization are separate services
+# ADR-012: Customers are organizations — several per person, named on every request (`X-Org`, the organization's slug) and resolved by the API authorizers from members; identity, person and organization are separate services
 
 **Status:** Proposed
 **Date:** 2026-09-28 (revised 2026-10-05, 2026-10-18, 2026-11-06, 2026-11-16, twice on 2026-11-17, on
-2026-11-20, on 2026-11-21 and on 2026-12-11)
+2026-11-20, on 2026-11-21, on 2026-12-11 and on 2026-12-13)
 **Authors:** _to be named before acceptance_
 **Supersedes:** —
 
@@ -118,8 +117,8 @@ related_docs:
 >   member joins.
 > - **The roster is the new `members` table; `memberships` stays the access the authorizers read**, now
 >   with `memberId` (decisions 5 and 6).
-> - **Statuses are named** (open item 2): a member is `invited`, `active` or `inactive`; a membership
->   `active` or `inactive`.
+> - **Statuses are named** (open item 2): a member is `INVITED`, `ACTIVE` or `INACTIVE`; a membership
+>   `ACTIVE` or `INACTIVE`.
 > - **The user context carries `memberId`** (decisions 2 and 6).
 > - **An invitation belongs to a member.** It pre-fills the person; members are added one by one or from
 >   a CSV; a member added during the product tour gets no invitation until the person confirms it
@@ -194,6 +193,38 @@ related_docs:
 >   `subscription.changed`, and a join fails while it is missing (decision 15).
 >
 > AI-drafted from the author's decisions; verify before relying on it (ADR-015).
+>
+> **Revised on 2026-12-13 for AVL-30 and AVL-46, by AVL-80** (still `proposed`), from the author's
+> decisions of 2026-12-12 and 2026-12-13, taken while reviewing AVL-30's plan and code:
+>
+> - **One `members` table holds the roster and the access** (2026-12-12); there is no `memberships`
+>   table. The authorizers read `members[orgId, personId]`, strongly consistent, and admit only an
+>   `ACTIVE` member; the GSI `byPerson` lists a person's organizations. Alternative H's objections all
+>   came from `memberId`, which ADR-023 removed (decisions 4, 5, 6, 14 and 15; Alternative H).
+> - **A member holds no copy of the person** (2026-12-13): the item keeps the `personId`, never the name
+>   or the email, which the person module owns. Where an invitee's or a held member's name lives before
+>   they have a person is open item 9 (decisions 11 and 15).
+> - **Only free organizations count** (2026-12-12): `subscriberCounters` counts the free organizations a
+>   subscriber holds now, the organization says whether it holds a free place (`countedAsFree`), a paid
+>   one never counts, and one that goes paid gives its place back (decisions 4 and 5).
+> - **The kind of group has two levels** (2026-12-12): the organization stores `category`, `kind` and
+>   `kindDetails` ([BDR-005](../business-decisions/BDR-005-mvp-first-steps.md) decision 2), and `type` is `SINGLE` or `HOLDING` (2026-12-13), so it no longer
+>   collides with the kind `COMPANY` (decision 5).
+> - **One slug status** (2026-12-12 and 2026-12-13): the item stores `TAKEN` or `RETIRED`, and the check
+>   answers `AVAILABLE`, `RESERVED` or `TAKEN`; a slug that breaks the rules answers `400 slug_invalid`
+>   (decisions 4 and 5).
+> - **Every constant, enum value and status is upper case** (2026-12-12, extended on 2026-12-13 to every
+>   module); error codes stay lower case (decisions 2 and 14).
+> - **`GET /v1/people/me/organizations` returns organizations** (2026-12-12), each with the creation's
+>   body, and no caller's role: each organization-scoped request gets it from the authorizer (decision 4).
+> - **No shared `auth` library for now** (2026-12-13): `auth` stays a module of the BFF until the mobile
+>   app, so how an invitation creates the invitee's identity is [ADR-023](ADR-023-members-are-persons-and-invitations-provision-the-identity.md) open item 6
+>   (decisions 3 and 11).
+> - **No `member.created` yet** (2026-12-13): it waits for its first consumer (decision 15).
+> - **`categories` and `slugs` are reserved slugs** (2026-12-13): they are static segments under
+>   `/v1/organizations/`, where AVL-75 put `GET /v1/organizations/categories` (decision 4).
+>
+> AI-drafted from the author's decisions; verify before relying on it (ADR-015).
 
 ## Overview
 
@@ -247,8 +278,8 @@ Nothing of this exists as code on 2026-09-29: `cdk-bff-subscriptions`, `svc-iden
    organizations; two levels at most. _Person_: one human as the domain knows them. _Identity_: one way a
    person signs in, recorded as the Cognito `sub` it produces. _Member_: a person on an organization's
    roster, known by their `personId`, invited before they first sign in (decision 15; [ADR-023](ADR-023-members-are-persons-and-invitations-provision-the-identity.md),
-   since 2026-12-11). _Membership_: the access a joined member's person has to the
-   organization, with a role. _Brand_: the look and feel
+   since 2026-12-11). _Membership_: the access a member's person has to the organization — its role,
+   scope and status, held on the member's own item since 2026-12-12. _Brand_: the look and feel
    of the web (one today) — what the web code still calls "tenant". _Tenant_ is not used for any of them.
    The full Ubiquitous Language is [`glossary/organizations.md`](../glossary/organizations.md).
 2. **Naming.** Entities and Cedar types `Organization`, `Person`; identifiers `orgId`, `personId`,
@@ -256,7 +287,11 @@ Nothing of this exists as code on 2026-09-29: `cdk-bff-subscriptions`, `svc-iden
    code); Cedar principal `Person::"<personId>"`; organization slug `slug` (`orgSlug` in the context); request header `X-Org`; user context
    `{ identityId, personId?, orgId?, orgSlug?, role?, via? }`. Data and payloads are **camelCase**; identifiers are
    ULIDs, never sequential; **no identity or billing provider is named in an attribute or a table**
-   ([`patterns/dynamodb-table-per-entity.md`](../patterns/dynamodb-table-per-entity.md)).
+   ([`patterns/dynamodb-table-per-entity.md`](../patterns/dynamodb-table-per-entity.md)). _Since
+   2026-12-12_ **every constant, enum value and status is upper case** (`ORG_ADMIN`, `ACTIVE`, `TAKEN`,
+   `FREE`, `DIRECT`), and **error codes lower case** (`slug_taken`). Code built before then follows in its
+   own tickets: the person's `status` is `ACTIVE` since AVL-76, and the identity's `status` in
+   `cdk-bff-subscriptions` follows in AVL-81.
 3. **Identity is separate from person.** Cognito's `sub` appears in exactly one place, the `identities`
    table of the auth component in `cdk-bff-subscriptions` (it was `svc-identity` until AVL-16), keyed by
    the composite provider subject so that one `sub` maps to one identity only. **Registration creates an
@@ -276,44 +311,57 @@ Nothing of this exists as code on 2026-09-29: `cdk-bff-subscriptions`, `svc-iden
    unknown `sub` is **never merged into an existing person by matching the email** — the classic
    account-takeover path with providers that do not verify email. _Since 2026-12-11_ ([ADR-023](ADR-023-members-are-persons-and-invitations-provision-the-identity.md)),
    **an invitation also creates an identity**: the organizations module finds the invitee's Cognito user by
-   email or creates it, and calls `create_identity` through the same library, so the invitee's `personId`
+   email or creates it, and creates its identity as `create_identity` does, so the invitee's `personId`
    exists before their first sign-in. The person is still created by the human, in their first session.
+   _Since 2026-12-13_ the `auth` code stays a module of the BFF until the mobile app, not a shared
+   library, so how the organizations module creates that identity is [ADR-023](ADR-023-members-are-persons-and-invitations-provision-the-identity.md) open item 6.
 4. **Several organizations per person from day one**, each through a membership; another invitation adds
    a membership, never a second person. The organization a request acts on travels as its **slug** in the `X-Org`
    header on every **organization-scoped** call, from the browser and from the SSR alike, and in the web
    URL (`/org/<slug>/…`, decided 2026-11-22) so that each tab is bound to one
    organization. The slug is **created with the organization**: `POST /v1/organizations` writes the
-   organization, its first member and membership (decision 15) and an `organizationSlugs` item (`slug` → `orgId`, `active`) in one
+   organization, its first member (decision 15) and an `organizationSlugs` item (`slug` → `orgId`, `TAKEN`) in one
    transaction, the last with `attribute_not_exists(slug)`, so two organizations never share a slug and a
    taken slug answers `409`. _Since 2026-12-11_ the slug has a **life of its own**: an organization may
    change it, and deleting the organization releases it. Each is one transaction — the new slug written
-   `active` under `attribute_not_exists`, the old one marked `retired` with `retiredAt` and a `ttl` that
+   `TAKEN` under `attribute_not_exists`, the old one marked `RETIRED` with `retiredAt` and a `ttl` that
    frees it when its reservation ends, **5 days** after `retiredAt` (decided 2026-12-11), and the
-   organization updated. While `orgId` is a ULID
+   organization updated. DynamoDB deletes an expired item some time after its `ttl`, not at once, so the
+   condition that writes a slug also accepts a `RETIRED` item whose `ttl` has passed (2026-12-13). While `orgId` is a ULID
    and the slug can change, only an item keyed by the slug keeps it unique. `GET /v1/organizations/slugs/{slug}`
-   tells the creation screen whether a slug is free and suggests others, so it reveals that a slug exists;
-   that is accepted, since a slug is public in every URL, and the web API's stage throttles the route.
-   Creating an organization also counts it on its subscriber (`subscriberCounters`, decision 5), conditioned
-   on the subscriber's free organizations, so **only a subscriber's first organization is free**; a second
-   answers `403` with `organization_limit_reached` (what the web shows while there is no payment flow is
-   [BDR-005](../business-decisions/BDR-005-mvp-first-steps.md) open item). Screens and URLs work with the slug; services key data by `orgId`. Nothing about the
+   tells the creation screen a slug's status — `{ slug, status, suggestions }`, `status` being `AVAILABLE`,
+   `RESERVED` (a reserved word) or `TAKEN`, and `suggestions` only for `TAKEN` (decided 2026-12-12 and
+   2026-12-13) — so it reveals that a slug exists; that is accepted, since a slug is public in every URL, and the web API's stage throttles the route.
+   A slug that breaks the rules (its length or its characters) has no status: it answers `400` with
+   `slug_invalid`, in the check and in the creation. A reserved word answers `400` with `slug_reserved` in
+   the creation. _Since 2026-12-13_ the reserved words include `categories` and `slugs`, the static
+   segments under `/v1/organizations/`, so a future `GET /v1/organizations/{slug}` never loses to them
+   (owner); the list lives in `${AVILA_REPOS_ROOT}/cdk-modulith-core/modules/organizations/src/modulith_core/organizations/domain/service/slug_service.py`.
+   Creating a free organization also counts it on its subscriber (`subscriberCounters`, decision 5),
+   conditioned on `freeOrganizationsCount < maxFreeOrganizations`, the free plan's number (1 today), so **a
+   subscriber holds at most that many free organizations**; one more answers `403` with
+   `organization_limit_reached` (what the web shows while there is no payment flow is
+   [BDR-005](../business-decisions/BDR-005-mvp-first-steps.md) open item). _Since 2026-12-12_ only free organizations count: a paid one never
+   touches the counter, and one that goes paid gives its place back when `subscription.changed` says so
+   ([ADR-014](ADR-014-subscriptions-and-billing-boundary.md) decision 6), so raising the free plan's number is a change of the catalogue only. Screens and URLs work with the slug; services key data by `orgId`. Nothing about the
    active organization is stored in the session or in a token. Routes come in three classes and declare
    which they are: **identity-only** (creating the person), **person-scoped** (reading one's own person, `GET /v1/people/me`, and updating it — not named
-   yet — `GET /v1/people/me/organizations` (the organizations where the person has an active membership,
-   with their role; it was `/v1/me/memberships` until 2026-12-11), creating an organization, accepting an invitation — no header) and
+   yet — `GET /v1/people/me/organizations` (the organizations where the person is an `ACTIVE` member, each
+   with the creation's body and `createdByPersonId`, read from the `byPerson` index; no caller's role since
+   2026-12-12, because each organization-scoped request gets it from the authorizer; it was
+   `/v1/me/memberships` until 2026-12-11), creating an organization, accepting an invitation — no header) and
    **organization-scoped** (everything else — header required).
 5. **Tables — one per entity, each with its owner** ([`patterns/dynamodb-table-per-entity.md`](../patterns/dynamodb-table-per-entity.md)):
 
-   | Table                | Owner                                        | Partition key / sort key                                   | Attributes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | Indexes                                          |
-   | -------------------- | -------------------------------------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------ |
-   | `identities`         | the auth component (`cdk-bff-subscriptions`) | `providerSubject` = `cognito#<poolId>#<sub>`               | `identityId`, `personId` (derived, written at creation), `username`, `email`, `emailVerified` (from the ID token, since AVL-17), `status`, `createdAt`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | GSI `byIdentityId` (projects `ALL` since AVL-17) |
-   | `persons`            | `svc-person`                                 | `personId`, derived from `identityId` (decision 3)         | `identityId`, `email`, `name`, `phone`, `status`, `createdAt`, `updatedAt`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | —                                                |
-   | `organizations`      | `svc-organizations`                          | `orgId`                                                    | `name`, `slug` (its current slug), `kind` and `kindDetails` (the kind of group and that kind's own fields, added 2026-12-11), `subscriberId` (added 2026-12-11, [ADR-014](ADR-014-subscriptions-and-billing-boundary.md)), `type` (`company` \| `holding`), `parentOrgId`, `orgAdminCount` (added 2026-10-05, decision 14), `teamCount` (added 2026-11-22, [ADR-018](ADR-018-teams-and-team-feed.md) decision 7), `activeMemberCount`, `maxPeople` and `subscriptionVersion` (the people limit copied from `subscription.changed`, absent until it arrives; added 2026-12-11), `timeZone` (IANA, required at creation; added 2026-09-30 for [ADR-015](ADR-015-kudos-service-and-tables.md)), `createdAt`, `updatedAt` — no `status`: the customer's state is its subscription's ([ADR-014](ADR-014-subscriptions-and-billing-boundary.md)) | GSI `byParent`                                   |
-   | `organizationSlugs`  | `svc-organizations`                          | `slug`                                                     | `orgId`, `status` (`active` \| `retired`), `createdAt`, `retiredAt`, `ttl` (the slug's own life, added 2026-12-11, decision 4)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | DynamoDB TTL on `ttl`                            |
-   | `subscriberCounters` | `svc-organizations`                          | `subscriberId`                                             | `organizationsCount`, `maxFreeOrganizations` (added 2026-12-11, decision 4)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | —                                                |
-   | `members`            | `svc-organizations`                          | `orgId` / `personId` (since 2026-12-11; it was `memberId`) | `name`, `email`, `title`, `role`, `teamIds`, `status` (`invited` \| `active` \| `inactive`), `held`, `createdAt`, `joinedAt`, `updatedAt` (added 2026-11-21, decision 15), `tourCompletedAt` (added 2026-11-23, decision 11), `invitationId`, `invitedAt` (added 2026-11-23, decision 11), `sourceRef` (the import row that wrote it; moved from `memberEmails` on 2026-12-11)                                                                                                                                                                                                                                                                                                                                                                                                                                                             | —                                                |
-   | `memberships`        | `svc-organizations`                          | `personId` / `orgId`                                       | `role`, `scope` (`self` \| `descendants`), `status` (`active` \| `inactive`), `createdAt`, `updatedAt`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | GSI `byOrg`                                      |
-   | `invitations`        | `svc-organizations`                          | `tokenHash`                                                | `orgId`, `personId` (the invitee's; it was `memberId` from 2026-11-21 to 2026-12-11), `role`, `channel` (`EMAIL` today), `address`, `status`, `invitedByPersonId`, `createdAt`, `expiresAt`, `ttl`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | GSI `byOrg`; DynamoDB TTL on `ttl`               |
+   | Table                | Owner                                        | Partition key / sort key                                   | Attributes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | Indexes                                                                    |
+   | -------------------- | -------------------------------------------- | ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+   | `identities`         | the auth component (`cdk-bff-subscriptions`) | `providerSubject` = `cognito#<poolId>#<sub>`               | `identityId`, `personId` (derived, written at creation), `username`, `email`, `emailVerified` (from the ID token, since AVL-17), `status`, `createdAt`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | GSI `byIdentityId` (projects `ALL` since AVL-17)                           |
+   | `persons`            | `svc-person`                                 | `personId`, derived from `identityId` (decision 3)         | `identityId`, `email`, `name`, `phone`, `status`, `createdAt`, `updatedAt`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | —                                                                          |
+   | `organizations`      | `svc-organizations`                          | `orgId`                                                    | `name`, `slug` (its current slug), `category`, `kind` and `kindDetails` (the kind of group in two levels and that kind's own fields; added 2026-12-11, `category` on 2026-12-12), `subscriberId` (added 2026-12-11, [ADR-014](ADR-014-subscriptions-and-billing-boundary.md)), `type` (`SINGLE` \| `HOLDING`; `company` \| `holding` until 2026-12-13), `countedAsFree` (whether it holds one of its subscriber's free places, added 2026-12-12), `parentOrgId`, `orgAdminCount` (added 2026-10-05, decision 14), `teamCount` (added 2026-11-22, [ADR-018](ADR-018-teams-and-team-feed.md) decision 7), `activeMemberCount`, `maxPeople`, `maxTeams` and `subscriptionVersion` (the plan's limits copied from `subscription.changed`, absent until it arrives; added 2026-12-11, `maxTeams` on 2026-12-13), `timeZone` (IANA, required at creation; added 2026-09-30 for [ADR-015](ADR-015-kudos-service-and-tables.md)), `createdAt`, `updatedAt` — no `status`: the customer's state is its subscription's ([ADR-014](ADR-014-subscriptions-and-billing-boundary.md)) | GSI `byParent`                                                             |
+   | `organizationSlugs`  | `svc-organizations`                          | `slug`                                                     | `orgId`, `status` (`TAKEN` \| `RETIRED`), `createdAt`, `retiredAt`, `ttl` (the slug's own life, added 2026-12-11, decision 4)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | DynamoDB TTL on `ttl`                                                      |
+   | `subscriberCounters` | `svc-organizations`                          | `subscriberId`                                             | `freeOrganizationsCount` (`organizationsCount` until 2026-12-12), `maxFreeOrganizations` (added 2026-12-11, decision 4)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | —                                                                          |
+   | `members`            | `svc-organizations`                          | `orgId` / `personId` (since 2026-12-11; it was `memberId`) | `title`, `role`, `scope` (`SELF` \| `DESCENDANTS`; moved from `memberships` on 2026-12-12), `teamIds`, `status` (`INVITED` \| `ACTIVE` \| `INACTIVE`), `held`, `createdAt`, `joinedAt`, `updatedAt` (added 2026-11-21, decision 15), `tourCompletedAt` (added 2026-11-23, decision 11), `invitationId`, `invitedAt` (added 2026-11-23, decision 11), `sourceRef` (the import row that wrote it; moved from `memberEmails` on 2026-12-11) — no `name` or `email` since 2026-12-13: the person module owns them                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | GSI `byPerson` (`personId` / `orgId`, projects `status`; added 2026-12-12) |
+   | `invitations`        | `svc-organizations`                          | `tokenHash`                                                | `orgId`, `personId` (the invitee's; it was `memberId` from 2026-11-21 to 2026-12-11), `role`, `channel` (`EMAIL` today), `address`, `status`, `invitedByPersonId`, `createdAt`, `expiresAt`, `ttl`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | GSI `byOrg`; DynamoDB TTL on `ttl`                                         |
 
    The tables' ARNs are published to SSM under the owner's area
    ([ADR-002](ADR-002-cross-repo-contracts-via-ssm-parameter-store.md)); readers get read-only IAM grants —
@@ -334,12 +382,14 @@ Nothing of this exists as code on 2026-09-29: `cdk-bff-subscriptions`, `svc-iden
       decision 7). Accepting an invitation needs them (decision 11), and the session authorizer reads only
       the session on each request.
    2. Otherwise `orgSlug` = the `X-Org` header; missing or malformed → rejection. `orgId` =
-      `organizationSlugs[orgSlug]` when the slug is `active`, kept in the authorizer's memory for a few
-      minutes, since a slug can change (decision 4); a `retired` slug is treated as unknown. An unknown slug answers `403`, exactly like a non-member, so slugs reveal no customer.
-   3. One `BatchGetItem`: `memberships[personId, orgId]` and `organizations[orgId]`.
-   4. An **active direct membership** → allow with `via: direct` and its `role`.
-   5. Otherwise, if the organization has a `parentOrgId`: `GetItem memberships[personId, parentOrgId]`; an
-      active membership with `scope: descendants` → allow with `via: holding` and the holding's `role`.
+      `organizationSlugs[orgSlug]` when the slug is `TAKEN`, kept in the authorizer's memory for a few
+      minutes, since a slug can change (decision 4); a `RETIRED` slug is treated as unknown. An unknown slug answers `403`, exactly like a non-member, so slugs reveal no customer.
+   3. One strongly consistent `BatchGetItem`: `members[orgId, personId]` and `organizations[orgId]`
+      (`memberships[personId, orgId]` until 2026-12-12).
+   4. An `ACTIVE` member → allow with `via: DIRECT` and its `role`; an `INVITED` or `INACTIVE` member is
+      not admitted.
+   5. Otherwise, if the organization has a `parentOrgId`: `GetItem members[parentOrgId, personId]`; an
+      `ACTIVE` member with `scope: DESCENDANTS` → allow with `via: HOLDING` and the holding's `role`.
    6. Otherwise → `403`.
    7. Context `{ identityId, personId, orgId, orgSlug, role, via }` — the single shape both authorizers produce
       ([ADR-009](ADR-009-authorization-with-cedar-policies.md)).
@@ -377,14 +427,14 @@ Nothing of this exists as code on 2026-09-29: `cdk-bff-subscriptions`, `svc-iden
 10. **Platform administrators (phase 2)** are not members. They use a separate back-office with its own
     Cognito client, mandatory MFA and, ideally, a **separate User Pool** for staff; they "act as" an
     organization explicitly, stating a reason, for a bounded time; the context then carries
-    `via: platform` and an `actorId`, so services and audit logs can tell staff from customers.
+    `via: PLATFORM` and an `actorId`, so services and audit logs can tell staff from customers.
 11. **Invitations.** A company admin or an intranet admin (decision 14) invites an address on a channel (`channel: EMAIL`,
     `address: <email>`; `PHONE` and an open `LINK` later); `svc-organizations` stores the invitation by
     the hash of its token (seven-day expiry, `invitedByPersonId`) and sends the link
     `app.<zone>/invite/<token>`. The invitee follows it, signs in or registers, creates their person if
     they have none, and accepts: `svc-organizations` checks that the accepter's **verified email** (the
     identity's claim, verified by Cognito or by the federated provider) equals `address`, then creates
-    the membership and marks the invitation `accepted` in one `TransactWriteItems`. No person is
+    makes the member `ACTIVE` and marks the invitation `ACCEPTED` in one `TransactWriteItems`. No person is
     pre-created for an invitee; `invitedPersonId` for inviting an existing person is a later option.
     _Since 2026-12-11_ ([ADR-023](ADR-023-members-are-persons-and-invitations-provision-the-identity.md)) the invitee's **identity** is: inviting finds or creates their Cognito user
     and identity, so the member carries their `personId` from the start and someone who already has an
@@ -394,7 +444,7 @@ Nothing of this exists as code on 2026-09-29: `cdk-bff-subscriptions`, `svc-iden
     _Revised on 2026-11-21_ ([BDR-005](../business-decisions/BDR-005-mvp-first-steps.md) decisions 4 to
     6):
     - **An invitation belongs to a member.** Inviting is adding a member (decision 15): the member
-      (`invited`) and its invitation, with the invitee's `personId` (the member's `memberId` until
+      (`INVITED`) and its invitation, with the invitee's `personId` (the member's `memberId` until
       2026-12-11), are written in one transaction, and
       the link is sent from the `invitations` stream.
     - **One by one or, on the paid plan, in bulk.** A bulk file has one row per member with every field
@@ -402,7 +452,9 @@ Nothing of this exists as code on 2026-09-29: `cdk-bff-subscriptions`, `svc-iden
       transaction. _Amended on 2026-11-22:_ the bulk mechanism is an asynchronous job (below), not the
       web sending the rows.
     - **The person is pre-filled from the member.** The person screen proposes the member's name and
-      email, which the person may change; the `title` stays on the member.
+      email, which the person may change; the `title` stays on the member. _Since 2026-12-13_ the member
+      holds no name or email, so where the screen finds the name is open item 9; the email is the
+      identity's.
     - **A member added during the product tour is held.** It is written with `held: true` and no
       invitation, so no email leaves. When the tour ends, the person either sends the invitation, which
       creates it and clears `held` in one transaction, or deletes the member. _Since 2026-11-23_, finishing
@@ -426,14 +478,14 @@ Nothing of this exists as code on 2026-09-29: `cdk-bff-subscriptions`, `svc-iden
       `personId`, and an invited email leads to one identity, so adding someone already on the roster
       finds their member instead of creating one (until then a `memberEmails` item guarded the email):
       - a member who joined, or is inactive, receives nothing;
-      - an `invited` member who has not joined receives the invitation again, as a new invitation with a
-        new token; the previous one is marked `superseded`, so its link stops working;
+      - an `INVITED` member who has not joined receives the invitation again, as a new invitation with a
+        new token; the previous one is marked `SUPERSEDED`, so its link stops working;
       - a held member receives their invitation, as at the end of the product tour.
 
       _Decided on 2026-11-23:_ a resend waits **24 hours** after the member's last invitation, so that
       neither anyone's inbox nor the SES reputation is flooded. The member keeps its current invitation's
       `invitationId` and `invitedAt`. The resend's transaction conditions `invitedAt` on being older than
-      24 hours, and marks the previous invitation `superseded` by its key: the hash of the token derived
+      24 hours, and marks the previous invitation `SUPERSEDED` by its key: the hash of the token derived
       from that `invitationId`. One by one, a refused resend answers `409` with `invitation_recently_sent`
       and the time the next one is allowed; in a bulk import it is that row's result.
 
@@ -469,19 +521,20 @@ Nothing of this exists as code on 2026-09-29: `cdk-bff-subscriptions`, `svc-iden
       ([`patterns/lambda-function-granularity.md`](../patterns/lambda-function-granularity.md)). The
       original rule was one Lambda per use case, with no router Lambda per stack. Built for the person
       module on 2026-11-20 (AVL-20).
-13. **Phases.** v1: identity → person → organization with memberships and invitations, `X-Org` (the slug) on
+13. **Phases.** v1: identity → person → organization with members and invitations, `X-Org` (the slug) on
     organization-scoped routes, `orgId` only from the context, `orgId` as partition key, the shared
     context contract, linking in Cognito on request. Later: holdings and the organization selector; the
     staff back-office with "act as" and audit; IAM-enforced isolation with `dynamodb:LeadingKeys`;
     `PHONE` and `LINK` invitations.
-14. **Roles** ([BDR-002](../business-decisions/BDR-002-roles-and-paying-entity.md)). A membership has
-    exactly one `role`: `org_admin`, `member_admin` or `member`. `org_admin` includes every
-    permission of `member_admin` (the Cedar policies grant both roles what `member_admin` may), plus
-    roles, plan and billing. The organization's creator receives `org_admin` in the transaction that
-    creates the organization. An organization always keeps at least one `org_admin`: the
+14. **Roles** ([BDR-002](../business-decisions/BDR-002-roles-and-paying-entity.md)). A member has
+    exactly one `role`: `ORG_ADMIN`, `MEMBER_ADMIN` or `ORG_MEMBER` (`ORG_ADMIN`, `MEMBER_ADMIN` and
+    `member` until 2026-12-12). `ORG_ADMIN` includes every
+    permission of `MEMBER_ADMIN` (the Cedar policies grant both roles what `MEMBER_ADMIN` may), plus
+    roles, plan and billing. The organization's creator receives `ORG_ADMIN` in the transaction that
+    creates the organization. An organization always keeps at least one `ORG_ADMIN`: the
     `organizations` item carries `orgAdminCount`, every write that grants, revokes or removes
-    `org_admin` updates it in the same transaction, and revoking or removing one is conditioned on
-    `orgAdminCount > 1` — a count of memberships cannot be a write condition. All roles use the same
+    `ORG_ADMIN` updates it in the same transaction, and revoking or removing one is conditioned on
+    `orgAdminCount > 1` — a count of members cannot be a write condition. All roles use the same
     web application; the role travels in the user context and Cedar decides.
 15. **Members: the organization's roster of persons** (added 2026-11-21 for
     [BDR-005](../business-decisions/BDR-005-mvp-first-steps.md); keyed by person since 2026-12-11,
@@ -489,36 +542,37 @@ Nothing of this exists as code on 2026-09-29: `cdk-bff-subscriptions`, `svc-iden
     kudo during the product tour. Until 2026-12-11 the member had an identifier of its own, because a
     person's id existed only once the human registered; since then the invitation provisions the
     invitee's identity (decision 11), so the member is known by the invitee's `personId` from the start.
-    - **`members`** (`orgId` / `personId`) is the roster: name, invited email, optional `title` (profile
-      information that grants nothing), `role`, `teamIds`
-      ([ADR-018](ADR-018-teams-and-team-feed.md)), `status` and `held` (decision 11).
-    - **Statuses.** A member is `invited` from creation until the person joins, `active` once joined,
-      and `inactive` when an administrator inactivates them. A member who never joined can be
+    - **`members`** (`orgId` / `personId`) is the roster and, since 2026-12-12, the access: optional
+      `title` (profile information that grants nothing), `role`, `scope`, `teamIds`
+      ([ADR-018](ADR-018-teams-and-team-feed.md)), `status` and `held` (decision 11). _Since 2026-12-13_
+      it holds no name or email: the person module owns them, so nothing keeps a copy in step.
+    - **Statuses.** A member is `INVITED` from creation until the person joins, `ACTIVE` once joined,
+      and `INACTIVE` when an administrator inactivates them. A member who never joined can be
       **deleted**; one who joined can only be inactivated.
     - **Joining** is one transaction:
-      - the member gets `status: active`, conditioned on `status = invited`;
-      - `memberships[personId, orgId]` is created with the member's `role`, conditioned on
-        `attribute_not_exists`;
-      - the invitation is marked `accepted`;
+      - the member gets `status: ACTIVE`, conditioned on `status = INVITED`, which is what admits them
+        in the authorizers;
+      - the invitation is marked `ACCEPTED`;
       - the organization's `activeMemberCount` grows by 1, conditioned on its `maxPeople`, the plan's
         people limit copied from `subscription.changed`
         ([ADR-014](ADR-014-subscriptions-and-billing-boundary.md) decision 6), and `orgAdminCount` too
-        when the role is `org_admin`. _Since 2026-12-11_ a join fails while `maxPeople` is missing; the
+        when the role is `ORG_ADMIN`. _Since 2026-12-11_ a join fails while `maxPeople` is missing; the
         free plan's number is no longer assumed.
-    - **Two items, two purposes.** `members` is what the organization manages and what kudos, teams and
-      rankings refer to. `memberships` is the access the authorizers read, in the same strongly
-      consistent `BatchGetItem` as before (decision 6). `role` and `status` live on both: every use case
-      that changes them writes both in one transaction, with the counters they move.
-    - **Inactivating** sets `inactive` on both items and subtracts 1 from the active-member counter. The
+    - **One item, since 2026-12-12.** `members` is what the organization manages, what kudos, teams and
+      rankings refer to, and the access the authorizers read, in a strongly consistent `BatchGetItem`
+      (decision 6). Until then a `memberships` item held the access, and every change of `role` or
+      `status` wrote both items.
+    - **Inactivating** sets `INACTIVE` on the member and subtracts 1 from the active-member counter. The
       authorizers then refuse the member, who leaves the pickers, the people limit and billing and keeps
       their kudos. Reactivating reverses it, under the people limit.
     - **Deleting a member who never joined** is one transaction: the member (conditioned on
-      `status = invited`), its invitation if any, and its team memberships. The `members` stream publishes
+      `status = INVITED`), its invitation if any, and its team memberships. The `members` stream publishes
       `member.deleted`, from which `svc-kudos` removes the kudos given to that member
       ([ADR-015](ADR-015-kudos-service-and-tables.md)). Adding the same person again reuses the key, so
       `member.deleted`'s consumers remove only what predates the deletion.
     - **The organization's creator is its first member**, written in the transaction of decision 4 with
-      `status: active`, `role: org_admin` and its membership.
+      `status: ACTIVE`, `role: ORG_ADMIN` and `scope: SELF`. No `member.created` is published for it, nor
+      for any member, until a consumer needs one (decided 2026-12-13; [ADR-013](ADR-013-onboarding-user-driven-free-tier.md) decision 7).
     - **Organization-scoped data in other modules refers to a member by `personId`**, always within the
       organization's partition (since 2026-12-11; it was `memberId`).
 
@@ -625,6 +679,10 @@ Nothing of this exists as code on 2026-09-29: `cdk-bff-subscriptions`, `svc-iden
   - The authorizers' read changes shape (AVL-18).
 - **Rejected because:** Two items keep the authorizers' read strongly consistent and unchanged, and the
   membership's key is the uniqueness guard.
+- **Revisited on 2026-12-12:** chosen since then, keyed `orgId` / `personId` (one `members` table). Its
+  cons came from `memberId`: the authorizer knows `orgId` and `personId`, so it reads the table itself,
+  strongly consistent, never the index; the key keeps one member per person per organization; and AVL-18
+  had no code yet.
 
 ### Alternative I: Kudos to a member who has not joined point to the invitation, and are re-keyed at joining
 
@@ -637,7 +695,7 @@ Nothing of this exists as code on 2026-09-29: `cdk-bff-subscriptions`, `svc-iden
 
 ## Risk Assessment — ITsec
 
-- **Information impacted:** every organization's data behind `/v1/*`; the memberships table; the
+- **Information impacted:** every organization's data behind `/v1/*`; the members table; the
   identities table (the only place a Cognito `sub` is stored); invitation tokens; persons' contact data.
 - **Trust principles at risk:** Confidentiality and Processing integrity (acting in an organization one
   does not belong to; cross-organization reads; attaching a login to someone else's person), Availability
@@ -674,8 +732,9 @@ Nothing of this exists as code on 2026-09-29: `cdk-bff-subscriptions`, `svc-iden
   membership. Changing it in the URL is the organization switch, not an attack: the authorizer decides.
 - One more read on an authorizer miss (`organizationSlugs`), absorbed by the in-memory slug map.
 - The web code's "tenant" (brand) naming survives until renamed.
-- A member's `role` and `status` are kept on two items, the member and its membership, so every use case
-  that changes them writes both in one transaction (decision 15).
+- A person's list of organizations reads the `byPerson` index, which lags a write by a fraction of a
+  second; right after creating an organization, the web uses the creation's answer instead of re-reading
+  the list (decision 4).
 
 ### Constraints Introduced
 
@@ -697,15 +756,15 @@ Nothing of this exists as code on 2026-09-29: `cdk-bff-subscriptions`, `svc-iden
 - `personId` is derived from `identityId` and the person is written with `attribute_not_exists(personId)`:
   one identity yields at most one person. When the condition fails, `svc-person` returns the existing
   person only if its stored `identityId` is the caller's; otherwise it fails and alerts.
-- Memberships live only in the `memberships` table of `svc-organizations`; no Cognito group, custom
+- Memberships live only in the `members` table of `svc-organizations`; no Cognito group, custom
   attribute or token claim is read to decide an organization.
 - A service takes `orgId` only from the authorizer context, and every organization-scoped table has
   `orgId` as its partition key (or a key that begins with it).
 - A second sign-in method is linked in Cognito only at the signed-in person's request.
 - An invitation is accepted only by an identity whose verified address equals the invited `address`
   (channel `EMAIL`); no person is created for an invitee before their first session. An invitation
-  provisions the invitee's identity, through the shared `auth` library
-  ([ADR-023](ADR-023-members-are-persons-and-invitations-provision-the-identity.md)).
+  provisions the invitee's identity ([ADR-023](ADR-023-members-are-persons-and-invitations-provision-the-identity.md); how, without a shared `auth` library, is its
+  open item 6).
 - Group-wide operations use explicit `/v1/holdings/{id}/…` routes; platform staff never obtain
   memberships in customer organizations; "act as" is explicit, bounded in time and carries `actorId`.
 - Organization, person, identity and invitation identifiers are never sequential; no provider is named
@@ -716,24 +775,25 @@ Nothing of this exists as code on 2026-09-29: `cdk-bff-subscriptions`, `svc-iden
 - A module or service exposes one Lambda function per HTTP surface, with grants for its own module's
   tables only. Separate functions are kept for authorizers, event consumers, jobs or a measured need
   ([ADR-017](ADR-017-function-granularity-and-cross-boundary-communication.md) decision 1).
-- A membership's `role` is one of `org_admin`, `member_admin`, `member`; no write leaves an
-  organization without an `org_admin`, enforced by `orgAdminCount` in the same transaction.
+- A member's `role` is one of `ORG_ADMIN`, `MEMBER_ADMIN`, `ORG_MEMBER`; no write leaves an
+  organization without an `ORG_ADMIN`, enforced by `orgAdminCount` in the same transaction.
+- Every constant, enum value and status is upper case; error codes are lower case.
 - Organization-scoped data refers to a member by `personId`, within the organization's partition;
   `members` is keyed `orgId` / `personId`. A member is
-  `invited`, `active` or `inactive`; only an `invited` member is deleted, and a joined one is only
-  inactivated.
-- A person is at most one member of an organization, enforced by the key of `members` and, at joining,
-  of `memberships[personId, orgId]`; `role` and `status` change on the member and its membership in one transaction.
+  `INVITED`, `ACTIVE` or `INACTIVE`; only an `INVITED` member is deleted, and a joined one is only
+  inactivated. A member item holds no copy of the person's data.
+- A person is at most one member of an organization, enforced by the key of `members`; the authorizers
+  read the member itself, strongly consistent, and admit only an `ACTIVE` one.
 - A member added during the product tour receives no invitation, and no email, until the person
   confirms it.
-- Adding someone already on the roster finds their member: an `invited` member is sent the invitation
+- Adding someone already on the roster finds their member: an `INVITED` member is sent the invitation
   again with a new token that supersedes the previous one; a member who joined receives nothing.
-- A slug is unique through its `organizationSlugs` item. A changed or released slug stays `retired` for
-  5 days, until its `ttl`, and the authorizers resolve only `active` slugs.
+- A slug is unique through its `organizationSlugs` item. A changed or released slug stays `RETIRED` for
+  5 days, until its `ttl`, and the authorizers resolve only `TAKEN` slugs.
 - An organization's people limit is its `maxPeople`, copied from `subscription.changed`; a join fails
   while it is missing.
-- Only a subscriber's first organization is free, enforced by `subscriberCounters` in the creation's
-  transaction.
+- A subscriber holds at most `maxFreeOrganizations` free organizations, enforced by `subscriberCounters`
+  in the creation's transaction; only free organizations count.
 - The invitation token is derived from `invitationId` with a secret of the organizations module, and only
   that module builds invitation links. The clear token is never stored.
 - An invitation is resent at most once every 24 hours per member, enforced by a condition on the
@@ -743,10 +803,10 @@ Nothing of this exists as code on 2026-09-29: `cdk-bff-subscriptions`, `svc-iden
 
 ## Open items before acceptance
 
-1. ~~The role vocabulary~~ — decided on 2026-10-05 (decision 14), with the machine names `org_admin`,
-   `member_admin` and `member`.
-2. **`status` values** for memberships and identities (`active` is the only one named); organizations
-   have none — their state is the subscription's. _Answered for members and memberships on 2026-11-21_
+1. ~~The role vocabulary~~ — decided on 2026-10-05 (decision 14), with the machine names `ORG_ADMIN`,
+   `member_admin` and `member`, upper case since 2026-12-12: `ORG_ADMIN`, `MEMBER_ADMIN`, `ORG_MEMBER`.
+2. **`status` values** for memberships and identities (`ACTIVE` is the only one named); organizations
+   have none — their state is the subscription's. _Answered for members and memberships on 2026-11-21_ (upper case since 2026-12-12)
    (decision 15); still open for identities.
 3. **Verifying Cognito's on-request linking** before a second provider is offered: Cognito documents
    linking from the `PreSignUp` trigger with a known quirk (the first federated sign-in after linking
@@ -772,13 +832,18 @@ Nothing of this exists as code on 2026-09-29: `cdk-bff-subscriptions`, `svc-iden
    (decision 11).
 8. **Whether a released slug redirects** to the organization's new one while it stays reserved, so that
    nobody else receives its links (decision 4; added 2026-12-11). How long it stays reserved was decided
-   the same day: 5 days.
+   the same day: 5 days. The rename ticket also decides whether the check answers `RETIRED` or `TAKEN`
+   for a retired slug; `TAKEN` is recommended, since `RETIRED` would reveal a recent rename.
+9. **Where an invitee's or a held member's name lives** before they have a person (added 2026-12-13).
+   The member holds only the `personId`, and the person is created in the invitee's first session, but the
+   roster and the product tour show names before that (decisions 11 and 15). Proposed: on the
+   invitation, held members' included.
 
 ## Next Steps
 
 - Built: the identity mapping in the auth component (AVL-16) and `svc-person` (`persons`,
   `POST /v1/people`, AVL-5, AVL-20 and AVL-21).
-- Create `svc-organizations` (`organizations`, `members`, `memberships`, `invitations`, `organizationSlugs`,
+- Create `svc-organizations` (`organizations`, `members`, `invitations`, `organizationSlugs`,
   teams, their routes; AVL-30 and the tickets planned after AVL-43) and the organization authorizer (AVL-18)
   ([`flows/onboarding.md`](../flows/onboarding.md)). The modulith's identity module was removed by AVL-23.
 - Rename the web code's "tenant" (brand) naming (`@repo/types` `Tenant`, the design-token `tenants/`
@@ -788,7 +853,7 @@ Nothing of this exists as code on 2026-09-29: `cdk-bff-subscriptions`, `svc-iden
 ## References
 
 - [`glossary/organizations.md`](../glossary/organizations.md) — the vocabulary this record fixes.
-- [`data-models/person.md`](../data-models/person.md), [`data-models/identity.md`](../data-models/identity.md), [`data-models/organization.md`](../data-models/organization.md), [`data-models/membership.md`](../data-models/membership.md), [`data-models/invitation.md`](../data-models/invitation.md) — the entities in business terms.
+- [`data-models/person.md`](../data-models/person.md), [`data-models/identity.md`](../data-models/identity.md), [`data-models/organization.md`](../data-models/organization.md), [`data-models/member.md`](../data-models/member.md), [`data-models/invitation.md`](../data-models/invitation.md) — the entities in business terms.
 - [`flows/onboarding.md`](../flows/onboarding.md) — registration, person, organization and invitation, step by step.
 - [`patterns/dynamodb-table-per-entity.md`](../patterns/dynamodb-table-per-entity.md) — the data-modelling rules the tables follow.
 - [ADR-003](ADR-003-authenticate-with-cognito-managed-login.md), [ADR-007](ADR-007-api-entries-cloudfront-waf-http-apis.md), [ADR-009](ADR-009-authorization-with-cedar-policies.md), [ADR-013](ADR-013-onboarding-user-driven-free-tier.md), [ADR-014](ADR-014-subscriptions-and-billing-boundary.md) — the records that consume or complete this one.

@@ -2,7 +2,7 @@
 type: adr
 scope: system-wide
 section_path: arc42/§9-decisions
-last_updated: 2026-12-11
+last_updated: 2026-12-13
 status: proposed
 authors: []
 tags:
@@ -66,8 +66,8 @@ related_docs:
 > **Revised on 2026-12-11 for AVL-30 and AVL-46** (still `proposed`), from the agreements of 2026-12-09
 > recorded in the AVL-30 plan and the author's decisions of 2026-12-10 and 2026-12-11:
 >
-> - **The subscriber is no longer the organization.** It is abstract, with two kinds: an `individual`
->   (the person's own, `subscriberId = personId`) and a `legal_entity` (its own ULID, its legal data in
+> - **The subscriber is no longer the organization.** It is abstract, with two kinds: an `INDIVIDUAL`
+>   (the person's own, `subscriberId = personId`) and a `LEGAL_ENTITY` (its own ULID, its legal data in
 >   `legalEntities`). An organization belongs to exactly one subscriber; a subscriber holds one or more
 >   subscriptions, still one per organization (decisions 2, 7 and 8; [BDR-002](../business-decisions/BDR-002-roles-and-paying-entity.md) revised that day).
 > - **The free plan is only an individual's**, and only an individual's first organization is free
@@ -82,6 +82,19 @@ related_docs:
 > - **The subscriptions module ships in the MVP's first stage**, right after the organizations module.
 >
 > AI-drafted from the agreements and the author's decisions; verify before relying on it (ADR-015).
+>
+> **Revised on 2026-12-13 for AVL-30 and AVL-46, by AVL-80** (still `proposed`), from the author's
+> decisions of 2026-12-12 and 2026-12-13:
+>
+> - **The plans belong to the catalogue module**, with the kinds of group and the starting values; the
+>   subscriptions module reads a plan's `entitlements` through its internal client and keeps no catalogue
+>   of its own (decisions 2, 6 and 9).
+> - **The free plan's entitlements** are `maxPeople` 5, `kudosCap` 10, `maxValues` 5, `teamValues` false,
+>   `maxTeams` 1 and `maxFreeOrganizations` 1; the name stays `entitlements` (decision 6).
+> - **Only free organizations count** toward a subscriber's free places: a paid one never does, and one
+>   that goes paid gives its place back (decision 8; [ADR-012](ADR-012-organizations-resolved-by-authorizers.md) decision 4).
+>
+> AI-drafted from the author's decisions; verify before relying on it (ADR-015).
 
 ## Overview
 
@@ -91,7 +104,7 @@ request. **`svc-billing`** is the adapter to the external payment engine: custom
 methods, invoices, tax, webhooks, dunning — what changes when the provider or the way of charging changes.
 Billing translates the provider's webhooks into domain events that subscriptions consumes; the provider's
 model never enters the domain, and **no attribute, table or event names the provider**: the link to it is
-an `externalId`. Every organization has exactly one current subscription from the moment it exists: the `free` one is
+an `externalId`. Every organization has exactly one current subscription from the moment it exists: the `FREE` one is
 provisioned by `svc-subscriptions` from `organization.created`
 ([ADR-013](ADR-013-onboarding-user-driven-free-tier.md)), and its `status` is the customer's status —
 the organization carries none of its own.
@@ -112,25 +125,25 @@ avoided because the free tier and the entitlements live in the platform, not in 
 
 1. **Two services, two repositories** (one per stack — [ADR-012](ADR-012-organizations-resolved-by-authorizers.md)):
    `svc-subscriptions` and `svc-billing`. `svc-subscriptions` exists from the first organization, since
-   it provisions the `free` subscription; `svc-billing` is created with the first paid plan.
+   it provisions the `FREE` subscription; `svc-billing` is created with the first paid plan.
 2. **What each owns:**
 
-   |               | `svc-subscriptions`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | `svc-billing`                                                                                                                                                                                                                                                                                               |
-   | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-   | Table         | `subscribers` — PK `subscriberId`; `kind` (`individual` \| `legal_entity`), `status`, `createdAt` (added 2026-12-11, decision 8). `legalEntities` — PK `legalEntityId` (its `subscriberId`); legal name, tax id, registered address, country, `legalRepresentativePersonId`; GSI `byRepresentative` (added 2026-12-11, decision 8). `plans` (provisional name) — the catalogue, written on deploy (added 2026-12-11, decision 9). `subscriptions` — PK `orgId` (one current subscription per organization); `subscriptionId`, `subscriberId` (added 2026-12-11), `plan` (a product of the catalogue, `free` included), `entitlements` (the plan's limits when it was taken), `version`, `status` (`active` · `trialing` · `past_due` · `suspended` · `canceled`), `startDate`, `currentPeriodEnd`, `billingAccountId` (the billing account that pays it; empty on `free`; it was `billingId`), `createdAt`, `updatedAt`; GSI `bySubscriber` | `billing` — PK `billingAccountId`; `subscriberId` (the subscriber it belongs to; it was `orgId` until 2026-12-11), `externalId` (the customer in the external engine), `status`, `createdAt`, `updatedAt`; GSI `bySubscriber`, GSI `byExternalId`. Since 2026-12-11 the engine's identifiers live only here |
-   | Configuration | the plan catalogue and its limits (`free`, …)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | the map plan ↔ price in the external engine; the engine's API key and webhook secret (SSM `SecureString`)                                                                                                                                                                                                   |
-   | Routes        | `GET /v1/subscription` (current plan and limits, organization-scoped)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | `POST /v1/billing/checkout`, `POST /v1/billing/portal` (organization-scoped); `POST /webhooks/billing` (no session authorizer — the engine's signature)                                                                                                                                                     |
-   | Consumes      | `organization.created` (creates the individual subscriber if missing and provisions `free`); `billing.subscription.activated` / `updated` / `canceled`, `billing.payment.failed`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | the engine's webhooks, idempotent by the engine's event id                                                                                                                                                                                                                                                  |
-   | Emits         | `subscription.changed` — `orgId`, `subscriberId`, `plan`, `status`, `entitlements`, `version` (2026-12-11)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | `billing.subscription.activated { orgId, plan, externalId, periodEnd }`, `billing.subscription.updated`, `billing.subscription.canceled`, `billing.payment.failed { orgId }`                                                                                                                                |
+   |               | `svc-subscriptions`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | `svc-billing`                                                                                                                                                                                                                                                                                               |
+   | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+   | Table         | `subscribers` — PK `subscriberId`; `kind` (`individual` \| `legal_entity`), `status`, `createdAt` (added 2026-12-11, decision 8). `legalEntities` — PK `legalEntityId` (its `subscriberId`); legal name, tax id, registered address, country, `legalRepresentativePersonId`; GSI `byRepresentative` (added 2026-12-11, decision 8). no catalogue since 2026-12-12: the plans are the catalogue module's (decision 9). `subscriptions` — PK `orgId` (one current subscription per organization); `subscriptionId`, `subscriberId` (added 2026-12-11), `plan` (a product of the catalogue, `free` included), `entitlements` (the plan's limits when it was taken), `version`, `status` (`active` · `trialing` · `past_due` · `suspended` · `canceled`), `startDate`, `currentPeriodEnd`, `billingAccountId` (the billing account that pays it; empty on `free`; it was `billingId`), `createdAt`, `updatedAt`; GSI `bySubscriber` | `billing` — PK `billingAccountId`; `subscriberId` (the subscriber it belongs to; it was `orgId` until 2026-12-11), `externalId` (the customer in the external engine), `status`, `createdAt`, `updatedAt`; GSI `bySubscriber`, GSI `byExternalId`. Since 2026-12-11 the engine's identifiers live only here |
+   | Configuration | none: a plan's entitlements come from the catalogue module (decision 9)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | the map plan ↔ price in the external engine; the engine's API key and webhook secret (SSM `SecureString`)                                                                                                                                                                                                   |
+   | Routes        | `GET /v1/subscription` (current plan and limits, organization-scoped)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | `POST /v1/billing/checkout`, `POST /v1/billing/portal` (organization-scoped); `POST /webhooks/billing` (no session authorizer — the engine's signature)                                                                                                                                                     |
+   | Consumes      | `organization.created` (creates the individual subscriber if missing and provisions `FREE`); `billing.subscription.activated` / `updated` / `CANCELED`, `billing.payment.failed`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | the engine's webhooks, idempotent by the engine's event id                                                                                                                                                                                                                                                  |
+   | Emits         | `subscription.changed` — `orgId`, `subscriberId`, `plan`, `status`, `entitlements`, `version` (2026-12-11)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | `billing.subscription.activated { orgId, plan, externalId, periodEnd }`, `billing.subscription.updated`, `billing.subscription.canceled`, `billing.payment.failed { orgId }`                                                                                                                                |
 
 3. **The free tier is a row.** `svc-subscriptions` consumes `organization.created` (published from the
-   `organizations` table's stream) and writes the organization's row with `plan: free`, `status: active`,
+   `organizations` table's stream) and writes the organization's row with `plan: FREE`, `status: ACTIVE`,
    `startDate` and no `externalId`, as a conditional put. _Since 2026-12-11_ it first creates the
    organization's individual subscriber if it does not exist yet (the event's `subscriberId`, decision 8),
    in the same transaction, and the row keeps the free plan's `entitlements` and a `version`; it then emits
    `subscription.changed`. Nothing reads a missing row as free: a join fails until the organizations module
-   has the limits ([ADR-012](ADR-012-organizations-resolved-by-authorizers.md) decision 15). Limits for every plan come from the catalogue.
-   The subscription's `status` is also the customer's state — `suspended` blocks the organization — and
+   has the limits ([ADR-012](ADR-012-organizations-resolved-by-authorizers.md) decision 15). Limits for every plan come from the catalogue module, read through its internal client (decision 9).
+   The subscription's `status` is also the customer's state — `SUSPENDED` blocks the organization — and
    `organizations` carries no status of its own; Cedar enforces it in the business Lambdas, the API
    authorizers do not read it.
 4. **Billing starts at upgrade.** The plan picker calls `POST /v1/billing/checkout`; `svc-billing` creates
@@ -154,8 +167,10 @@ avoided because the free tier and the entitlements live in the platform, not in 
    _Made concrete on 2026-11-17:_
    - **The subscription row holds `entitlements`**, the plan's limits resolved from the catalogue when the
      plan changes (for example `{ maxPeople, kudosCap }`, where `kudosCap` is set only on the free plan,
-     [BDR-003](../business-decisions/BDR-003-plans-priced-per-person.md)). No other module reads the
-     catalogue.
+     [BDR-003](../business-decisions/BDR-003-plans-priced-per-person.md)). Only the subscriptions module
+     turns a plan into entitlements; it reads them from the catalogue module (decision 9). _Since
+     2026-12-13_ the free plan's are `maxPeople` 5, `kudosCap` 10, `maxValues` 5, `teamValues` false,
+     `maxTeams` 1 ([ADR-018](ADR-018-teams-and-team-feed.md) decision 7) and `maxFreeOrganizations` 1.
    - **`subscription.changed` carries the entitlements** and, since 2026-12-11, the subscription's
      `version`: events can arrive out of order, so a consumer applies one only when its version is newer
      than the one it holds (the organization's `subscriptionVersion`). A module that needs one keeps a local copy in
@@ -174,7 +189,7 @@ avoided because the free tier and the entitlements live in the platform, not in 
    first payment's workflow (a Step Functions state machine); a legal entity is created in that flow, so a
    legal entity always pays, and the paying legal entity is now modelled (decision 8). The rest of this
    decision describes the earlier model, in which an organization opened the account. It is opened by a
-   `org_admin` at an organization's first upgrade and pays, by default, for that organization only;
+   `ORG_ADMIN` at an organization's first upgrade and pays, by default, for that organization only;
    a holding's billing account may also pay for its companies. Subscriptions stay one per organization,
    each with its own plan, and each paid subscription records the `billingId` that pays it; in the engine,
    the billing account is one customer holding one subscription per paid organization, so the group
@@ -185,11 +200,11 @@ avoided because the free tier and the entitlements live in the platform, not in 
 
 8. **The subscriber** (added 2026-12-11; [BDR-002](../business-decisions/BDR-002-roles-and-paying-entity.md) decisions 5–7, revised that day). A subscriber is who holds
    subscriptions; it is abstract, with two kinds:
-   - an **`individual`**: a person's own subscriber, one per person, whose `subscriberId` is its
+   - an **`INDIVIDUAL`**: a person's own subscriber, one per person, whose `subscriberId` is its
      `personId`, so the subscriptions module creates it from `organization.created` on a key it already
      knows, with no lookup and no duplicate. It has no table besides `subscribers`; the human's data stays
      in the person;
-   - a **`legal_entity`**: a company or any legal person, with an id of its own (a ULID) that its
+   - a **`LEGAL_ENTITY`**: a company or any legal person, with an id of its own (a ULID) that its
      `legalEntities` item shares, holding the legal data an individual does not have (legal name, tax id,
      registered address, country, the legal representative's `personId`). It is created in the first
      payment's workflow, so it always pays. Its legal representative and the people they assign may create
@@ -197,16 +212,22 @@ avoided because the free tier and the entitlements live in the platform, not in 
 
    An organization belongs to exactly one subscriber (`subscriberId` on the organization and on its
    subscription). A subscriber has one or more subscriptions, one per organization, each with its own plan,
-   listed by an index on `subscriberId`. The free plan is only an individual's, and only an individual's
-   first organization is free: the organizations module counts each subscriber's organizations
-   ([ADR-012](ADR-012-organizations-resolved-by-authorizers.md) decision 4), and the free plan's number of free organizations reaches its counter with
-   `subscription.changed`. An organization moved to another subscriber (a legal entity paying for it) moves
-   its count with it.
+   listed by an index on `subscriberId`. The free plan is only an individual's, and an individual holds at
+   most the free plan's number of free organizations (`maxFreeOrganizations`, 1 today): the organizations
+   module counts each subscriber's free organizations
+   ([ADR-012](ADR-012-organizations-resolved-by-authorizers.md) decision 4), and that number reaches its counter with
+   `subscription.changed`. _Since 2026-12-12_ only free organizations count: a paid one never does, and one
+   that goes paid gives its place back, so raising the number is a change of the catalogue only. An
+   organization moved to another subscriber frees a place on the old one only if it held one; a legal
+   entity always pays, so it counts none.
 
-9. **The plan catalogue is a table** (added 2026-12-11), `plans` (a provisional name), owned by the subscriptions module. Its
-   content lives in git and is written on deploy, so environments never drift; nobody edits it by hand, and
-   a back-office will, through an API. A subscription keeps a snapshot of its plan, so a later change of
-   the catalogue does not touch it.
+9. **The plan catalogue belongs to the catalogue module** (since 2026-12-12; from 2026-12-11 it was a
+   `plans` table of the subscriptions module). The catalogue module serves the plans and their
+   `entitlements` with `GET /v1/plans`, and to other modules through its internal client, in the caller's
+   function ([`patterns/communication-across-boundaries.md`](../patterns/communication-across-boundaries.md)). It starts from constants in the code; its tables,
+   written on deploy from git so environments never drift and later edited by a back-office through an
+   API, come with that back-office. A subscription keeps a snapshot of its plan, so a later change of the
+   catalogue does not touch it.
 
 ## Alternatives Considered
 
@@ -264,15 +285,17 @@ avoided because the free tier and the entitlements live in the platform, not in 
 - Webhook handling is idempotent by the engine's event id; the webhook route is not behind the session
   authorizer but verifies the engine's signature.
 - Every organization has exactly one current `subscriptions` row, keyed by `orgId`, naming its
-  `subscriberId`; `free` is a plan of the catalogue, provisioned from `organization.created`; the organization itself carries no status —
+  `subscriberId`; `FREE` is a plan of the catalogue, provisioned from `organization.created`; the organization itself carries no status —
   `subscriptions.status` is the customer's state, enforced by Cedar.
 - A billing account belongs to one subscriber and pays only for that subscriber's organizations; it is
   created at the first payment, never before; every paid subscription names its `billingAccountId`.
 - An individual subscriber's id is its person's id; a legal entity's is its own ULID, shared by its
-  `legalEntities` item. Only an individual holds the free plan, and only for its first organization.
+  `legalEntities` item. Only an individual holds the free plan, for at most `maxFreeOrganizations` of its
+  organizations; only free organizations count.
 - No limit is assumed before `subscription.changed` has been processed, and a consumer applies a
   `subscription.changed` only when its version is newer than the one it holds.
-- The plan catalogue is written on deploy from git; no other module reads it.
+- The plan catalogue belongs to the catalogue module; other modules read it only through its internal
+  client, and only the subscriptions module turns a plan into entitlements.
 
 ## Open items before acceptance
 

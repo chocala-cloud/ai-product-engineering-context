@@ -17,15 +17,14 @@ Organizations context ([`glossary/organizations.md`](../glossary/organizations.m
 - [Identity](identity.md) — the account a person signs in with (one Cognito user); created at registration or, since 2026-12-11, when the person is invited; the only place a Cognito `sub` is stored (the auth component of `cdk-bff-subscriptions` since AVL-16).
 - [Person](person.md) — one human as the platform knows them, created by the person themselves; their data lives here, not in Cognito (module `person` of `cdk-modulith-core`).
 - [Organization](organization.md) — the group whose members use the platform, belonging to one subscriber, or a holding that groups companies (`svc-organizations`).
-- [Membership](membership.md) — a person's role and scope in one organization; the source of truth the authorizers check (`svc-organizations`).
 - [Invitation](invitation.md) — an administrator's offer to an address on a channel to join an organization (`svc-organizations`).
 - [Subscriber](subscriber.md) — who holds subscriptions and pays: an individual (a person) or a legal entity with its legal representative (subscriptions module; target, 2026-12-11).
-- [Member](member.md) — a person on the organization's roster, known by their `personId` from the invitation; `invited`, `active` or `inactive`, held by the tour, one per person (`svc-organizations`; target, revised 2026-12-11).
+- [Member](member.md) — a person on the organization's roster, known by their `personId` from the invitation, and since 2026-12-12 also their membership: the role, scope and status the authorizers check; `INVITED`, `ACTIVE` or `INACTIVE`, held by the tour, one per person (`svc-organizations`; target, revised 2026-12-13).
 - [Team](team.md) — a group of members inside an organization; one on the free plan (`svc-organizations`; target, 2026-11-23).
 
 Subscriptions context ([`glossary/subscriptions.md`](../glossary/subscriptions.md); decided in [ADR-014](../decisions/ADR-014-subscriptions-and-billing-boundary.md); `svc-subscriptions` exists from the first organization, `svc-billing` from the first paid plan):
 
-- [Subscription](subscription.md) — the one current subscription every organization has: `free` provisioned from `organization.created`, a paid plan after an upgrade; its `status` is the customer's state (`svc-subscriptions`).
+- [Subscription](subscription.md) — the one current subscription every organization has: `FREE` provisioned from `organization.created`, a paid plan after an upgrade; its `status` is the customer's state (`svc-subscriptions`).
 - [Billing account](billing-account.md) — the organization's account in the external payment engine, created at upgrade (`svc-billing`).
 
 Kudos context ([`glossary/kudos.md`](../glossary/kudos.md); decided in [BDR-001](../business-decisions/BDR-001-kudos-recognition-rules.md) and [ADR-015](../decisions/ADR-015-kudos-service-and-tables.md); `svc-kudos`, no code yet):

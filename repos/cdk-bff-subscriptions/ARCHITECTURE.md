@@ -2,7 +2,7 @@
 type: reference
 scope: repo:cdk-bff-subscriptions
 section_path: arc42/§5-building-blocks
-last_updated: 2026-12-04
+last_updated: 2026-12-13
 status: needs-review
 tags:
   [
@@ -63,9 +63,8 @@ parameters are in `${AVILA_REPOS_ROOT}/cdk-bff-subscriptions/README.md`.
     DynamoDB adapter on this repository's `identities` table (since AVL-16; the email since AVL-17).
 - `${AVILA_REPOS_ROOT}/cdk-bff-subscriptions/scripts/build_artifact.sh` produces one artifact,
   `dist/web/package`, shared by both functions and shipping every module.
-- `${AVILA_REPOS_ROOT}/cdk-bff-subscriptions/scripts/migrate_identities.py` copies identities from the
-  modulith's old table (AVL-16). It is not run — the owner confirmed on 2026-11-22 that no migration was needed — and
-  `cdk-bff-subscriptions#24`, still open, removes it.
+- A script that copied identities from the modulith's old table (AVL-16) was never run — the owner
+  confirmed on 2026-11-22 that no migration was needed — and [`cdk-bff-subscriptions#24`](https://github.com/chocala-cloud/cdk-bff-subscriptions/pull/24) removed it on 2026-12-07.
 
 ## How the parts relate
 

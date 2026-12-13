@@ -2,7 +2,7 @@
 type: adr
 scope: system-wide
 section_path: arc42/§9-decisions
-last_updated: 2026-12-11
+last_updated: 2026-12-13
 status: proposed
 authors: []
 tags: [organizations, member, person, identity, invitation, cognito, onboarding]
@@ -38,6 +38,18 @@ decisions 1, 2, 3, 5, 11 and 15, [ADR-013](ADR-013-onboarding-user-driven-free-t
 > AI-drafted on 2026-12-11 from the author's decisions of 2026-12-10 and 2026-12-11, taken while reviewing
 > the AVL-30 plan against the AVL-46 plan. A named human must own this record — verify every claim and fill
 > **Authors** — before it is accepted (ADR-015).
+>
+> **Revised on 2026-12-13 for AVL-46, by AVL-80** (still `proposed`), from the author's decisions of
+> 2026-12-12 and 2026-12-13:
+>
+> - **No shared `auth` library for now**: `auth` stays a module of the BFF until the mobile app. How the
+>   organizations module creates an invitee's identity without it is open item 6 (decision 2; open item 5).
+> - **The custom-message trigger lives in `cdk-platform-infra`**, beside the user pool (decision 3; open
+>   item 2 closed).
+> - **A member holds only the `personId`** and is itself the access the authorizers read; there is no
+>   `memberships` table (decisions 5 and 6; [ADR-012](ADR-012-organizations-resolved-by-authorizers.md)).
+>
+> AI-drafted from the author's decisions; verify before relying on it (ADR-015).
 
 ## Overview
 
@@ -86,6 +98,9 @@ without one.
      login, so the `personId` is derived from `identityId`
      ([ADR-012](ADR-012-organizations-resolved-by-authorizers.md) decision 3, unchanged).
 
+   _Since 2026-12-13_ there is no shared `auth` library until the mobile app, so how the organizations
+   module performs these steps is open item 6.
+
    The member, its invitation and the counters are then written in one transaction, as before. An invitee
    who already has an account keeps it: the lookup returns their identity and their `personId`.
 
@@ -114,9 +129,10 @@ without one.
    ([ADR-013](ADR-013-onboarding-user-driven-free-tier.md) decision 5). The person is still created by the
    human ([ADR-013](ADR-013-onboarding-user-driven-free-tier.md) Alternative B stays rejected). Until then
    the member points to a `personId` whose person does not exist yet; screens show the member's own name
-   and email.
-6. **Joining** is unchanged otherwise: the member becomes `active`, `memberships[personId, orgId]` is
-   created, the invitation is `accepted` and the people limit is checked, in one transaction, after the
+   and email. _Since 2026-12-13_ the member holds neither, so where an invitee's name waits until their
+   person exists is [ADR-012](ADR-012-organizations-resolved-by-authorizers.md) open item 9; their email is their identity's.
+6. **Joining** is unchanged otherwise: the member becomes `ACTIVE`, which is what the authorizers read
+   (there is no `memberships` item since 2026-12-12), the invitation is `ACCEPTED` and the people limit is checked, in one transaction, after the
    verified email is compared with the invitation's address.
 7. **Accounts nobody used are removed.** An account the invitation created that never signed in and has no
    pending invitation in any organization is deleted, with its `identities` row, once its invitations have
@@ -203,8 +219,8 @@ without one.
 - `members` is keyed `orgId` / `personId`; no `memberId` attribute and no `memberEmails` table exist.
 - Other modules refer to a member by `personId` within the organization's partition, never by an
   identifier of the roster's own.
-- Only the organizations module, through the shared `auth` library, creates identities outside a sign-in;
-  it never writes a person.
+- Only the organizations module creates identities outside a sign-in (how, without a shared `auth`
+  library, is open item 6); it never writes a person.
 - No component of ours handles a password; a new user's password is set in managed login.
 - A federated user is linked to an existing account only on a verified email.
 
@@ -213,15 +229,16 @@ without one.
 1. **Prove on DEV:** an account created by the administrative API with no message, then sent Cognito's
    invitation (resend) with client metadata through a custom-message trigger; the first sign-in with the
    temporary password in managed login, with `login_hint`; and the session's verified email afterwards.
-2. **Where the custom-message trigger lives.** The user pool belongs to `cdk-platform-infra`; the message's
-   content belongs to the organizations module. A trigger deployed by the platform must not wait for the
-   modulith's deploy.
+2. ~~Where the custom-message trigger lives~~ — decided on 2026-12-13: in `cdk-platform-infra`, beside the
+   user pool, since it is a property of the pool and fires for all its messages. The organizations module
+   passes the message's data as client metadata, so the trigger never waits for the modulith's deploy.
 3. **The cleanup of accounts nobody used** (decision 7), deferred by the author on 2026-12-11: it is
    defined later and does not block the first invitations. A scheduled job or a reaction to an expired
    invitation.
 4. **Cognito's own email outside SES**, where an environment keeps it, is limited per day
    ([`risks/cognito-default-email-limit.md`](../risks/cognito-default-email-limit.md)).
-5. **How the `auth` library reaches `cdk-modulith-core`.** The library does not exist yet (confirmed by
+5. ~~How the `auth` library reaches `cdk-modulith-core`~~ — deferred on 2026-12-13: there is no library
+   until the mobile app, and open item 6 replaces this one. The library does not exist yet (confirmed by
    the author on 2026-12-11). Today `auth` is a workspace module of `cdk-bff-subscriptions`
    (`${AVILA_REPOS_ROOT}/cdk-bff-subscriptions/modules/auth/pyproject.toml`), whose internal client
    (`${AVILA_REPOS_ROOT}/cdk-bff-subscriptions/modules/auth/src/bff_subscriptions/auth/adapter/inbound/internal/identity_internal_client.py`)
@@ -231,6 +248,11 @@ without one.
    published, and how the `identities` table's ARN and the pool's id reach the organizations module (SSM,
    [ADR-002](ADR-002-cross-repo-contracts-via-ssm-parameter-store.md)), are settled with the first
    invitation's ticket.
+6. **How the organizations module creates the invitee's identity without the library** (added
+   2026-12-13). Candidates: a git dependency on the BFF's `auth` module pinned to a commit, with no
+   package published; or the module's own implementation of the find-or-create steps, with `personId`'s
+   derivation pinned by the shared test vectors ([ADR-012](ADR-012-organizations-resolved-by-authorizers.md) decision 3). Settled with AVL-71, which
+   also needs the `identities` table's ARN and the pool's id.
 
 ## References
 

@@ -2,7 +2,7 @@
 type: infrastructure
 scope: system-wide
 section_path: arc42/§7-deployment
-last_updated: 2026-12-11
+last_updated: 2026-12-13
 status: needs-review
 tags:
   [
@@ -188,12 +188,12 @@ unless the current-state section above shows it.
   Manager), `WebApi` (the HTTP API) and `Auth`. The five `/auth/*` functions become **one `auth`
   function**, which also serves `GET /v1/identities/me` from the identity row. Three authorizers: the
   **session** authorizer (cookie only), the **organization** authorizer (cookie and `X-Org`, reading
-  `memberships` and `organizationSlugs`, [ADR-012](../decisions/ADR-012-organizations-resolved-by-authorizers.md))
+  `members` and `organizationSlugs`, [ADR-012](../decisions/ADR-012-organizations-resolved-by-authorizers.md))
   and the **origin** authorizer for `/auth/*` once the WAF enforces.
 - **Domain** (`cdk-modulith-core`, ADR-017 decisions 6c, 6e and 6f). **One HTTP function per module**,
   each registering its own routes on the web API. The `identity` module disappears. Modules and tables:
   `person` (`persons`, with no pipe and no polling); `organizations` (`organizations`, `members`,
-  `memberships`, `invitations`, `organizationSlugs`, `subscriberCounters`, `teams` and `teamMembers`: the
+  `invitations`, `organizationSlugs`, `subscriberCounters`, `teams` and `teamMembers`: the
   roster of members known by their `personId` and their teams,
   [ADR-012](../decisions/ADR-012-organizations-resolved-by-authorizers.md) decision 15 and
   [ADR-018](../decisions/ADR-018-teams-and-team-feed.md)); `subscriptions` (`subscriptions`, with the
@@ -209,7 +209,7 @@ unless the current-state section above shows it.
   derived from that member ([ADR-013](../decisions/ADR-013-onboarding-user-driven-free-tier.md), ADR-015 decision 12).
 - **Events** ([`patterns/communication-across-boundaries.md`](../patterns/communication-across-boundaries.md)).
   A table's stream feeds an **EventBridge Pipe** to the platform bus (`organization.created`,
-  `membership.created`, `member.deleted`, `subscription.changed`, `billing.*`); a rule delivers each event to an **SQS**
+  `member.deleted`, `subscription.changed`, `billing.*`; `member.created` only once a consumer needs it, decided 2026-12-13); a rule delivers each event to an **SQS**
   queue with a dead-letter queue and an idempotent **Lambda consumer** in the module that reacts.
   **Stripe** delivers its events to an EventBridge **partner bus** of the billing module, then rule →
   SQS → consumer, with no public webhook. The kudos module reads its own tables' streams directly:
@@ -234,7 +234,7 @@ unless the current-state section above shows it.
 3. The HTTP API sends `/auth/*` and `GET /v1/identities/me` to the `auth` function, which works on
    `sessions` and `identities` and talks to Cognito's token endpoint.
 4. Identity and person routes run the session authorizer; organization routes run the organization
-   authorizer, which reads the organizations module's `memberships` and `organizationSlugs` and puts the
+   authorizer, which reads the organizations module's `members` and `organizationSlugs` and puts the
    member's `role` in the user context.
 5. Each module's routes reach that module's HTTP function, which writes its own tables.
 6. Table streams go through Pipes to the platform bus; rules deliver to the consumers' queues; Stripe's

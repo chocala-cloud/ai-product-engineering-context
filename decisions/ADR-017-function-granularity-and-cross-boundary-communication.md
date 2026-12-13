@@ -2,7 +2,7 @@
 type: adr
 scope: system-wide
 section_path: arc42/§9-decisions
-last_updated: 2026-12-11
+last_updated: 2026-12-13
 status: proposed
 authors: []
 tags:
@@ -68,6 +68,17 @@ related_docs:
 >   leaves that stack (decision 4).
 > - **The organizations module also uses the `auth` library**, to create an invitee's identity
 >   ([ADR-023](ADR-023-members-are-persons-and-invitations-provision-the-identity.md)); it is the one writer of `identities` outside the API entries (decision 6j and its constraint).
+>
+> AI-drafted from the author's decisions; verify before relying on it (ADR-015).
+>
+> **Revised on 2026-12-13 for AVL-46, by AVL-80** (still `proposed`), from the author's decisions that day:
+>
+> - **The `auth` library is not built until the mobile app.** Until a second entry exists, `auth` stays a
+>   module of the BFF; how the organizations module creates an invitee's identity meanwhile is
+>   [ADR-023](ADR-023-members-are-persons-and-invitations-provision-the-identity.md) open item 6 (decision 6j).
+> - **The catalogue module is read through its internal client**, like any module: the client runs in the
+>   caller's function, so that function gets read-only grants on the catalogue's tables once they exist
+>   (decision 3; [`patterns/communication-across-boundaries.md`](../patterns/communication-across-boundaries.md)).
 >
 > AI-drafted from the author's decisions; verify before relying on it (ADR-015).
 
@@ -427,11 +438,12 @@ confirmed it in the code.
   package private.
 - Events carry `orgId` and `correlationId`, and every consumer is idempotent.
 - Every API entry creates and reads identities in-process through the shared `auth` library. No entry
-  invokes another entry's function, and none keeps its own copy of the identity code.
+  invokes another entry's function, and none keeps its own copy of the identity code. Until the mobile
+  app the BFF is the only entry, and `auth` stays its module (decided 2026-12-13).
 - A repository never writes another repository's table. It never reads one either, except for the
   authorization lookups an authorizer needs, published in SSM. The one exception is `identities`, which
   the organizations module writes only through the `auth` library that owns its schema (6j, since
-  2026-12-11).
+  2026-12-11); how it does so while there is no library is [ADR-023](ADR-023-members-are-persons-and-invitations-provision-the-identity.md) open item 6.
 
 ## Next Steps
 

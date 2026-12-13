@@ -2,7 +2,7 @@
 type: bdr
 scope: business
 section_path: business-decisions
-last_updated: 2026-12-11
+last_updated: 2026-12-13
 status: proposed
 tags:
   [
@@ -108,7 +108,9 @@ Two consequences for this product:
    10 a month, which is also the default every organization starts with. Kudos not given in a month are
    lost. The 5 people include the person who created the organization. The free plan does not expire,
    for now (decided 2026-11-21). _Since 2026-12-09_ a subscriber has **one free organization**, its
-   first; any other is on the paid plan.
+   first; any other is on the paid plan. _Since 2026-12-12_ only free organizations count: a free one that
+   starts paying gives its place back, and raising the number of free organizations is a change of the
+   plan catalogue only.
 2. **Paid plans are priced per person and month.** They are limited by **number of people**, never by
    kudos, so the organization's quota is entirely its own policy.
 3. **Add-ons are sold on top of a plan:** integrations, first **Slack and Teams**, through which kudos

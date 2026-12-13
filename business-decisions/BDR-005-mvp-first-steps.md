@@ -2,7 +2,7 @@
 type: bdr
 scope: business
 section_path: business-decisions
-last_updated: 2026-12-11
+last_updated: 2026-12-13
 status: proposed
 tags:
   [
@@ -84,6 +84,19 @@ related_docs:
 >   same person (decision 4);
 > - the free plan has **five people**, the creator included, confirmed by the author the same day
 >   (decision 8; it said three since 2026-11-21).
+>
+> **Revised on 2026-12-13 by AVL-80** with the author's decisions of 2026-12-12 and 2026-12-13, taken from the
+> onboarding design while reviewing AVL-30:
+>
+> - the kind of group has **two levels**, 4 categories and 9 kinds, each with optional details; a
+>   company's sector is gone (decision 2);
+> - **only free organizations count** toward a person's free one: paying for it gives the place back
+>   (decision 8);
+> - **the starting values depend on the category**, five per category, from the design (decision 9);
+> - the categories, kinds, values and plans are served by a **catalogue module**, in English, and the web
+>   translates them (decisions 2 and 9).
+>
+> AI-drafted from the author's decisions; verify before relying on it (ADR-015).
 
 ## Context
 
@@ -124,25 +137,31 @@ a sports team, a group of friends or a small community can recognise each other 
      describes.
    - **First the kind of group, then the fields of that kind** (decided 2026-11-21). The person picks what
      kind of group it is, and the screen asks for the details of that kind, which the platform keeps as
-     the organization's data. The lists aim to cover every kind of group; they start as below and can grow
-     without a new decision:
-     - **Company** — its sector (technology and software; retail and e-commerce; health and care;
-       education and training; finance and insurance; manufacturing and industry; construction and real
-       estate; hospitality, tourism and food service; transport and logistics; professional services;
-       marketing, media and communication; energy and utilities; agriculture and food; public sector;
-       non-profit; other) and its size, as a range of people;
-     - **Sports team or club** — its sport;
-     - **E-sports team** — its game (added 2026-12-09);
-     - **School, class or academy** — its level;
-     - **Community, association or NGO** — its focus;
-     - **Friends or family** — nothing more;
-     - **Other** — a short description.
-   - The kind of group describes the organization. It does not choose the values (decision 9).
+     the organization's data. The lists aim to cover every kind of group and can grow without a new
+     decision. _Since 2026-12-12_ (the onboarding design) the person first picks a **category**, then a
+     **kind** inside it, and **every detail is optional**:
+     - **Work** (a company or a team inside one): **a company** — which company, and how many people work
+       there, as a range; **a team in a company** — which company;
+     - **Sports and esports** (a team, club or gaming roster): **a sports team or club** — which sport;
+       **an esports team** — which game;
+     - **Education** (students, a class or a course): **students** — the school or university; **a class
+       or course** — the school or course;
+     - **Community and personal** (volunteers, friends, family and more): **volunteers or a non-profit** —
+       which cause; **friends and family** — nothing more; **something else** — what brings them together.
+
+     Until 2026-12-12 the list had seven kinds, a company with its sector among them; the sector is gone.
+
+   - The kind of group describes the organization. _Since 2026-12-13_ its category chooses the values it
+     starts with (decision 9).
    - The time zone is still detected from the browser
      ([ADR-013](../decisions/ADR-013-onboarding-user-driven-free-tier.md)), and it is required.
-   - The machine names are `company`, `sports_team`, `esports_team`, `school`, `community`,
-     `friends_family` and `other`, stored as the organization's `kind` with that kind's fields in
-     `kindDetails` ([ADR-012](../decisions/ADR-012-organizations-resolved-by-authorizers.md) decision 5).
+   - The machine names are upper case (since 2026-12-12): the categories `WORK`, `SPORTS`, `EDUCATION` and
+     `COMMUNITY`, and the kinds `COMPANY`, `COMPANY_TEAM`, `SPORTS_TEAM`, `ESPORTS_TEAM`, `STUDENTS`,
+     `CLASS`, `VOLUNTEERS`, `FRIENDS_FAMILY` and `OTHER`, stored as the organization's `category` and
+     `kind` with that kind's fields in `kindDetails`
+     ([ADR-012](../decisions/ADR-012-organizations-resolved-by-authorizers.md) decision 5). A catalogue
+     module lists them with English names, and the web translates them; the backend keeps one language.
+
 3. **Teams group members inside an organization.**
    - A team is a named group, for example Platform or HR. A member may belong to several teams.
    - Kudos remain organization-wide ([BDR-001](BDR-001-kudos-recognition-rules.md) rule 1): a team never
@@ -211,20 +230,30 @@ a sports team, a group of friends or a small community can recognise each other 
    - **it does not expire**, for now: an organization may stay on it as long as it wants;
    - **one team** (decided 2026-11-22);
    - **no bulk import**: members are added one by one (decided 2026-11-22);
-   - **only for a person's first organization** (decided 2026-12-09). An organization always starts on
-     the free plan of its creator's individual subscriber
-     ([BDR-002](BDR-002-roles-and-paying-entity.md) decision 5); a second one is paid, per person, and
-     creating it is refused until the payment flow exists (open item 3).
+   - **one free organization per person** (decided 2026-12-09 as "the first"). An organization always
+     starts on the free plan of its creator's individual subscriber
+     ([BDR-002](BDR-002-roles-and-paying-entity.md) decision 5); a further one is paid, per person, and
+     creating it is refused until the payment flow exists (open item 3). _Since 2026-12-12_ only free
+     organizations count: a person who pays for their free group may create another free one, and raising
+     the number of free organizations is a change of the plan catalogue only.
 
    The numbers let a small group try the product and give a larger one a reason to pay. Once paying, the
    organization sets the kudos per member or per team as it wants, and the price grows with its members,
    which is what BDR-003 already decided for the paid plan.
 
 9. **The values to give kudos with depend on the plan** (decided 2026-11-21).
-   - **Every organization starts with the same five values**, chosen to fit any kind of group:
-     **teamwork**, **effort**, **creativity**, **a positive attitude** and **excellence**, for whoever does
-     the best work or stands out. Excellence replaced the proposed "helping others", which overlapped
-     teamwork. This answers [BDR-001](BDR-001-kudos-recognition-rules.md) open item 1.
+   - **Every organization starts with the five values of its category** (decided 2026-12-13, from the
+     onboarding design; until then every group started with the same five: teamwork, effort, creativity, a
+     positive attitude and excellence). Every kind of a category starts with the same five:
+     - **Work:** Ownership, Customer first, Teamwork, Bold ideas, Integrity;
+     - **Sports and esports:** Effort, Team play, Good comms, Leadership, Clutch moment;
+     - **Education:** Helping out, Curiosity, Perseverance, Teamwork, Great idea;
+     - **Community and personal:** Showing up, Kindness, Initiative, Generosity, Teamwork.
+
+     The screen says the group can rename or replace them at any time. The catalogue module serves them;
+     their descriptions are still to be written. This answers
+     [BDR-001](BDR-001-kudos-recognition-rules.md) open item 1.
+
    - **On the free plan an organization has at most five values, for the whole organization.** It may
      rename, replace or remove the five it starts with; it may keep fewer, never more.
    - **On the paid plan the organization configures its values as it wants**: for the whole
@@ -306,7 +335,7 @@ a sports team, a group of friends or a small community can recognise each other 
 
 - **Description:** Start every organization on a trial of the paid plan.
 - **Pros:** It pushes toward paying sooner.
-- **Cons:** It needs the `trialing` state, end dates and notices before the MVP, and the paid plan has
+- **Cons:** It needs the `TRIALING` state, end dates and notices before the MVP, and the paid plan has
   nothing extra to try yet.
 - **Rejected for now:** the free plan does not expire (decided 2026-11-21). A trial can return when the
   paid plan has something to try.

@@ -2,7 +2,7 @@
 type: adr
 scope: system-wide
 section_path: arc42/§9-decisions
-last_updated: 2026-12-11
+last_updated: 2026-12-13
 status: proposed
 authors: []
 tags:
@@ -116,7 +116,7 @@ Two obvious shapes do not work:
    ([ADR-009](ADR-009-authorization-with-cedar-policies.md)). The `orgId` comes only from the authorizer
    context, and every key begins with it.
 
-3. **Teams never limit recognition.** A kudo can go to any `invited` or `active` member, in any team or
+3. **Teams never limit recognition.** A kudo can go to any `INVITED` or `ACTIVE` member, in any team or
    none ([BDR-001](../business-decisions/BDR-001-kudos-recognition-rules.md) rule 1).
 
 4. **A kudo records its recipient's teams when it is given.** `send-kudos` already reads the recipients'
@@ -155,7 +155,9 @@ teamCount < :maxTeams`.
    the organizations module's local copy of the plan's entitlement, kept like the people limit
    ([ADR-014](ADR-014-subscriptions-and-billing-boundary.md) decision 6). _Since 2026-12-11_ the
    subscriptions module ships before teams, so `maxTeams` is copied from `subscription.changed` like
-   `maxPeople`, and creating a team fails while it is missing; the static default 1 is no longer needed. Deleting a team, when decided (open
+   `maxPeople`, and creating a team fails while it is missing; the static default 1 is no longer needed.
+   _Confirmed on 2026-12-13:_ `maxTeams` is one of the plan's `entitlements` in the catalogue module (1 on
+   the free plan), which the subscriptions module copies into the subscription. Deleting a team, when decided (open
    item 1), subtracts 1 in the same transaction. A count of `teams` items cannot be a write condition,
    which is why the counter exists.
 

@@ -2,7 +2,7 @@
 type: pattern
 scope: system-wide
 section_path: arc42/§8-crosscutting
-last_updated: 2026-12-11
+last_updated: 2026-12-13
 status: needs-review
 tags:
   [
@@ -30,7 +30,7 @@ related_docs:
     data-models/person.md,
     data-models/identity.md,
     data-models/organization.md,
-    data-models/membership.md,
+    data-models/member.md,
     data-models/invitation.md,
     data-models/subscription.md,
     data-models/billing-account.md,
@@ -75,56 +75,54 @@ DynamoDB has no "database" grouping: tables are flat within an account and regio
 **ownership** — the stack that creates them — and the SSM contract that lets another repository read
 one ([`patterns/cross-repo-infrastructure-contracts.md`](cross-repo-infrastructure-contracts.md)). A Lambda
 in any stack of the same account reads a table created by another stack as soon as its role holds a grant
-on that table's ARN — which is how the authorizers of both API entries read `identities`, `memberships`
+on that table's ARN — which is how the authorizers of both API entries read `identities`, `members`
 and `organizations` without owning them. What a stack boundary does fix is **who writes** and **who
 deploys**.
 
 The tables decided so far (none in code on 2026-09-30):
 
-| Table                          | Owner (repository)                                         | Partition key / sort key                     | Style                                                                                                                                         | Read by others                                                                             |
-| ------------------------------ | ---------------------------------------------------------- | -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| `sessions`                     | `cdk-bff-subscriptions`                                    | `sessionIdHash`                              | key-value, TTL on `ttl`                                                                                                                       | — (`lambda-auth` and the session authorizer are the owner)                                 |
-| `identities`                   | the auth component (`cdk-bff-subscriptions`, since AVL-16) | `providerSubject` (`cognito#<poolId>#<sub>`) | key-value — one `sub` maps to one identity; GSI `byIdentityId` projecting `ALL` since AVL-17 (the email is read with `personId` and `status`) | the `auth` function and the session authorizer; the mobile entry's authorizer (ADR-017 6j) |
-| `persons`                      | `svc-person`                                               | `personId` (derived from `identityId`)       | key-value — one person per identity, by its key                                                                                               | —                                                                                          |
-| `organizations`                | `svc-organizations`                                        | `orgId`                                      | key-value; GSI `byParent`                                                                                                                     | both authorizers                                                                           |
-| `organizationSlugs`            | `svc-organizations`                                        | `slug`                                       | key-value — one item per slug, `active` or `retired`, TTL on `ttl`; makes the slug unique (since 2026-12-11)                                  | both authorizers, to resolve `X-Org`                                                       |
-| `subscriberCounters`           | `svc-organizations`                                        | `subscriberId`                               | key-value — counts a subscriber's organizations for the free one (since 2026-12-11)                                                           | —                                                                                          |
-| `members`                      | `svc-organizations`                                        | `orgId` / `personId`                         | composite key — the organization's roster, one member per person (`personId` since 2026-12-11)                                                | `svc-kudos` (`GetItem`, `BatchGetItem`)                                                    |
-| `memberships`                  | `svc-organizations`                                        | `personId` / `orgId`                         | composite key — a person's memberships in one partition; GSI `byOrg`                                                                          | both authorizers                                                                           |
-| `invitations`                  | `svc-organizations`                                        | `tokenHash`                                  | key-value, TTL on `ttl`; GSI `byOrg`                                                                                                          | —                                                                                          |
-| `subscriptions`                | `svc-subscriptions`                                        | `orgId`                                      | key-value — one current subscription per organization; `free` provisioned from `organization.created`                                         | business Lambdas that enforce limits and status                                            |
-| `subscribers`                  | `svc-subscriptions`                                        | `subscriberId`                               | key-value — `individual` (its `personId`) or `legal_entity` (since 2026-12-11)                                                                | —                                                                                          |
-| `legalEntities`                | `svc-subscriptions`                                        | `legalEntityId` (its `subscriberId`)         | key-value; GSI `byRepresentative` (since 2026-12-11)                                                                                          | —                                                                                          |
-| `plans` (provisional)          | `svc-subscriptions`                                        | the plan's name                              | key-value — the plan catalogue, written on deploy from git (since 2026-12-11)                                                                 | —                                                                                          |
-| `billing`                      | `svc-billing`                                              | `billingAccountId`                           | key-value; GSI `bySubscriber`, GSI `byExternalId`                                                                                             | —                                                                                          |
-| `kudos`                        | `svc-kudos`                                                | `orgId` / `kudoId`                           | composite key — the organization's feed in one partition; GSIs `byRecipient`, `byGiver`, `byValue`, `byRecipientValue`, `byGiverValue`        | —                                                                                          |
-| `likes`, `highFives`           | `svc-kudos`                                                | `orgKudoId` (`orgId#kudoId`) / `personId`    | composite key — one reaction per member and kudo; LSI `byCreatedAt`                                                                           | —                                                                                          |
-| `comments`                     | `svc-kudos`                                                | `orgKudoId` / `commentId`                    | composite key                                                                                                                                 | —                                                                                          |
-| `values`                       | `svc-kudos`                                                | `orgId` / `valueId`                          | composite key; sparse GSI `byActive` (only active values)                                                                                     | —                                                                                          |
-| `kudosSettings`                | `svc-kudos`                                                | `orgId`                                      | key-value                                                                                                                                     | —                                                                                          |
-| `kudosTemplates` (provisional) | `svc-kudos`                                                | set with its ticket                          | key-value — the suggested values, written on deploy from git (since 2026-12-11)                                                               | —                                                                                          |
-| `quotaUsage`                   | `svc-kudos`                                                | `orgPersonId` (`orgId#personId`) / `period`  | composite key — one item per member and quota period                                                                                          | —                                                                                          |
-| `memberStats`, `topKudos`      | `svc-kudos`                                                | `boardKey` / `personId` · `kudoId`           | precomputed rankings; GSIs `byKudoCount`, `byLikes` with the counter as sort key                                                              | —                                                                                          |
-| `processedEvents`              | `svc-kudos`                                                | `eventId`                                    | key-value, TTL on `ttl` — idempotency markers of the stream consumer                                                                          | —                                                                                          |
+| Table                          | Owner (repository)                                         | Partition key / sort key                     | Style                                                                                                                                                      | Read by others                                                                             |
+| ------------------------------ | ---------------------------------------------------------- | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `sessions`                     | `cdk-bff-subscriptions`                                    | `sessionIdHash`                              | key-value, TTL on `ttl`                                                                                                                                    | — (`lambda-auth` and the session authorizer are the owner)                                 |
+| `identities`                   | the auth component (`cdk-bff-subscriptions`, since AVL-16) | `providerSubject` (`cognito#<poolId>#<sub>`) | key-value — one `sub` maps to one identity; GSI `byIdentityId` projecting `ALL` since AVL-17 (the email is read with `personId` and `status`)              | the `auth` function and the session authorizer; the mobile entry's authorizer (ADR-017 6j) |
+| `persons`                      | `svc-person`                                               | `personId` (derived from `identityId`)       | key-value — one person per identity, by its key                                                                                                            | —                                                                                          |
+| `organizations`                | `svc-organizations`                                        | `orgId`                                      | key-value; GSI `byParent`                                                                                                                                  | both authorizers                                                                           |
+| `organizationSlugs`            | `svc-organizations`                                        | `slug`                                       | key-value — one item per slug, `TAKEN` or `RETIRED`, TTL on `ttl`; makes the slug unique (since 2026-12-11)                                                | both authorizers, to resolve `X-Org`                                                       |
+| `subscriberCounters`           | `svc-organizations`                                        | `subscriberId`                               | key-value — counts a subscriber's free organizations, only the free ones (since 2026-12-11; free only since 2026-12-12)                                    | —                                                                                          |
+| `members`                      | `svc-organizations`                                        | `orgId` / `personId`                         | composite key — the organization's roster and its access, one member per person (`personId` since 2026-12-11; the access since 2026-12-12); GSI `byPerson` | both authorizers; `svc-kudos` (`GetItem`, `BatchGetItem`)                                  |
+| `invitations`                  | `svc-organizations`                                        | `tokenHash`                                  | key-value, TTL on `ttl`; GSI `byOrg`                                                                                                                       | —                                                                                          |
+| `subscriptions`                | `svc-subscriptions`                                        | `orgId`                                      | key-value — one current subscription per organization; `FREE` provisioned from `organization.created`                                                      | business Lambdas that enforce limits and status                                            |
+| `subscribers`                  | `svc-subscriptions`                                        | `subscriberId`                               | key-value — `INDIVIDUAL` (its `personId`) or `LEGAL_ENTITY` (since 2026-12-11)                                                                             | —                                                                                          |
+| `legalEntities`                | `svc-subscriptions`                                        | `legalEntityId` (its `subscriberId`)         | key-value; GSI `byRepresentative` (since 2026-12-11)                                                                                                       | —                                                                                          |
+| `billing`                      | `svc-billing`                                              | `billingAccountId`                           | key-value; GSI `bySubscriber`, GSI `byExternalId`                                                                                                          | —                                                                                          |
+| `kudos`                        | `svc-kudos`                                                | `orgId` / `kudoId`                           | composite key — the organization's feed in one partition; GSIs `byRecipient`, `byGiver`, `byValue`, `byRecipientValue`, `byGiverValue`                     | —                                                                                          |
+| `likes`, `highFives`           | `svc-kudos`                                                | `orgKudoId` (`orgId#kudoId`) / `personId`    | composite key — one reaction per member and kudo; LSI `byCreatedAt`                                                                                        | —                                                                                          |
+| `comments`                     | `svc-kudos`                                                | `orgKudoId` / `commentId`                    | composite key                                                                                                                                              | —                                                                                          |
+| `values`                       | `svc-kudos`                                                | `orgId` / `valueId`                          | composite key; sparse GSI `byActive` (only active values)                                                                                                  | —                                                                                          |
+| `kudosSettings`                | `svc-kudos`                                                | `orgId`                                      | key-value                                                                                                                                                  | —                                                                                          |
+| `kudosTemplates` (provisional) | `svc-kudos`                                                | set with its ticket                          | key-value — the suggested values, written on deploy from git (since 2026-12-11)                                                                            | —                                                                                          |
+| `quotaUsage`                   | `svc-kudos`                                                | `orgPersonId` (`orgId#personId`) / `period`  | composite key — one item per member and quota period                                                                                                       | —                                                                                          |
+| `memberStats`, `topKudos`      | `svc-kudos`                                                | `boardKey` / `personId` · `kudoId`           | precomputed rankings; GSIs `byKudoCount`, `byLikes` with the counter as sort key                                                                           | —                                                                                          |
+| `processedEvents`              | `svc-kudos`                                                | `eventId`                                    | key-value, TTL on `ttl` — idempotency markers of the stream consumer                                                                                       | —                                                                                          |
 
 "Key-value" and "wide-column" are not different products here: a table with only a partition key is
 used as a key-value store (`GetItem`); a table with a partition key and a sort key holds several related
-items in one partition and answers a `Query` for all of them (`memberships`: "every organization of this
-person"). The composite key is used where an access pattern needs it and nowhere else.
+items in one partition and answers a `Query` for all of them (`members`: "every member of this
+organization"). The composite key is used where an access pattern needs it and nowhere else.
 
 An entity's **business meaning** — fields, states, rules — lives in `data-models/` (for example
-[`data-models/membership.md`](../data-models/membership.md)); the **physical shape** — key schema, GSIs, TTL
+[`data-models/member.md`](../data-models/member.md)); the **physical shape** — key schema, GSIs, TTL
 attribute — lives in the owning repository's CDK code and its template tests, and is summarised in the
 decision that introduced the table.
 
 **Use cases, grouped in a function.** `svc-organizations` is not "a Lambda per table". Its use cases are
 the unit of code, as inbound ports:
 
-- `create-organization` (`POST /v1/organizations`, writing `organizations` and `memberships` in one
-  transaction);
-- `list-my-memberships`;
+- `create-organization` (`POST /v1/organizations`, writing `organizations`, `organizationSlugs`,
+  `members` and `subscriberCounters` in one transaction);
+- `list-my-organizations` (the `members` table's `byPerson` index);
 - `invite-member` (`invitations` plus an e-mail);
-- `accept-invitation` (`invitations` plus `memberships`);
+- `accept-invitation` (`invitations` plus `members`);
 - `list-members`;
 - `list-invitations`.
 
@@ -207,9 +205,10 @@ remain separate functions.
 
 ## Exceptions
 
-- **`memberships` uses a composite key** (`personId` / `orgId`) although the rule prefers simple keys: the
-  authorizer's point read and the "organizations of this person" query need it. It remains one entity per
-  table.
+- **`members` uses a composite key** (`orgId` / `personId`) although the rule prefers simple keys: the
+  authorizer's point read and the "members of this organization" query need it, and its GSI `byPerson`
+  (projecting `status`) answers "organizations of this person". It remains one entity per table: since
+  2026-12-12 the member is also the membership, and there is no `memberships` table.
 - **`sessions` is a pure key-value table with no GSI**; a `personId` index is added only if "sign out
   everywhere" is ever required ([ADR-003](../decisions/ADR-003-authenticate-with-cognito-managed-login.md)
   makes logout end one session).
@@ -225,10 +224,12 @@ remain separate functions.
   ([ADR-012](../decisions/ADR-012-organizations-resolved-by-authorizers.md) decision 3).
 - **`subscriptions` is written by a consumer of another service's event** (`organization.created`) as
   well as by billing events — still only by its owner, `svc-subscriptions`. Since 2026-12-11 nothing reads
-  a missing row as `free`: the limits reach other modules with `subscription.changed`
+  a missing row as `FREE`: the limits reach other modules with `subscription.changed`
   ([ADR-014](../decisions/ADR-014-subscriptions-and-billing-boundary.md)).
 - **`identities` is also written by the organizations module**, when an invitation creates the invitee's
   identity, and only through the `auth` library that owns its schema (since 2026-12-11, [ADR-023](../decisions/ADR-023-members-are-persons-and-invitations-provision-the-identity.md)).
+  The library is not built until the mobile app (decided 2026-12-13); how the module writes meanwhile is
+  that ADR's open item 6.
 - **`likes` and `highFives` carry a local secondary index** (`byCreatedAt`) — the rules above speak only
   of GSIs. An LSI is declared only when the table is created and can never be removed, so it is part of
   the first deploy ([ADR-015](../decisions/ADR-015-kudos-service-and-tables.md)).

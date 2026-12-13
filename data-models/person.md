@@ -2,14 +2,14 @@
 type: data-model
 scope: system-wide
 section_path: arc42/§5-building-blocks
-last_updated: 2026-11-22
+last_updated: 2026-12-13
 status: needs-review
 tags: [data-model, person, identity, organizations, profile]
 related_docs:
   [
     data-models/README.md,
     data-models/identity.md,
-    data-models/membership.md,
+    data-models/member.md,
     glossary/organizations.md,
     decisions/ADR-012-organizations-resolved-by-authorizers.md,
     decisions/ADR-013-onboarding-user-driven-free-tier.md,
@@ -50,13 +50,15 @@ the user context, memberships, Cedar policies, audit.
 | `email`                  | Contact email, pre-filled from the identity used to register | Required; contact data — uniqueness as a credential belongs to the identity                    |
 | `name`                   | How the person is addressed                                  | Required — the mandatory datum of the first onboarding screen; editable                        |
 | `phone`, …               | Contact and profile data the product needs                   | Optional; collected after onboarding, never from Cognito attributes                            |
-| `status`                 | Whether the person may use the platform                      | `active` is the only value named; suspension is not decided                                    |
+| `status`                 | Whether the person may use the platform                      | `ACTIVE` is the only value named (upper case since AVL-76); suspension is not decided          |
 | `createdAt`, `updatedAt` | Creation and last change                                     | `YYYY-MM-DDTHH:mm:ss.sssZ`                                                                     |
 
 ## State Lifecycle
 
-Created `active` by `POST /v1/people`, with the mandatory data already given — there is no `incomplete`
-state. A repeated `POST /v1/people` by the same identity returns the existing person instead of creating
+Created `ACTIVE` by `POST /v1/people`, with the mandatory data already given — there is no `INCOMPLETE`
+state. Persons stored before AVL-76 hold `active`: the repository reads the stored value upper-cased until
+the owner's one-off rewrite of those items has run in development and production, and a follow-up then
+removes that read (`cdk-modulith-core#45`). A repeated `POST /v1/people` by the same identity returns the existing person instead of creating
 another (decided; not built yet — see _Where It Lives_). Suspension, deletion and data-retention rules are not decided.
 
 ## Business Rules
@@ -85,7 +87,7 @@ another (decided; not built yet — see _Where It Lives_). Suspension, deletion 
 | -------------- | ------------ | ---------------------------------------------------------- |
 | Identity       | has          | The way(s) this person signs in; one at creation           |
 | Membership     | has many     | The organizations this person may act in, with a role each |
-| Invitation     | accepts      | Accepting one creates a membership for this person         |
+| Invitation     | accepts      | Accepting one makes this person's member `ACTIVE`          |
 
 ## Where It Lives
 

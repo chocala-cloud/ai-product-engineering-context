@@ -2,7 +2,7 @@
 type: data-model
 scope: system-wide
 section_path: arc42/§5-building-blocks
-last_updated: 2026-10-05
+last_updated: 2026-12-13
 status: needs-review
 tags: [data-model, kudo, recognition, kudos]
 related_docs:
@@ -13,7 +13,7 @@ related_docs:
     data-models/high-five.md,
     data-models/comment.md,
     data-models/quota-usage.md,
-    data-models/membership.md,
+    data-models/member.md,
     glossary/kudos.md,
     business-decisions/BDR-001-kudos-recognition-rules.md,
     decisions/ADR-015-kudos-service-and-tables.md,
@@ -44,7 +44,7 @@ Vocabulary: [`glossary/kudos.md`](../glossary/kudos.md).
 | `kudoId`                                     | The kudo's identity; also its creation time (a ULID orders by time) | Required; ULID; immutable                                                     |
 | `fromPersonId`                               | The sender                                                          | Required; a member of `orgId`                                                 |
 | `toPersonId`                                 | The recipient                                                       | Required; a member of `orgId`; different from the sender                      |
-| `valueId`                                    | The value it recognises                                             | Required; an `active` value of `orgId` when sent                              |
+| `valueId`                                    | The value it recognises                                             | Required; an `ACTIVE` value of `orgId` when sent                              |
 | `message`                                    | Why the recipient is recognised                                     | Required                                                                      |
 | `sendId`                                     | Groups the kudos created by one send to several recipients          | Optional; ULID                                                                |
 | `likeCount`, `highFiveCount`, `commentCount` | How many likes, high fives and comments it has                      | Maintained in the same transaction as the reaction or comment; never negative |
@@ -62,7 +62,7 @@ None. A kudo exists from the moment it is sent and never changes, except its thr
 - Sender and recipient are members of the organization and are different persons.
 - The kudo's `toPersonId` and `valueId` are copied by its high fives (and `valueId` by its likes); the copy
   is safe because the kudo is immutable.
-- It counts once as `given` for the sender and once as `received` for the recipient, in every ranking
+- It counts once as `GIVEN` for the sender and once as `RECEIVED` for the recipient, in every ranking
   window of its creation time, total and for its value.
 
 ## Relationships

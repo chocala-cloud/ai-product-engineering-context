@@ -2,7 +2,7 @@
 type: flow
 scope: system-wide
 section_path: arc42/§6-runtime
-last_updated: 2026-12-11
+last_updated: 2026-12-13
 status: needs-review
 tags:
   [
@@ -47,16 +47,16 @@ related_docs:
 
 An administrator adds a colleague, Ana, to the organization by her name and email. Ana has no account, so
 the platform creates it, with her email verified, and her identity, so her `personId` exists from that
-moment; then it writes her as an `invited` member with an invitation. Cognito emails her a temporary
+moment; then it writes her as an `INVITED` member with an invitation. Cognito emails her a temporary
 password and the link. She opens it, signs in through Cognito managed login, sets her own password,
 creates her person with the data the administrator wrote, and accepts. Accepting checks that her verified email is the invited one and makes
-her an `active` member in one transaction, within the plan's people limit. On the free plan members are
+her an `ACTIVE` member in one transaction, within the plan's people limit. On the free plan members are
 added one by one; bulk import belongs to the paid plan
 ([ADR-020](../decisions/ADR-020-documents-module-and-asynchronous-member-import.md)).
 
 ## Actors
 
-- The administrator, an `org_admin` or `member_admin`, signed in to the web.
+- The administrator, an `ORG_ADMIN` or `MEMBER_ADMIN`, signed in to the web.
 - Ana, the invited person, with no account and no session.
 - `web-subscriptions`, the Next.js app, in the browser and on its server.
 - The BFF of `cdk-bff-subscriptions`: `lambda-auth`, the session authorizer and the organization
@@ -70,13 +70,13 @@ added one by one; bulk import belongs to the paid plan
 | Repository              | Role in this flow                                                                               |
 | ----------------------- | ----------------------------------------------------------------------------------------------- |
 | `web-subscriptions`     | The members form, the `/invite/<token>` page, the pre-filled person form and the accept request |
-| `cdk-bff-subscriptions` | Login, the session with the verified email, both authorizers and the shared `auth` library      |
+| `cdk-bff-subscriptions` | Login, the session with the verified email, both authorizers and the `auth` module              |
 | `cdk-modulith-core`     | organizations creates the identity, writes the member and invitation, and accepts it            |
-| `cdk-platform-infra`    | The Cognito user pool, its custom-message trigger (where it lives is open) and the SES identity |
+| `cdk-platform-infra`    | The Cognito user pool, its custom-message trigger (decided 2026-12-13) and the SES identity     |
 
 ## Preconditions
 
-- The administrator has a session and an active membership with a role Cedar lets add members.
+- The administrator has a session and is an `ACTIVE` member with a role Cedar lets add members.
 - The organization is below its people limit when Ana accepts; inviting does not count toward it
   ([ADR-014](../decisions/ADR-014-subscriptions-and-billing-boundary.md) decision 6).
 - `invitation-emails` can read the HMAC secret of the organizations module, and notifications can send
@@ -100,11 +100,12 @@ appears for the case of an invitee who already has an account, which the diagram
    ([ADR-012](../decisions/ADR-012-organizations-resolved-by-authorizers.md) decision 6). A member held
    by the product tour is invited instead with `POST /v1/members/{personId}/invitation`
    ([`flows/product-tour.md`](product-tour.md)).
-2. organizations finds Ana's account, through the shared `auth` library ([ADR-023](../decisions/ADR-023-members-are-persons-and-invitations-provision-the-identity.md) decision 2): it looks up
+2. organizations finds Ana's account ([ADR-023](../decisions/ADR-023-members-are-persons-and-invitations-provision-the-identity.md) decision 2; how it reaches the `auth` code without a shared
+   library is that ADR's open item 6, since 2026-12-13): it looks up
    the Cognito user whose email is Ana's and, as there is none, creates it with the email marked verified
    and no message sent; then it creates her `identities` row with `create_identity`, so her `personId` is
    derived from her `identityId`. Then it writes, in one transaction: the member (`orgId` / `personId`,
-   `invited`, with `invitationId` and `invitedAt`), its invitation (keyed by `tokenHash`, seven days to
+   `INVITED`, with `invitationId` and `invitedAt`), its invitation (keyed by `tokenHash`, seven days to
    accept) and its team memberships (ADR-012 decisions 11 and 15). The token is HMAC-SHA-256 of the
    `invitationId` under the module's secret; only its SHA-256 is stored. It answers `201` with Ana's
    `personId`.
@@ -146,12 +147,12 @@ appears for the case of an invitee who already has an account, which the diagram
 
 12. The web sends `POST /v1/invitations/{token}/accept`, a person-scoped route with no `X-Org`. The
     session authorizer's context carries `identityId`, `personId`, `email` and `emailVerified`.
-13. organizations hashes the token and reads the invitation: it must be `pending`, unexpired and not
-    `superseded`, its `personId` must be the caller's, and the context's verified email must equal the
+13. organizations hashes the token and reads the invitation: it must be `PENDING`, unexpired and not
+    `SUPERSEDED`, its `personId` must be the caller's, and the context's verified email must equal the
     invited address. Then, in one transaction (ADR-012 decision 15):
-    - the member gets `status: active`, conditioned on `status = invited`;
-    - `memberships[personId, orgId]` is created with the member's `role`;
-    - the invitation is marked `accepted`;
+    - the member gets `status: ACTIVE`, conditioned on `status = INVITED`, which is what admits them in
+      the authorizers (there is no `memberships` item since 2026-12-12);
+    - the invitation is marked `ACCEPTED`;
     - the organization's `activeMemberCount` grows by one, conditioned on its `maxPeople`, the plan's
       limit copied from `subscription.changed`.
 14. organizations answers `200` with the organization's slug, and the web opens `/org/<slug>`.
@@ -165,7 +166,7 @@ appears for the case of an invitee who already has an account, which the diagram
 | 5–8  | Cognito managed login and `/oauth2/token`                                         | temporary password, new password, verified email, tokens           | client secret + PKCE                                      |
 | 9    | read the invitation (route name open)                                             | token → organization name, member's name, email and title          | cookie; person-scoped                                     |
 | 11   | `POST /v1/people` (person)                                                        | name → `personId`                                                  | cookie; identity-only                                     |
-| 12   | `POST /v1/invitations/{token}/accept` (organizations)                             | token → membership; slug                                           | cookie; context with `email`, `emailVerified`             |
+| 12   | `POST /v1/invitations/{token}/accept` (organizations)                             | token → active member; slug                                        | cookie; context with `email`, `emailVerified`             |
 
 Route definitions are the services' public interface and are referenced from [`repos.md`](../repos.md)
 once they exist; nothing is copied here.
@@ -176,8 +177,8 @@ once they exist; nothing is copied here.
   member's key exists and no member is created (ADR-012 decision 11, amended 2026-11-22; a key since
   2026-12-11):
   - a member who joined, or is inactive: nothing is sent; the form says "already a member";
-  - an `invited` member who has not joined: the invitation is sent again with a new token, and the
-    previous one is marked `superseded`, so its link stops working;
+  - an `INVITED` member who has not joined: the invitation is sent again with a new token, and the
+    previous one is marked `SUPERSEDED`, so its link stops working;
   - a member held by the tour: their invitation is sent, as at the end of the tour.
 - **A resend within 24 hours** of the member's last invitation: refused with `409`
   `invitation_recently_sent` and the time the next one is allowed (decided 2026-11-23).
@@ -213,7 +214,8 @@ once they exist; nothing is copied here.
   context, invitations and the derived token, members and joining.
 - [ADR-019](../decisions/ADR-019-notifications-module-command-queue-ses.md): how the email is sent.
 - [ADR-017](../decisions/ADR-017-function-granularity-and-cross-boundary-communication.md) decisions 4
-  and 6j: events from the table stream; identities created through the shared `auth` library.
+  and 6j: events from the table stream; identities created with the `auth` code (no shared library until
+  the mobile app, decided 2026-12-13).
 - [`flows/onboarding.md`](onboarding.md): registration and the person step, which this flow reuses.
 
 ## Sources

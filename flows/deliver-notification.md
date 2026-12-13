@@ -2,7 +2,7 @@
 type: flow
 scope: system-wide
 section_path: arc42/§6-runtime
-last_updated: 2026-11-23
+last_updated: 2026-12-13
 status: needs-review
 tags:
   [notifications, email, ses, sqs, eventbridge, idempotency, deliveries, target]
@@ -67,16 +67,16 @@ module, which emails member invitations ([`flows/invite-and-join.md`](invite-and
    `attribute_not_exists(requestId)`, the `requestId` being the idempotency key. If the item exists,
    the command was already handled and is skipped.
 4. **It sends.** It calls SES `SendEmail` with the template, the module's configuration set and the
-   tags `requestId` and `type`, and records `sesMessageId` and `status: sent`.
+   tags `requestId` and `type`, and records `sesMessageId` and `status: SENT`.
    - SES answers `Throttling`: the message returns to the queue as a failed batch item and is retried
      later.
-   - SES rejects it permanently: the delivery is marked `failed` and not retried.
+   - SES rejects it permanently: the delivery is marked `FAILED` and not retried.
 5. **SES delivers the email** to the recipient's mailbox.
 6. **SES reports the outcome.** The configuration set publishes sends, deliveries, bounces, complaints,
    rejections and rendering failures to the account's default EventBridge bus. A rule of the module
    sends them through SQS to `track-delivery` (decision 6).
 7. **`track-delivery` updates the record.** It finds the `deliveries` item by the `requestId` tag and
-   sets `delivered`, `bounced` or `complained`. SES's account-level suppression list keeps a bounced or
+   sets `DELIVERED`, `BOUNCED` or `COMPLAINED`. SES's account-level suppression list keeps a bounced or
    complaining address from being mailed again.
 8. **A message that fails five times** moves to the dead-letter queue, and an alarm fires. Once the cause
    is fixed, a redrive returns the messages to the queue; none is lost.
@@ -97,7 +97,7 @@ module, which emails member invitations ([`flows/invite-and-join.md`](invite-and
 - **SES throttling**: back-pressure through the queue; the dispatcher's concurrency bounds the rate.
 - **A bounce or a complaint**: recorded on the delivery. How the members screen shows a bounced
   invitation is ADR-019 open item 1.
-- **A template fails to render**: SES reports a rendering failure, recorded as `failed`.
+- **A template fails to render**: SES reports a rendering failure, recorded as `FAILED`.
 - **Personal data**: `deliveries` stores no email address, and the logger redacts message bodies.
 
 ## Related Decisions
