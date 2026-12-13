@@ -60,7 +60,10 @@ A value moves between the two states any number of times. It is never deleted.
   decision 9): Work — Ownership, Customer first, Teamwork, Bold ideas, Integrity; Sports and esports —
   Effort, Team play, Good comms, Leadership, Clutch moment; Education — Helping out, Curiosity,
   Perseverance, Teamwork, Great idea; Community and personal — Showing up, Kindness, Initiative,
-  Generosity, Teamwork. Whether they arrive active is open (BDR-001 open item 1).
+  Generosity, Teamwork. Whether they arrive active is open (BDR-001 open item 1). Their codes, English
+  names and descriptions are constants of the catalogue module (AVL-75), in
+  `${AVILA_REPOS_ROOT}/cdk-modulith-core/modules/catalog/src/modulith_core/catalog/domain/model/catalog.py`;
+  the web translates them by code.
 - Creating values is unlimited; activating one is allowed only while the organization's active values are
   below `maxActiveValues` — enforced by a counter in the kudos settings, changed in the same transaction.
 - Lowering `maxActiveValues` below the number of active values is allowed: the interface warns, no value

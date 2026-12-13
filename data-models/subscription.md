@@ -40,19 +40,19 @@ features); Cedar reads its `status` to refuse a suspended customer.
 
 ## Key Fields
 
-| Field                     | Business Meaning                                                                            | Constraints                                                                                 |
-| ------------------------- | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| `orgId`                   | The organization it is for — the table's key: one current subscription per organization     | Required; partition key                                                                     |
-| `subscriberId`            | The subscriber that holds it, an individual or a legal entity                               | Required (since 2026-12-11); GSI `bySubscriber` lists a subscriber's subscriptions          |
-| `subscriptionId`          | The subscription's own identifier, for history and events                                   | Required; ULID; changes when a new subscription replaces the current one                    |
-| `plan`                    | The product contracted, from the plan catalogue (`FREE`, `team`, …)                         | Required; must exist in `svc-subscriptions`' catalogue, which also holds each plan's limits |
-| `entitlements`, `version` | The plan's limits when it was taken (a snapshot), and a number that grows with every change | Required (since 2026-12-11); a later change of the catalogue does not touch the snapshot    |
-| `status`                  | The state of the subscription and, with it, of the customer                                 | Required; `ACTIVE` · `TRIALING` · `PAST_DUE` · `SUSPENDED` · `CANCELED`                     |
-| `startDate`               | When the current subscription started                                                       | Required; `YYYY-MM-DDTHH:mm:ss.sssZ`; for `FREE`, the organization's creation               |
-| `currentPeriodEnd`        | When the current paid or trial period ends                                                  | Null for an open-ended `FREE`; set for paid periods and trials                              |
-| `billingAccountId`        | The billing account that pays it, its subscriber's                                          | Null on `free`; it was `billingId` until 2026-12-11                                         |
-| `externalId`              | The subscription in the external payment engine                                             | Null on `FREE`; required on a paid plan; no provider name in the attribute                  |
-| `createdAt`, `updatedAt`  | Creation and last change                                                                    | `YYYY-MM-DDTHH:mm:ss.sssZ`                                                                  |
+| Field                     | Business Meaning                                                                            | Constraints                                                                                    |
+| ------------------------- | ------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `orgId`                   | The organization it is for — the table's key: one current subscription per organization     | Required; partition key                                                                        |
+| `subscriberId`            | The subscriber that holds it, an individual or a legal entity                               | Required (since 2026-12-11); GSI `bySubscriber` lists a subscriber's subscriptions             |
+| `subscriptionId`          | The subscription's own identifier, for history and events                                   | Required; ULID; changes when a new subscription replaces the current one                       |
+| `plan`                    | The product contracted, from the plan catalogue (`FREE`, `TEAM`, …)                         | Required; must be a plan of the catalogue module, which also holds each plan's limits (AVL-75) |
+| `entitlements`, `version` | The plan's limits when it was taken (a snapshot), and a number that grows with every change | Required (since 2026-12-11); a later change of the catalogue does not touch the snapshot       |
+| `status`                  | The state of the subscription and, with it, of the customer                                 | Required; `ACTIVE` · `TRIALING` · `PAST_DUE` · `SUSPENDED` · `CANCELED`                        |
+| `startDate`               | When the current subscription started                                                       | Required; `YYYY-MM-DDTHH:mm:ss.sssZ`; for `FREE`, the organization's creation                  |
+| `currentPeriodEnd`        | When the current paid or trial period ends                                                  | Null for an open-ended `FREE`; set for paid periods and trials                                 |
+| `billingAccountId`        | The billing account that pays it, its subscriber's                                          | Null on `free`; it was `billingId` until 2026-12-11                                            |
+| `externalId`              | The subscription in the external payment engine                                             | Null on `FREE`; required on a paid plan; no provider name in the attribute                     |
+| `createdAt`, `updatedAt`  | Creation and last change                                                                    | `YYYY-MM-DDTHH:mm:ss.sssZ`                                                                     |
 
 ## State Lifecycle
 
@@ -77,7 +77,7 @@ one under `orgId`.
   free organization that goes paid gives its place back (since 2026-12-12).
 - No billing account and no `externalId` exist on `FREE`; both appear at the first upgrade
   ([`data-models/billing-account.md`](billing-account.md)).
-- Plan limits are read from the catalogue by `plan`; the payment engine is never consulted for them.
+- Plan limits are read from the catalogue module by `plan`, through its internal client; the payment engine is never consulted for them.
 - Every change emits `subscription.changed` with `orgId`, `subscriberId`, `plan`, `status`, `entitlements`
   and `version`; consumers apply only a version newer than the one they hold.
 - A `SUSPENDED` or `CANCELED` status is enforced by Cedar in the business Lambdas, not by the API

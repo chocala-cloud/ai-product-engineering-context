@@ -42,10 +42,14 @@ related_docs:
 > of the first production rollout (AVL-49), and on 2026-12-01 from AVL-48 (`a619fa1`, pushed to `main`
 > without a pull request); awaiting a named human's curation (ADR-015). Verify every claim below before
 > relying on it. Updated on 2026-12-13 from the merged code for AVL-56 (`8943bf0`, `0405a43`):
-> production deploys wait for the owner's approval.
+> production deploys wait for the owner's approval. Updated on 2026-12-13 from AVL-75 and AVL-76,
+> documented as merged at the owner's request before their pull requests (`cdk-modulith-core#46` and
+> `#45`) merge; AVL-30's `#44` merged on 2026-12-13 (`7e237c9`), and its `organizations` module is not
+> described here yet.
 
 Implementation guidance for the **domain-services repository**: one repository of independent modules,
-today only `person`: AVL-23 removed the `identity` module once the BFF's auth component owned identities.
+today `person` and the catalogue module, `catalog` (AVL-75), with `organizations` (AVL-30); AVL-23 removed
+the `identity` module once the BFF's auth component owned identities.
 What it owns and its SSM contract are in [`repos.md`](../../repos.md); its modules, stacks and artifacts
 in [`repos/cdk-modulith-core/ARCHITECTURE.md`](ARCHITECTURE.md); the entity in
 [`data-models/person.md`](../../data-models/person.md). The repository's own rules are under
@@ -87,7 +91,7 @@ The table is in `${AVILA_REPOS_ROOT}/cdk-modulith-core/README.md`. What is not o
   `modulith_core/__init__.py`. Adding a module is the checklist in `${AVILA_REPOS_ROOT}/cdk-modulith-core/.claude/rules/modules.md`.
 - **Two stacks per module**: `ModulithCore<Module>Data-<env-slug>` holds the tables (deletion
   protection, point-in-time recovery, `RETAIN`) and `ModulithCore<Module>-<env-slug>` the functions,
-  queues and pipes.
+  queues and pipes. A module without tables has no data stack: `catalog` (AVL-75).
 - **Hexagonal inside each module**, enforced by `${AVILA_REPOS_ROOT}/cdk-modulith-core/.importlinter`:
   a pure domain, inbound and outbound sides that never see each other's ports, wiring only in
   `lambdas`, and `Modules are independent` across modules.
@@ -98,11 +102,13 @@ The table is in `${AVILA_REPOS_ROOT}/cdk-modulith-core/README.md`. What is not o
 - **A module registers its own routes** on the BFF's web API (AVL-20), reading
   `cdk-bff-subscriptions`'s `web-api/api-id` and `web-api/session-authorizer-id`, through
   `${AVILA_REPOS_ROOT}/cdk-modulith-core/infra/web_api_route.py`; the person module owns
-  `/v1/people/*`.
+  `/v1/people/*`, and the catalog owns `/v1/values/*`, `/v1/plans/*` and the one route
+  `GET /v1/organizations/categories` (AVL-75).
 - **One HTTP function per module** (ADR-017 decision 6f): a Powertools `APIGatewayHttpResolver`
   routes the module's paths, and each controller returns a Powertools `Response`. The person module
   follows it: its function serves `POST /v1/people` and `GET /v1/people/me` (AVL-45), with one cached
-  port builder per use case over one shared `persons` table.
+  port builder per use case over one shared `persons` table. The catalog's function serves its three routes
+  from constants (AVL-75).
 - **Facts about the caller come from the authorizer context** (`requestContext.authorizer.lambda`), never
   from the body: `identityId` and `personId`. A missing, `null` or empty `personId` means "no person".
 - **Identifiers are ULIDs**; `personId` is derived from `identityId`
@@ -115,6 +121,10 @@ The table is in `${AVILA_REPOS_ROOT}/cdk-modulith-core/README.md`. What is not o
   with the body of the `201`, or `404` with `code: person_not_found`, so a caller can tell it from the
   HTTP API's own `404` for a route it lacks. A person of another identity at that id fails the
   invocation, as on creation.
+- **The catalogue is constants in code** (AVL-75): the categories, kinds, values and plans live in
+  `${AVILA_REPOS_ROOT}/cdk-modulith-core/modules/catalog/src/modulith_core/catalog/domain/model/catalog.py`, answered as bare arrays of codes and English names that the
+  web translates by code. A unit test fails when a kind could start with more values than its plan's
+  `maxValues`, so adding a value means raising the limit or narrowing the value.
 - **SSM paths are written inline** and pinned by exact-name tests, as in every repository here.
 - **The design rules are checked, not only read** (AVL-48): the rules under
   `${AVILA_REPOS_ROOT}/cdk-modulith-core/.claude/rules/design` name the check behind each one.
@@ -126,7 +136,10 @@ The table is in `${AVILA_REPOS_ROOT}/cdk-modulith-core/README.md`. What is not o
 
 ## Forbidden
 
-- **A module never imports another module** (import-linter `independence`).
+- **A module never imports another module** (import-linter `independence`), except through the callee's
+  `adapter/inbound/internal` client, called from the caller's `adapter/outbound/internal` adapter and
+  wired by its `lambdas`, with one `ignore_imports` line per edge. The catalog's `CatalogInternalClient`
+  (AVL-75) has no caller yet.
 - **A module never writes another module's table.**
 - **No CloudFormation exports**, no access keys (SSO profiles only), and no `deploy-prod` by anyone but
   the owner.
