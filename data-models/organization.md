@@ -98,9 +98,13 @@ what happens to members and data, are not decided.
 ## Where It Lives
 
 Owned by `svc-organizations` (a module of the domain-services repository `cdk-modulith-core`, built by AVL-30), in the DynamoDB table
-`organizations` (partition key `orgId`, GSI `byParent`, a stream that feeds `organization.created`), the
+`organizations` (partition key `orgId`, a stream that feeds `organization.created`; the GSI `byParent`
+comes with holdings), the
 slug registry `organizationSlugs` (partition key `slug`; `orgId`, `status` `TAKEN` or `RETIRED`,
 `retiredAt`, `ttl`; read by the authorizers to resolve `X-Org`) and `subscriberCounters` (partition key
 `subscriberId`; `freeOrganizationsCount`, `maxFreeOrganizations`), following
 [`patterns/dynamodb-table-per-entity.md`](../patterns/dynamodb-table-per-entity.md). Created by
-`POST /v1/organizations`; read by both API authorizers to resolve holdings.
+`POST /v1/organizations`; the authorizers will read it to resolve `X-Org` and holdings (AVL-18). Built
+by AVL-30 (`cdk-modulith-core` `7e237c9`): its creation writes `freeOrganizationsCount` only, so with no
+`maxFreeOrganizations` on the counter the condition fails at a subscriber's second free organization,
+which is today's number (1).

@@ -127,7 +127,8 @@ The phone field and the done page were dropped from the screens (ADR-013).
 - **`subscriptions` web app** (`web-subscriptions`) — Next.js middleware and screens; proxies `/api/*`.
 - **`lambda-auth` and the session authorizer** (`cdk-bff-subscriptions`).
 - **The auth component** (`cdk-bff-subscriptions`, the former `svc-identity`), **`svc-person`** (the
-  `person` module of `cdk-modulith-core`) and **`svc-organizations`** (not built) — the owners of
+  `person` module of `cdk-modulith-core`) and **`svc-organizations`** (the `organizations` module, built
+  by AVL-30 without invitations) — the owners of
   identities, persons, and organizations / members / invitations.
 
 ## Repositories Involved
@@ -260,7 +261,7 @@ associated and inserts the origin header.
 | ---- | -------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- | ------------------------------------------ |
 | 2–4  | Cognito `/oauth2/authorize`, `/oauth2/token` ([`integrations/amazon-cognito.md`](../integrations/amazon-cognito.md)) | authorization code, tokens (read once)                                                      | client secret + PKCE                       |
 | 5    | the auth component's `identities` (in-process, `cdk-bff-subscriptions`)                                              | `sub`, `email`, `email_verified` → `identityId` with its derived `personId`                 | `lambda-auth`'s own table                  |
-| 7    | `GET /v1/people/me` (`svc-person`), `GET /v1/people/me/organizations` (target)                                       | person presence; the person's organizations                                                 | session cookie                             |
+| 7    | `GET /v1/people/me` (`svc-person`), `GET /v1/people/me/organizations` (AVL-30)                                       | person presence; the person's organizations                                                 | session cookie                             |
 | 8    | `POST /v1/people`                                                                                                    | name → `personId`; no event                                                                 | cookie; context `{ identityId, personId }` |
 | 10   | `POST /v1/organizations`                                                                                             | name, slug, kind and its details, time zone → the organization; company admin member; event | cookie; context `{ identityId, personId }` |
 | 12   | `POST /v1/members`                                                                                                   | name, email, role, teams → member and invitation; email from the stream                     | cookie + `X-Org`; administrator role       |

@@ -98,7 +98,7 @@ create it in their first session.
 
 ## Where It Lives
 
-Owned by `svc-organizations` (a module of the domain-services repository `cdk-modulith-core`, not created yet), in the DynamoDB table
+Owned by `svc-organizations` (the organizations module of `cdk-modulith-core`, built by AVL-30 without invitations; they come with AVL-71), in the DynamoDB table
 `invitations` (partition key `tokenHash`, GSI `byOrg` for the pending list, TTL on `ttl`), following
 [`patterns/dynamodb-table-per-entity.md`](../patterns/dynamodb-table-per-entity.md). Written by
 adding a member and accepting; the email leaves asynchronously, from the table's stream.

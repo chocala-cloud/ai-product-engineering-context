@@ -149,41 +149,46 @@ is SSM Parameter Store, and each resource is owned by the repository that contro
 ### `cdk-modulith-core`
 
 - **Responsibility:** The **domain-services repository**: one repository, independent modules. It exists
-  on GitHub as `chocala-cloud/cdk-modulith-core` (`main` at `a619fa1`, read on 2026-12-01; built under
-  AVL-5, AVL-20, AVL-21, AVL-23, AVL-24, AVL-32, AVL-45 and AVL-48; AVL-75 and AVL-76 documented as merged
-  on 2026-12-13, before their pull requests merge) and holds the `person` module, the catalogue module
-  `catalog` (AVL-75) and `organizations` (AVL-30); AVL-23 removed the `identity` module once the BFF owned
+  on GitHub as `chocala-cloud/cdk-modulith-core` (`main` at `ebe5f03`, read on 2026-12-13; built under
+  AVL-5, AVL-20, AVL-21, AVL-23, AVL-24, AVL-32, AVL-45, AVL-48, AVL-30, AVL-75 and AVL-76) and holds the
+  `person` module, `organizations` (AVL-30) and the catalogue module `catalog` (AVL-75); AVL-23 removed the `identity` module once the BFF owned
   identities. The other planned services (subscriptions, billing, kudos) become modules here
   ([ADR-012](decisions/ADR-012-organizations-resolved-by-authorizers.md) decision 12).
   - It is a `uv` workspace on Python 3.14, with one package per module under `modules/` and one CDK
-    stack pair per module (`ModulithCorePersonData-<env-slug>` and `ModulithCorePerson-<env-slug>`; the
-    catalog has only `ModulithCoreCatalog-<env-slug>`, since it has no table), plus
+    stack pair per module (`ModulithCorePersonData-<env-slug>` and `ModulithCorePerson-<env-slug>`,
+    `ModulithCoreOrganizationsData-<env-slug>` and `ModulithCoreOrganizations-<env-slug>`; the catalog has only `ModulithCoreCatalog-<env-slug>`, since it has no table), plus
     `ModulithCoreCloudWatch-<env-slug>` (a dashboard of every function, AVL-32) and
     `GithubAccessModulithCore-<env-slug>` (the GitHub Actions roles, AVL-24).
-  - The `persons` table has deletion protection, point-in-time recovery and `RETAIN`.
+  - Every table (`persons`; `organizations`, `organizationSlugs`, `members`, `subscriberCounters`) has
+    deletion protection, point-in-time recovery and `RETAIN`.
   - The `person` module serves its HTTP routes from **one function** with a Powertools router (AVL-20,
     ADR-017 decision 6f). Creating a person is one idempotent conditional write on the `personId` derived
     from the caller's `identityId` (AVL-21), and `GET /v1/people/me` reads it back with one strongly
     consistent read (AVL-45).
+  - The `organizations` module creates an organization, its slug, its first `ORG_ADMIN` member and its
+    free-organization count in one transaction, checks a slug, and lists a person's organizations, from
+    one function that reads the creator's person through the person module's internal client (AVL-30).
   - The `catalog` module serves the categories of group and their kinds, the values and the plans with
     their entitlements from constants in code, from one function with no data permission (AVL-75).
-  - Nothing links the two modules since AVL-21 (ADR-017 decision 6c): the `persons` stream, the pipe,
-    the `person.created` event, its queue and `link_person_to_identity` were removed, so the repository
-    publishes no event today.
+  - The `person` module emits no event since AVL-21 (ADR-017 decision 6c): the `persons` stream, the
+    pipe, the `person.created` event, its queue and `link_person_to_identity` were removed. The
+    `organizations` module emits `organization.created` from its table's stream through a pipe (AVL-30).
 - **Protocol / role:** It exposes no API of its own. The `person` module registers `POST /v1/people`
   (AVL-20) and `GET /v1/people/me` (AVL-45) on the BFF's web HTTP API, behind the session authorizer,
-  from the IDs the BFF publishes; the `catalog` module registers `GET /v1/organizations/categories`,
+  from the IDs the BFF publishes; the `organizations` module registers `POST /v1/organizations`,
+  `GET /v1/organizations/slugs/{slug}` and `GET /v1/people/me/organizations` (AVL-30), and the `catalog` module registers `GET /v1/organizations/categories`,
   `GET /v1/values` and `GET /v1/plans` the same way (AVL-75). CI runs on every pull request, and GitHub Actions deploys dev on every push to
   `main` and production from a `v*.*.*` tag, through GitHub OIDC (AVL-24); destructive changes are
   deployed by the owner from a workstation.
-- **Contract:** It publishes nothing in SSM since AVL-23, which removed the identity module's three
-  parameters (`identity/identities-table-arn`, `identity/create-identity-function-arn` and
-  `identity/get-identity-function-arn`); `person/create-person-function-arn` was removed by AVL-20. It
-  reads only the BFF's `web-api/api-id` and `web-api/session-authorizer-id` (no platform parameter since
-  AVL-23). The response bodies of its routes are defined in
+- **Contract:** Since AVL-30 it publishes `organizations/organizations-table-arn`,
+  `organizations/organization-slugs-table-arn` and `organizations/members-table-arn` for the authorizers
+  (from AVL-23, which removed the identity module's three parameters, until AVL-30 it published nothing).
+  It reads the BFF's `web-api/api-id` and `web-api/session-authorizer-id`, and `cdk-platform-infra`'s
+  `events/bus-arn` for the organizations pipe. The response bodies of its routes are defined in
   `${AVILA_REPOS_ROOT}/cdk-modulith-core/modules/person/src/modulith_core/person/adapter/inbound/http/person_body.py`,
-  the routes and their parameters in `${AVILA_REPOS_ROOT}/cdk-modulith-core/infra/stacks/person_stack.py`
-  and `${AVILA_REPOS_ROOT}/cdk-modulith-core/infra/stacks/catalog_stack.py`, the catalogue's content in
+  the routes and their parameters in `${AVILA_REPOS_ROOT}/cdk-modulith-core/infra/stacks/person_stack.py`,
+  `${AVILA_REPOS_ROOT}/cdk-modulith-core/infra/stacks/organizations_stack.py` (with the shape of
+  `organization.created`) and `${AVILA_REPOS_ROOT}/cdk-modulith-core/infra/stacks/catalog_stack.py`, the catalogue's content in
   `${AVILA_REPOS_ROOT}/cdk-modulith-core/modules/catalog/src/modulith_core/catalog/domain/model/catalog.py`,
   and module boundaries are checked by `${AVILA_REPOS_ROOT}/cdk-modulith-core/.importlinter`.
 
@@ -192,7 +197,7 @@ is SSM Parameter Store, and each resource is owned by the repository that contro
 
 ## Planned services (modules and repositories not built yet)
 
-The target architecture fixed on 2026-09-24 and the decisions of 2026-09-28/29 ([ADR-012](decisions/ADR-012-organizations-resolved-by-authorizers.md), [ADR-013](decisions/ADR-013-onboarding-user-driven-free-tier.md), [ADR-014](decisions/ADR-014-subscriptions-and-billing-boundary.md)) assign seven more code bases. Two of them are built: `svc-person` as the `person` module of `cdk-modulith-core`, and `svc-identity` as the auth component of `cdk-bff-subscriptions` (AVL-16), not as a module — the modulith's `identity` module was removed by AVL-23. Their rows below say what is built and what is still target (reconciled by AVL-29 on 2026-11-22). The catalogue module, added on 2026-12-12 ([ADR-014](decisions/ADR-014-subscriptions-and-billing-boundary.md) decision 9), is built too (AVL-75).
+The target architecture fixed on 2026-09-24 and the decisions of 2026-09-28/29 ([ADR-012](decisions/ADR-012-organizations-resolved-by-authorizers.md), [ADR-013](decisions/ADR-013-onboarding-user-driven-free-tier.md), [ADR-014](decisions/ADR-014-subscriptions-and-billing-boundary.md)) assign seven more code bases. Two of them are built: `svc-person` as the `person` module of `cdk-modulith-core`, and `svc-identity` as the auth component of `cdk-bff-subscriptions` (AVL-16), not as a module — the modulith's `identity` module was removed by AVL-23. Their rows below say what is built and what is still target (reconciled by AVL-29 on 2026-11-22). `svc-organizations` is built in part (AVL-30, 2026-12-13), and the catalogue module, added on 2026-12-12 ([ADR-014](decisions/ADR-014-subscriptions-and-billing-boundary.md) decision 9), is built too (AVL-75).
 
 **Where they live (decided 2026-10-18, replacing "one repository per stack" of 2026-09-29).**
 
@@ -210,7 +215,7 @@ The `svc-*` names below are service (package and stack) names, not repository na
 | **`svc-identity`**      | **Built as the auth component of `cdk-bff-subscriptions`** (AVL-16, AVL-17), not as a module: the `identities` table (the only place a Cognito `sub` is stored), the identity created in-process at the first login with its derived `personId`, the email and `emailVerified` of the ID token, and `GET /v1/identities/me`. The mobile entry's authorizer reuses the same `auth` library in-process ([ADR-017](decisions/ADR-017-function-granularity-and-cross-boundary-communication.md) 6j). Still target: linking a second sign-in method in Cognito on request.                                                                | Verification of Cognito's on-request linking (ADR-012 open item 3).                                     |
 | **`svc-person`**        | **Built** as the `person` module of `cdk-modulith-core`: the `persons` table, `POST /v1/people` and `GET /v1/people/me` (AVL-20, AVL-21, AVL-45). Updating one's own person is not named yet. Emits no event since AVL-21.                                                                                                                                                                                                                                                                                                                                                                                                           | Final name; the profile fields collected after onboarding (ADR-013).                                    |
 | **`svc-catalog`**       | **Built** as the `catalog` module of `cdk-modulith-core` (AVL-75): the categories of group and their kinds, the values and the plans with their `entitlements`, as constants in code, with no table; `GET /v1/organizations/categories`, `GET /v1/values`, `GET /v1/plans`; read by other modules through its internal client. Emits no event.                                                                                                                                                                                                                                                                                       | The order of a category's values; a table, once the content is edited without a deploy.                 |
-| **`svc-organizations`** | The `organizations`, `organizationSlugs`, `subscriberCounters`, `members` and `invitations` tables; `POST /v1/organizations`, `GET /v1/people/me/organizations` (it was `/v1/me/memberships` until 2026-12-11), the invitation routes; emits `organization.created` (`member.created` only once a consumer needs it, decided 2026-12-13). Publishes its table ARNs to SSM for both entries' authorizers.                                                                                                                                                                                                                             | Final name; the role vocabulary and `status` values (ADR-012 open items 1–2).                           |
+| **`svc-organizations`** | **Built in part** as the `organizations` module of `cdk-modulith-core` (AVL-30): the `organizations`, `organizationSlugs`, `subscriberCounters` and `members` tables, `POST /v1/organizations`, `GET /v1/organizations/slugs/{slug}` and `GET /v1/people/me/organizations` (it was `/v1/me/memberships` until 2026-12-11). Still target: the `invitations` table and the invitation routes (AVL-71); emits `organization.created` (`member.created` only once a consumer needs it, decided 2026-12-13). Publishes its table ARNs to SSM for both entries' authorizers.                                                               | Final name; the role vocabulary and `status` values (ADR-012 open items 1–2).                           |
 | **`svc-subscriptions`** | The `subscriptions` table (one current row per organization, keyed by `orgId`; `FREE` provisioned from `organization.created`), each subscription's `entitlements` read from the catalogue module, `GET /v1/subscription`; consumes `organization.created` and `billing.*`, emits `subscription.changed`. Exists from the first organization.                                                                                                                                                                                                                                                                                        | Where a plan change takes effect; history of replaced subscriptions (ADR-014 open items 2 and 4).       |
 | **`svc-billing`**       | The `billing` table (`externalId` to the payment engine's customer), checkout and portal sessions, the engine's webhook (signature-verified, idempotent), the engine's secrets; emits `billing.*` events. Created with the first paid plan.                                                                                                                                                                                                                                                                                                                                                                                          | The payment engine and its `integrations/` document (ADR-014 open item 1).                              |
 | **`svc-kudos`**         | The kudos tables (`kudos`, `likes`, `highFives`, `comments`, `values`, `kudosSettings`, `quotaUsage`, `memberStats`, `topKudos`, `processedEvents`); the kudos routes (send, feed, received and given, reactions, comments, values, kudos settings, rankings); the `organization.created` consumer that provisions the default kudos settings (10 kudos a month, and the starting values of the group's category read from the catalogue module); the stream consumer that precomputes rankings. Reads `members` read-only through the ARN `svc-organizations` publishes ([ADR-015](decisions/ADR-015-kudos-service-and-tables.md)). | Final name; route names and who administers values, settings and comments (ADR-015 open items 2 and 5). |

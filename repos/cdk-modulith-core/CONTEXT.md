@@ -42,13 +42,11 @@ related_docs:
 > of the first production rollout (AVL-49), and on 2026-12-01 from AVL-48 (`a619fa1`, pushed to `main`
 > without a pull request); awaiting a named human's curation (ADR-015). Verify every claim below before
 > relying on it. Updated on 2026-12-13 from the merged code for AVL-56 (`8943bf0`, `0405a43`):
-> production deploys wait for the owner's approval. Updated on 2026-12-13 from AVL-75 and AVL-76,
-> documented as merged at the owner's request before their pull requests (`cdk-modulith-core#46` and
-> `#45`) merge; AVL-30's `#44` merged on 2026-12-13 (`7e237c9`), and its `organizations` module is not
-> described here yet.
+> production deploys wait for the owner's approval. Updated on 2026-12-13 from the merged code for
+> AVL-30, AVL-75 and AVL-76 (`main` at `ebe5f03`).
 
 Implementation guidance for the **domain-services repository**: one repository of independent modules,
-today `person` and the catalogue module, `catalog` (AVL-75), with `organizations` (AVL-30); AVL-23 removed
+today `person`, `organizations` (AVL-30) and the catalogue module, `catalog` (AVL-75); AVL-23 removed
 the `identity` module once the BFF's auth component owned identities.
 What it owns and its SSM contract are in [`repos.md`](../../repos.md); its modules, stacks and artifacts
 in [`repos/cdk-modulith-core/ARCHITECTURE.md`](ARCHITECTURE.md); the entity in
@@ -97,18 +95,19 @@ The table is in `${AVILA_REPOS_ROOT}/cdk-modulith-core/README.md`. What is not o
   `lambdas`, and `Modules are independent` across modules.
 - **Events leave from the table stream**, never from application code: an EventBridge Pipe reads the
   stream's `INSERT`s, shapes the event and puts it on the platform bus; consumers read from SQS with a
-  dead-letter queue and report partial batch failures. No module publishes an event today: AVL-21
-  removed `person.created`, the only one.
+  dead-letter queue and report partial batch failures. The organizations module publishes
+  `organization.created`, carrying the organization (AVL-30); AVL-21 removed `person.created`.
 - **A module registers its own routes** on the BFF's web API (AVL-20), reading
   `cdk-bff-subscriptions`'s `web-api/api-id` and `web-api/session-authorizer-id`, through
   `${AVILA_REPOS_ROOT}/cdk-modulith-core/infra/web_api_route.py`; the person module owns
-  `/v1/people/*`, and the catalog owns `/v1/values/*`, `/v1/plans/*` and the one route
+  `/v1/people/*`, the organizations module `/v1/organizations/*` and the route
+  `GET /v1/people/me/organizations` inside the person's prefix (AVL-30), and the catalog owns `/v1/values/*`, `/v1/plans/*` and the one route
   `GET /v1/organizations/categories` (AVL-75).
 - **One HTTP function per module** (ADR-017 decision 6f): a Powertools `APIGatewayHttpResolver`
   routes the module's paths, and each controller returns a Powertools `Response`. The person module
   follows it: its function serves `POST /v1/people` and `GET /v1/people/me` (AVL-45), with one cached
   port builder per use case over one shared `persons` table. The catalog's function serves its three routes
-  from constants (AVL-75).
+  from constants (AVL-75), and the organizations function its three (AVL-30).
 - **Facts about the caller come from the authorizer context** (`requestContext.authorizer.lambda`), never
   from the body: `identityId` and `personId`. A missing, `null` or empty `personId` means "no person".
 - **Identifiers are ULIDs**; `personId` is derived from `identityId`
@@ -141,8 +140,8 @@ The table is in `${AVILA_REPOS_ROOT}/cdk-modulith-core/README.md`. What is not o
 
 - **A module never imports another module** (import-linter `independence`), except through the callee's
   `adapter/inbound/internal` client, called from the caller's `adapter/outbound/internal` adapter and
-  wired by its `lambdas`, with one `ignore_imports` line per edge. The catalog's `CatalogInternalClient`
-  (AVL-75) has no caller yet.
+  wired by its `lambdas`, with one `ignore_imports` line per edge. The first edge is organizations →
+  person (AVL-30); the catalog's `CatalogInternalClient` (AVL-75) has no caller yet.
 - **A module never writes another module's table.**
 - **No CloudFormation exports**, no access keys (SSO profiles only), and no `deploy-prod` by anyone but
   the owner.
