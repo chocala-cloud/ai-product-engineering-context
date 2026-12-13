@@ -2,7 +2,7 @@
 type: reference
 scope: repo:cdk-platform-infra
 section_path: arc42/§1-§5
-last_updated: 2026-12-06
+last_updated: 2026-12-13
 status: needs-review
 tags:
   [
@@ -48,6 +48,9 @@ related_docs:
 > 2026-12-01 from the merged code for AVL-47 (`d89e9fb`: tooling, architecture contracts and rules aligned
 > with `cdk-modulith-core`), for AVL-49. Which tag production runs is the repository's release tags'
 > answer, not this document's (ADR-018).
+>
+> Updated on 2026-12-13 from the merged code for AVL-56 (`2ed7296`, `8a18c32`) and the production deploy
+> role read from IAM that day: production deploys wait for the owner's approval.
 
 Repository root: `${AVILA_REPOS_ROOT}/cdk-platform-infra`.
 
@@ -116,6 +119,12 @@ Cognito User Pool in its own `PlatformAuth-<env-slug>` stack. Three stacks per a
   contracts behind `make lint-arch`, a branch-coverage floor of 100, and the two skills folded into the
   rules (see _Commands_ and _Conventions_). The pull request compared all twelve synthesised templates:
   only the CDK metadata's Python version differs.
+- **AVL-56** (`2ed7296`, `8a18c32`, 2026-12-07) applied
+  [ADR-022](../../decisions/ADR-022-production-releases-approved-by-the-owner.md): _Deploy PROD_'s deploy
+  job runs in the GitHub environment `production`, which waits for the owner's approval and accepts only
+  `v*.*.*` tags, and the production deploy role trusts only that environment's subject and the owner's
+  actor ID, no longer the tag's ref (`${AVILA_REPOS_ROOT}/cdk-platform-infra/infra/config/environments.py`).
+  The owner deployed `GithubAccessPlatform-production` by hand; IAM showed that trust on 2026-12-13.
 
 **Deployed — read from both accounts on 2026-10-12:** the six stacks exist (`UPDATE_COMPLETE`); the
 `cognito/domain` parameter is `auth.dev.chocala.cloud` / `auth.chocala.cloud` (custom domain on in both);
@@ -150,8 +159,9 @@ make mutation       # mutmut on infra/ (MUTANTS='infra.stacks.x*' to narrow)
 make synth          # cdk synth --quiet — needs NO AWS credentials
 ```
 
-GitHub Actions deploys dev on every push to `main` and production from a `v*.*.*` tag (AVL-27). A
-replacement or a deletion fails those runs, and the owner deploys it from a workstation — always `diff`
+GitHub Actions deploys dev on every push to `main` and production from a `v*.*.*` tag (AVL-27), once
+the owner approves the run in the environment `production` (AVL-56). A replacement or a deletion fails
+those runs, and the owner deploys it from a workstation — always `diff`
 first and read it; **prod before dev**, because the delegation record that makes `dev.chocala.cloud`
 resolve lives in the prod stack:
 
@@ -274,8 +284,11 @@ mutation procedure and the tests each change ships with. The ones a newcomer wou
   dependencies with Make targets.
 - **pre-commit** (`${AVILA_REPOS_ROOT}/cdk-platform-infra/.pre-commit-config.yaml`): basic hooks, `ruff
 check --fix`, `ruff format`, Prettier for YAML, JSON and Markdown, actionlint and zizmor for the
-  workflows, and two local checks: no workflow sets `environment:` (it would replace the ref in the OIDC
-  subject) and every deploy workflow carries `--require-approval destructive`.
+  workflows, and three local checks: only the production deploy sets `environment:`
+  (`no-workflow-environment`, since an environment replaces the ref in the OIDC subject and no role
+  trusts any other), the production deploy sets `environment: production`
+  (`production-deploy-waits-for-approval`, AVL-56), and every deploy workflow carries
+  `--require-approval destructive`.
 - **Worktrees**: `${AVILA_REPOS_ROOT}/cdk-platform-infra/.orca/new-worktree.sh` creates a
   `<type>/AVL-<n>-<summary>` branch under `.development/worktrees/` and runs
   `${AVILA_REPOS_ROOT}/cdk-platform-infra/.orca/setup-worktree.sh`, which copies the local-only files
@@ -285,14 +298,7 @@ check --fix`, `ruff format`, Prettier for YAML, JSON and Markdown, actionlint an
 
 ## Open questions for the curator
 
-1. Since AVL-27 the workflows deploy and `GithubAccessPlatform-<env-slug>` holds the OIDC roles, which
-   trust a ref and, in production, the owner as actor
-   (`${AVILA_REPOS_ROOT}/cdk-platform-infra/infra/config/github.py`). Since 2026-12-06 a `release-tags`
-   ruleset lets only the owner create the `v*.*.*` tag. ADR-022 adds the owner's approval in the
-   `production` environment once the production role trusts that environment's subject; until then the
-   tag still deploys at once — see
-   [`infrastructure/ci-cd-github-actions.md`](../../infrastructure/ci-cd-github-actions.md).
-2. The User Pool accepts **phone** as a sign-in alias, but `enable_sms_role=False` and SMS MFA is off, so
+1. The User Pool accepts **phone** as a sign-in alias, but `enable_sms_role=False` and SMS MFA is off, so
    a phone number cannot be verified by SMS; whether phone sign-in is meant for later is not recorded.
-3. The Amplify web ACL differs from [ADR-010](../../decisions/ADR-010-waf-per-entry.md) as drafted (an IP
+2. The Amplify web ACL differs from [ADR-010](../../decisions/ADR-010-waf-per-entry.md) as drafted (an IP
    **blocklist** instead of a dev allowlist, different rate limits, origin-verify modes); see that record.

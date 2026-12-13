@@ -2,7 +2,7 @@
 type: reference
 scope: repo:cdk-modulith-core
 section_path: arc42/§1-§5
-last_updated: 2026-12-01
+last_updated: 2026-12-13
 status: needs-review
 tags:
   [
@@ -41,7 +41,8 @@ related_docs:
 > merged code for AVL-23 and AVL-45 on 2026-11-22 (`main` at `ff97262`), on 2026-11-24 from the lessons
 > of the first production rollout (AVL-49), and on 2026-12-01 from AVL-48 (`a619fa1`, pushed to `main`
 > without a pull request); awaiting a named human's curation (ADR-015). Verify every claim below before
-> relying on it.
+> relying on it. Updated on 2026-12-13 from the merged code for AVL-56 (`8943bf0`, `0405a43`):
+> production deploys wait for the owner's approval.
 
 Implementation guidance for the **domain-services repository**: one repository of independent modules,
 today only `person`: AVL-23 removed the `identity` module once the BFF's auth component owned identities.
@@ -61,8 +62,13 @@ The table is in `${AVILA_REPOS_ROOT}/cdk-modulith-core/README.md`. What is not o
   modules, but no test starts it since AVL-23 removed the only module that called Cognito.
 - **`make test-pkg`** runs each module's artifact in the arm64 Lambda image.
 - **GitHub Actions deploys** (AVL-24): CI on every pull request and push to `main`; a `cdk diff` of both
-  environments on every pull request; dev on every push to `main`; production from a `v*.*.*` tag. AWS
-  access is GitHub OIDC with no stored keys, and the trust policies are the gates.
+  environments on every pull request; dev on every push to `main`; production from a `v*.*.*` tag, once
+  the owner approves the deploy job in the GitHub environment `production` (AVL-56). AWS access is GitHub
+  OIDC with no stored keys. The development role trusts `main`; the production role trusts only the
+  owner's runs in `production`, never a ref
+  (`${AVILA_REPOS_ROOT}/cdk-modulith-core/infra/config/environments.py`), and a pre-commit hook keeps
+  `environment: production` on that job
+  ([`infrastructure/ci-cd-github-actions.md`](../../infrastructure/ci-cd-github-actions.md)).
 - **Destructive changes are deployed by hand**: the workflows run with `--require-approval destructive`,
   so a replacement or a deletion fails the run, and the owner runs `make deploy-dev` or
   `make deploy-prod` from a workstation. `make deploy-github-stack-dev|prod` deploys the roles CI runs as,
