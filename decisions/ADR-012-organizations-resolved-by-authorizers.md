@@ -221,6 +221,8 @@ related_docs:
 >   app, so how an invitation creates the invitee's identity is [ADR-023](ADR-023-members-are-persons-and-invitations-provision-the-identity.md) open item 6
 >   (decisions 3 and 11).
 > - **No `member.created` yet** (2026-12-13): it waits for its first consumer (decision 15).
+> - **`categories` and `slugs` are reserved slugs** (2026-12-13): they are static segments under
+>   `/v1/organizations/`, where AVL-75 put `GET /v1/organizations/categories` (decision 4).
 >
 > AI-drafted from the author's decisions; verify before relying on it (ADR-015).
 
@@ -332,7 +334,9 @@ Nothing of this exists as code on 2026-09-29: `cdk-bff-subscriptions`, `svc-iden
    2026-12-13) — so it reveals that a slug exists; that is accepted, since a slug is public in every URL, and the web API's stage throttles the route.
    A slug that breaks the rules (its length or its characters) has no status: it answers `400` with
    `slug_invalid`, in the check and in the creation. A reserved word answers `400` with `slug_reserved` in
-   the creation.
+   the creation. _Since 2026-12-13_ the reserved words include `categories` and `slugs`, the static
+   segments under `/v1/organizations/`, so a future `GET /v1/organizations/{slug}` never loses to them
+   (owner); the list lives in `${AVILA_REPOS_ROOT}/cdk-modulith-core/modules/organizations/src/modulith_core/organizations/domain/service/slug_service.py`.
    Creating a free organization also counts it on its subscriber (`subscriberCounters`, decision 5),
    conditioned on `freeOrganizationsCount < maxFreeOrganizations`, the free plan's number (1 today), so **a
    subscriber holds at most that many free organizations**; one more answers `403` with
