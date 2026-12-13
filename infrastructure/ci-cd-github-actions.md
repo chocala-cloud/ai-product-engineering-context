@@ -2,7 +2,7 @@
 type: infrastructure
 scope: system-wide
 section_path: arc42/§7-deployment
-last_updated: 2026-12-06
+last_updated: 2026-12-13
 status: needs-review
 tags:
   [
@@ -22,6 +22,7 @@ related_docs:
     infrastructure/README.md,
     decisions/ADR-005-prod-releases-via-deploy-prod-branch.md,
     decisions/ADR-006-github-actions-oidc-to-aws.md,
+    decisions/ADR-022-production-releases-approved-by-the-owner.md,
     infrastructure/aws-accounts-and-environments.md,
     infrastructure/frontend-hosting-amplify.md,
     repos/web-subscriptions/CONTEXT.md,
@@ -43,10 +44,14 @@ related_docs:
 > Updated on 2026-12-01 from the _Deploy PROD_ runs of all four repositories and the merged code for
 > AVL-47 (AVL-49); the summary and the constraints no longer describe the platform and the modulith as
 > they were before AVL-24 and AVL-27.
+>
+> Updated on 2026-12-13 from the merged code for AVL-56 (the three CDK repositories' `main`), the
+> `production` environments read through the GitHub API and the CDK production deploy roles read from IAM
+> that day: every production deploy now waits for the owner's approval.
 
 ## Summary
 
-Everything that moves `web-subscriptions` from a pull request to a running environment is a GitHub Actions workflow in that repository: **CI** validates every change, **Deploy DEV** previews and applies the dev CDK stack, and **Deploy PROD** releases production from a version tag — **with no approval step and no tag ruleset**: the organisation is on GitHub Free and the repository is private, so required reviewers (GitHub Enterprise) and rulesets or branch protection (GitHub Pro or Team) are unavailable; the release decision is the tag itself, and anyone with write access can push one. The three CDK repositories, `cdk-platform-infra`, `cdk-bff-subscriptions` and `cdk-modulith-core`, run their own CI, CDK diff, Deploy DEV and Deploy PROD workflows since AVL-24 and AVL-27, and released production from a tag for the first time on 2026-11-23 (see their section below). Workflows reach AWS only through OIDC-issued temporary credentials, per GitHub environment. This document is the deployment-pipeline view (arc42 §7): what runs when, with which permissions, and the GitHub-side settings the pipeline assumes. **All three `web-subscriptions` workflows have run against AWS** — verified on 2026-09-27 from CloudTrail in both accounts: the dev stack's change sets were executed from GitHub runners on every merge, and the first two production releases (`v0.1.0`, `v0.1.1`) deployed the prod stack and started the Amplify jobs under the prod deploy role's `GitHubActions` session ([`risks/aws-pipeline-never-executed.md`](../risks/aws-pipeline-never-executed.md), mitigated).
+Everything that moves `web-subscriptions` from a pull request to a running environment is a GitHub Actions workflow in that repository: **CI** validates every change, **Deploy DEV** previews and applies the dev CDK stack, and **Deploy PROD** releases production from a version tag that only the owner can create, once the owner approves the deploy in the GitHub environment `production` ([ADR-022](../decisions/ADR-022-production-releases-approved-by-the-owner.md)). Until 2026-12-06 the repository was private on GitHub Free, which offers neither rulesets nor required reviewers there, so the tag alone was the release decision and anyone with write access could push one ([ADR-005](../decisions/ADR-005-prod-releases-via-deploy-prod-branch.md), superseded). The three CDK repositories, `cdk-platform-infra`, `cdk-bff-subscriptions` and `cdk-modulith-core`, run their own CI, CDK diff, Deploy DEV and Deploy PROD workflows since AVL-24 and AVL-27, released production from a tag for the first time on 2026-11-23, and wait for the same approval since 2026-12-07 (AVL-56; see their section below). Workflows reach AWS only through OIDC-issued temporary credentials, per GitHub environment. This document is the deployment-pipeline view (arc42 §7): what runs when, with which permissions, and the GitHub-side settings the pipeline assumes. **All three `web-subscriptions` workflows have run against AWS** — verified on 2026-09-27 from CloudTrail in both accounts: the dev stack's change sets were executed from GitHub runners on every merge, and the first two production releases (`v0.1.0`, `v0.1.1`) deployed the prod stack and started the Amplify jobs under the prod deploy role's `GitHubActions` session ([`risks/aws-pipeline-never-executed.md`](../risks/aws-pipeline-never-executed.md), mitigated).
 
 ## Current State
 
@@ -79,10 +84,10 @@ Concurrency groups pull-request runs per ref (cancelling superseded ones) and se
 
 ### `Deploy PROD` — `${AVILA_REPOS_ROOT}/web-subscriptions/.github/workflows/deploy-prod.yml`
 
-Triggered by a tag matching `v*.*.*`, or manually with a choice of `all`, `landing` or `subscriptions`. A single `deploy-prod` concurrency group, never cancelled. Two jobs:
+Triggered by a tag matching `v*.*.*`, or manually with a choice of `all`, `landing` or `subscriptions`; the environment accepts only `v*.*.*` tags, so a manual run deploys only when started from a tag. A single `deploy-prod` concurrency group, never cancelled. Two jobs:
 
 1. **`Verify`** re-runs the whole `CI` workflow through `workflow_call`; nothing deploys if it fails.
-2. **`Deploy (PROD)`**, in the GitHub environment `production` — the only source of an OIDC token the prod deploy role trusts — with `contents: write` and `id-token: write`. **Nobody approves it**: the environment has no required reviewers (see _Configuration_). It then: force-pushes the workflow's commit to `refs/heads/deploy-prod` (the branch prod Amplify apps track, because a `RELEASE` job always builds a branch's latest commit); assumes the prod role; runs `cdk deploy` of the stacks matching `ChocalaWeb*-production` with `--require-approval never`; for each selected frontend reads its Amplify app ID from SSM `/avila-labs/production/web-subscriptions/chocala-web-<app>-production/amplify-app-id` and starts an Amplify `RELEASE` job on `deploy-prod`; and polls each job every 20 seconds until it reports `SUCCEED`, failing the workflow on `FAILED` or `CANCELLED`.
+2. **`Deploy (PROD)`**, in the GitHub environment `production` — the only source of an OIDC token the prod deploy role trusts — with `contents: write` and `id-token: write`. **It waits for the owner's approval**: the owner is the environment's required reviewer (see _Configuration_). Once approved, it: force-pushes the workflow's commit to `refs/heads/deploy-prod` (the branch prod Amplify apps track, because a `RELEASE` job always builds a branch's latest commit); assumes the prod role; runs `cdk deploy` of the stacks matching `ChocalaWeb*-production` with `--require-approval never`; for each selected frontend reads its Amplify app ID from SSM `/avila-labs/production/web-subscriptions/chocala-web-<app>-production/amplify-app-id` and starts an Amplify `RELEASE` job on `deploy-prod`; and polls each job every 20 seconds until it reports `SUCCEED`, failing the workflow on `FAILED` or `CANCELLED`.
 
 Dev frontends need no workflow step: Amplify's auto-build on `main` deploys them on merge ([`infrastructure/frontend-hosting-amplify.md`](../infrastructure/frontend-hosting-amplify.md)). Releases so far: `v0.1.0` and `v0.1.1` (2026-09-27) and `v0.1.2` on `1ea4057` (2026-10-12), the first after the AVL-4 rebuild; the new prod apps show three successful jobs each that day (Amplify API, 2026-10-12), not attributed to a workflow run here. Later releases are the repository's tags, not listed here ([ADR-018](../methodology/ADR-018-versioning-main-source-of-truth.md)).
 
@@ -90,22 +95,33 @@ Dev frontends need no workflow step: Amplify's auto-build on `main` deploys them
 
 `cdk-platform-infra` (AVL-27, `c480078`), `cdk-modulith-core` (AVL-24, `9bf1b37`) and
 `cdk-bff-subscriptions` (AVL-5, hardened in `e1549ea` under AVL-27) run the same four workflows, read
-from the code on 2026-11-20:
+from the code on 2026-11-20, and for production on 2026-12-13:
 
-| Workflow      | Trigger                                      | What it does                                                                                                                                                       | AWS access                                                      |
-| ------------- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------- |
-| `CI`          | every pull request and push to `main`        | pre-commit (with actionlint and zizmor), mypy, import-linter where the repository has it, complexipy, coverage, synth; the packaging tests where there are Lambdas | none                                                            |
-| `CDK diff`    | every pull request                           | `cdk diff --method=template` of both environments, in the job summary                                                                                              | the diff role: read the repository's stacks only                |
-| `Deploy DEV`  | every push to `main`, or by hand from `main` | the tests, then `cdk deploy '<Prefix>*-development' --require-approval destructive`                                                                                | the deploy role, trusted for `refs/heads/main`                  |
-| `Deploy PROD` | a `v*.*.*` tag, or by hand from a tag        | the tests, a diff, then `cdk deploy '<Prefix>*-production' --require-approval destructive`                                                                         | the deploy role, trusted for `refs/tags/v*` pushed by the owner |
+| Workflow      | Trigger                                      | What it does                                                                                                                                                       | AWS access                                                                                      |
+| ------------- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------- |
+| `CI`          | every pull request and push to `main`        | pre-commit (with actionlint and zizmor), mypy, import-linter where the repository has it, complexipy, coverage, synth; the packaging tests where there are Lambdas | none                                                                                            |
+| `CDK diff`    | every pull request                           | `cdk diff --method=template` of both environments, in the job summary                                                                                              | the diff role: read the repository's stacks only                                                |
+| `Deploy DEV`  | every push to `main`, or by hand from `main` | the tests, then `cdk deploy '<Prefix>*-development' --require-approval destructive`                                                                                | the deploy role, trusted for `refs/heads/main`                                                  |
+| `Deploy PROD` | a `v*.*.*` tag, or by hand from a tag        | the tests, a diff, then `cdk deploy '<Prefix>*-production' --require-approval destructive`; the job that assumes the role waits for the owner's approval           | the deploy role, trusted only for the owner's runs in the environment `production`, never a ref |
 
-- **The gates live in AWS, and since 2026-12-06 in GitHub too.** The repositories are public, so GitHub
-  Free gives them rulesets and environment reviewers (see _GitHub settings_ below). Each repository has the
-  environment `production`, with the owner as reviewer, but no job declares it yet: ADR-022 decision 3
-  moves the production role to that subject first. Each repository's `GithubAccess<Repo>-<env-slug>` stack, deployed locally only, imports the account's
-  existing GitHub OIDC provider by ARN and creates `github-deploy-<repo>` and `github-diff-<repo>`; their
-  trust policies are the gates. No job declares `environment:`, because it would replace `ref:` in the
-  OIDC subject; a pre-commit hook rejects it.
+- **The gates live in GitHub and in AWS.** Since 2026-12-06 the repositories are public, so GitHub Free
+  gives them rulesets and environment reviewers (see _GitHub settings_ below). Each repository's
+  `GithubAccess<Repo>-<env-slug>` stack, deployed locally only, imports the account's existing GitHub OIDC
+  provider by ARN and creates `github-deploy-<repo>` and `github-diff-<repo>`; their trust policies are
+  the AWS-side gate. The development deploy role trusts `ref:refs/heads/main`.
+- **Production waits for the owner's approval** (AVL-56, merged on 2026-12-07). The production deploy job
+  declares `environment: production`, which requires the owner's approval and accepts only `v*.*.*` tags
+  (for example `${AVILA_REPOS_ROOT}/cdk-platform-infra/.github/workflows/deploy-prod.yml`). GitHub then
+  sends `…:environment:production` as the OIDC subject instead of the ref, and the production deploy role
+  trusts that subject and the owner's `actor_id`, never a ref
+  (`${AVILA_REPOS_ROOT}/cdk-platform-infra/infra/config/environments.py`; read from IAM on 2026-12-13 for
+  all three repositories). The tag check therefore lives in GitHub: the environment's tag policy and the
+  `release-tags` ruleset. In the modulith and the BFF the `test` job runs first and the deploy job waits
+  for the approval; in the platform, whose tests run in the deploy job, the approval comes first.
+- **Two pre-commit hooks keep it that way** in each repository
+  (`${AVILA_REPOS_ROOT}/cdk-platform-infra/.pre-commit-config.yaml`): `production-deploy-waits-for-approval`
+  requires `environment: production` in `deploy-prod.yml`, and `no-workflow-environment` rejects
+  `environment:` in every other workflow, because no role trusts any other environment.
 - **The deploy role may only assume the CDK bootstrap roles** of its account; the diff role may only read
   the repository's own stacks. Each repository's selector (`Platform*`, `ModulithCore*`,
   `BffSubscriptions*`) leaves out its access stack, so CI never deploys the roles it runs as.
@@ -169,19 +185,19 @@ The Amplify GitHub App must be installed on the organisation for the region and 
 Every Chocala repository is public
 ([BDR-006](../business-decisions/BDR-006-public-repositories-one-organization-per-product.md)).
 
-| Setting                  | Value                                                                                                                                                                                                                                                                                                            |
-| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Security                 | Private vulnerability reporting, secret scanning with push protection, Dependabot alerts and security updates                                                                                                                                                                                                    |
-| Merges                   | Squash or rebase only; the branch is deleted on merge                                                                                                                                                                                                                                                            |
-| Ruleset `main`           | A pull request with one approval, which repository admins may bypass through a pull request only; linear history; no force push or deletion; the repository's CI checks required. The CDK repositories require `Format, types, architecture, tests, synth`, `CDK diff (development)` and `CDK diff (production)` |
-| Ruleset `release-tags`   | In the four code repositories: only repository admins create, move or delete `v*` tags                                                                                                                                                                                                                           |
-| Environment `production` | In the four code repositories: the owner as required reviewer, `v*.*.*` tags only. Only `web-subscriptions` runs its deploy there today ([ADR-022](../decisions/ADR-022-production-releases-approved-by-the-owner.md))                                                                                           |
-| Organization             | Workflows from pull requests of external contributors wait for approval                                                                                                                                                                                                                                          |
+| Setting                  | Value                                                                                                                                                                                                                                                                                                                                                 |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Security                 | Private vulnerability reporting, secret scanning with push protection, Dependabot alerts and security updates                                                                                                                                                                                                                                         |
+| Merges                   | Squash or rebase only; the branch is deleted on merge                                                                                                                                                                                                                                                                                                 |
+| Ruleset `main`           | A pull request with one approval, which repository admins may bypass through a pull request only; linear history; no force push or deletion; the repository's CI checks required. The CDK repositories require `Format, types, architecture, tests, synth`, `CDK diff (development)` and `CDK diff (production)`                                      |
+| Ruleset `release-tags`   | In the four code repositories: only repository admins create, move or delete `v*` tags                                                                                                                                                                                                                                                                |
+| Environment `production` | In the four code repositories: the owner as required reviewer, _Prevent self-review_ off, `v*.*.*` tags only. Every production deploy job runs there, the three CDK repositories' since 2026-12-07 (AVL-56), so every production deploy waits for the owner's approval ([ADR-022](../decisions/ADR-022-production-releases-approved-by-the-owner.md)) |
+| Organization             | Workflows from pull requests of external contributors wait for approval                                                                                                                                                                                                                                                                               |
 
 ## Constraints
 
-- **In `web-subscriptions`, every path to an environment goes through a workflow with `environment:` set** (the CDK repositories gate on the `ref:` in the OIDC subject instead, above), so credentials and variables come from GitHub environments and the OIDC subject carries the environment name. A workflow that assumes an AWS role without an environment cannot be trusted by either deploy role.
-- **Prod deploys only from a `v*.*.*` tag or a manual dispatch from `main`**, and always through the `deploy-prod` branch. Nothing else may push to that branch. A `v*` tag is the release decision: never push one as a test.
+- **In `web-subscriptions`, every path to an environment goes through a workflow with `environment:` set** (the CDK repositories do so for production only; their development deploy and diff roles trust a ref or a pull request instead, above), so credentials and variables come from GitHub environments and the OIDC subject carries the environment name. A workflow that assumes an AWS role without an environment cannot be trusted by either deploy role.
+- **Prod deploys only from a `v*.*.*` tag**, pushed or dispatched by hand, and only once the owner approves the run in `production`; in `web-subscriptions` always through the `deploy-prod` branch. Nothing else may push to that branch. A `v*` tag starts a release: never push one as a test.
 - **`Verify` before every prod deploy** — the release workflow reuses `CI`; do not add a release path that skips it.
 - **`contents: read` by default**; raise permissions per job only where needed (`contents: write` to move `deploy-prod`, `id-token: write` to assume a role).
 - **Infrastructure changes are previewed on the pull request** (`cdk diff` in the job summary) before they are applied on merge; a new web stack is named `ChocalaWeb<Suffix>-<env-slug>` so the `ChocalaWeb*-<env-slug>` selector picks it up, or gets an equivalent pair of jobs. Prod shows no diff before deploying: run `diff:prod` locally before tagging.
@@ -191,6 +207,7 @@ Every Chocala repository is public
 
 ## Related Decisions
 
-- [ADR-005](../decisions/ADR-005-prod-releases-via-deploy-prod-branch.md): production releases from a dedicated `deploy-prod` branch, tag-driven, with write access and the `production` environment's branch and tag policy as the only gates on GitHub Free; dev auto-builds `main`.
+- [ADR-005](../decisions/ADR-005-prod-releases-via-deploy-prod-branch.md): production releases from a dedicated `deploy-prod` branch, tag-driven, with write access and the `production` environment's branch and tag policy as the only gates on GitHub Free; dev auto-builds `main`. Superseded by ADR-022 for the gate only.
+- [ADR-022](../decisions/ADR-022-production-releases-approved-by-the-owner.md): only the owner creates release tags, and the owner approves each production deploy in the environment `production`; the CDK production roles trust that environment, never a ref.
 - [ADR-006](../decisions/ADR-006-github-actions-oidc-to-aws.md): GitHub Actions assumes AWS roles through OIDC; no long-lived credentials.
 - [ADR-001](../decisions/ADR-001-separate-aws-accounts-per-environment.md): one deploy role and one GitHub environment per AWS account.

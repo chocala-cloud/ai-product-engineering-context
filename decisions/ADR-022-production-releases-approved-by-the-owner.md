@@ -2,7 +2,7 @@
 type: adr
 scope: system-wide
 section_path: arc42/§9-decisions
-last_updated: 2026-12-06
+last_updated: 2026-12-13
 status: proposed
 authors: []
 tags:
@@ -39,7 +39,8 @@ related_docs:
 
 > AI-drafted on 2026-12-06 from the owner's decision of that day and from the workflows and access stacks
 > of the four code repositories on their `main`. A named human must own this record, verify every claim
-> and fill **Authors** before it is accepted (ADR-015).
+> and fill **Authors** before it is accepted (ADR-015). _Next Steps_ updated on 2026-12-13 from the merged
+> code for AVL-56: every decision is applied.
 
 ## Overview
 
@@ -219,14 +220,28 @@ may create the tag.
 ## Open items before acceptance
 
 1. **Authors**, as ADR-015 requires.
-2. **Role ARNs.** Whether the CDK repositories move their role ARN to the environment's
-   `AWS_DEPLOY_ROLE_ARN` variable, as the web does (ADR-006 decision 4), or keep it in the workflow.
+2. **Role ARNs: resolved by the owner on 2026-12-13.** The CDK repositories keep their role ARN written
+   in the workflow (for example
+   `${AVILA_REPOS_ROOT}/cdk-platform-infra/.github/workflows/deploy-prod.yml`), as their workflow rules
+   require. They do not move it to the environment's `AWS_DEPLOY_ROLE_ARN` variable, as the web does
+   (ADR-006 decision 4).
 
 ## Next Steps
 
-- Apply decision 1 as each code repository goes public (AVL-50 phase 4).
-- Then decisions 2 to 4, one repository at a time, each with its own pull request and the owner's
-  deploys of the access stacks.
+All four decisions are applied. Read back on 2026-12-13 from the code on each `main`, the GitHub API and
+IAM in production:
+
+- **Decisions 1 and 4**, since 2026-12-06: the `release-tags` ruleset in the four code repositories, and
+  `web-subscriptions`'s environment with the owner as reviewer and `v*.*.*` tags only.
+- **Decisions 2 and 3**, in the three CDK repositories on 2026-12-07 (AVL-56), in the order decision 3
+  sets:
+  - each deploy job runs in `production` (`cdk-platform-infra#27`, `cdk-modulith-core#30`,
+    `cdk-bff-subscriptions#38`);
+  - one release per repository was approved by the owner and deployed;
+  - then the production roles dropped the ref subject (`cdk-platform-infra#30`, `cdk-modulith-core#32`,
+    `cdk-bff-subscriptions#42`). IAM shows each trusting only `…:environment:production` and the owner's
+    `actor_id`.
+- **Left before acceptance:** open item 1, the authors.
 
 ## References
 

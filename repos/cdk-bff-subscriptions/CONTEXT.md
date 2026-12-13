@@ -2,7 +2,7 @@
 type: reference
 scope: repo:cdk-bff-subscriptions
 section_path: arc42/§1-§5
-last_updated: 2026-12-01
+last_updated: 2026-12-13
 status: needs-review
 tags:
   [
@@ -45,7 +45,8 @@ related_docs:
 > 2026-11-22 (`main` at `f194fa2`), and on 2026-12-01 for AVL-49 from the merged code for AVL-47
 > (`f350fb8`: the rules and the five test layers of `cdk-modulith-core`) and the first production
 > rollout's lessons; awaiting a named human's curation (ADR-015). Verify every claim below before
-> relying on it.
+> relying on it. Updated on 2026-12-13 from the merged code for AVL-56 (`fad7910`, `42721c5`):
+> production deploys wait for the owner's approval.
 
 Implementation guidance for the **web entry of the platform API**: the HTTP API behind the Amplify
 `/api/*` proxy, the `auth` function (`lambda-auth`: OAuth 2.0 code + PKCE against Cognito managed login
@@ -68,7 +69,11 @@ The full table is `${AVILA_REPOS_ROOT}/cdk-bff-subscriptions/README.md`. What is
   artifact fail instead of skip). `make coverage` includes the integration layer, so it needs Docker too.
 - **The GitHub roles are local only**: `make deploy-github-stack-dev` and `make deploy-github-stack-prod`
   deploy `GithubAccessBffSubscriptions-<env-slug>`; no workflow touches it. Since AVL-47 both build the
-  Lambda artifact first, because the synth needs `dist/web/package`.
+  Lambda artifact first, because the synth needs `dist/web/package`. Since AVL-56 the production deploy
+  role trusts only the owner's runs in the GitHub environment `production`, never a ref
+  (`${AVILA_REPOS_ROOT}/cdk-bff-subscriptions/infra/config/environments.py`), so every production deploy
+  waits for the owner's approval
+  ([`infrastructure/ci-cd-github-actions.md`](../../infrastructure/ci-cd-github-actions.md)).
 - **`make migrate-identities-dev|prod` is not part of any rollout**: it copies identities from the
   modulith's old table (AVL-16), but the owner confirmed on 2026-11-22 that no migration was needed, so it is not run; the production rebuild of 2026-11-23 did not run it either. It still reads the modulith's
   `identity/identities-table-arn`, which left the modulith's code with AVL-23, until
