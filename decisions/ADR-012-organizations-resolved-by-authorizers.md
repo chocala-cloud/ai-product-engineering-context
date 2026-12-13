@@ -288,7 +288,8 @@ Nothing of this exists as code on 2026-09-29: `cdk-bff-subscriptions`, `svc-iden
    ([`patterns/dynamodb-table-per-entity.md`](../patterns/dynamodb-table-per-entity.md)). _Since
    2026-12-12_ **every constant, enum value and status is upper case** (`ORG_ADMIN`, `ACTIVE`, `TAKEN`,
    `FREE`, `DIRECT`), and **error codes lower case** (`slug_taken`). Code built before then follows in its
-   own tickets: the person's `status` (AVL-76) and the identity's `status` in `cdk-bff-subscriptions`.
+   own tickets: the person's `status` is `ACTIVE` since AVL-76, and the identity's `status` in
+   `cdk-bff-subscriptions` follows in AVL-81.
 3. **Identity is separate from person.** Cognito's `sub` appears in exactly one place, the `identities`
    table of the auth component in `cdk-bff-subscriptions` (it was `svc-identity` until AVL-16), keyed by
    the composite provider subject so that one `sub` maps to one identity only. **Registration creates an

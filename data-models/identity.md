@@ -43,16 +43,16 @@ the human provides their data. Nothing links them afterwards.
 
 ## Key Fields
 
-| Field             | Business Meaning                                                                | Constraints                                                                                                                         |
-| ----------------- | ------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `identityId`      | The identity's own identifier, referenced by sessions and audit                 | Required; ULID; never the `sub`                                                                                                     |
-| `providerSubject` | Which authenticated subject this is: provider, user pool and `sub` in one value | Required; unique — one `sub` maps to exactly one identity (it is the table's key)                                                   |
-| `personId`        | The person this identity belongs to, whether or not that person exists yet      | Derived from `identityId` and written once, at registration (since AVL-16); never changed                                           |
-| `username`        | The Cognito username used to look the user up                                   | Required; written at registration                                                                                                   |
-| `email`           | The email the person signed in with, as the ID token states it                  | Written at registration and rewritten at every login and revalidation (since AVL-17)                                                |
-| `emailVerified`   | Whether Cognito verified that email                                             | Same writes as `email`; only the boolean `true` counts as verified                                                                  |
-| `status`          | Whether this account may sign in                                                | `active` is the only value named; it becomes `ACTIVE` when `cdk-bff-subscriptions` applies the upper-case rule (ADR-012 decision 2) |
-| `createdAt`       | When it was registered                                                          | `YYYY-MM-DDTHH:mm:ss.sssZ`                                                                                                          |
+| Field             | Business Meaning                                                                | Constraints                                                                                                       |
+| ----------------- | ------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `identityId`      | The identity's own identifier, referenced by sessions and audit                 | Required; ULID; never the `sub`                                                                                   |
+| `providerSubject` | Which authenticated subject this is: provider, user pool and `sub` in one value | Required; unique — one `sub` maps to exactly one identity (it is the table's key)                                 |
+| `personId`        | The person this identity belongs to, whether or not that person exists yet      | Derived from `identityId` and written once, at registration (since AVL-16); never changed                         |
+| `username`        | The Cognito username used to look the user up                                   | Required; written at registration                                                                                 |
+| `email`           | The email the person signed in with, as the ID token states it                  | Written at registration and rewritten at every login and revalidation (since AVL-17)                              |
+| `emailVerified`   | Whether Cognito verified that email                                             | Same writes as `email`; only the boolean `true` counts as verified                                                |
+| `status`          | Whether this account may sign in                                                | `active` is the only value named; it becomes `ACTIVE` with AVL-81 in `cdk-bff-subscriptions` (ADR-012 decision 2) |
+| `createdAt`       | When it was registered                                                          | `YYYY-MM-DDTHH:mm:ss.sssZ`                                                                                        |
 
 ## State Lifecycle
 

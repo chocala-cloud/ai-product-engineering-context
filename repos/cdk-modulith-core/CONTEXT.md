@@ -125,6 +125,9 @@ The table is in `${AVILA_REPOS_ROOT}/cdk-modulith-core/README.md`. What is not o
   `${AVILA_REPOS_ROOT}/cdk-modulith-core/modules/catalog/src/modulith_core/catalog/domain/model/catalog.py`, answered as bare arrays of codes and English names that the
   web translates by code. A unit test fails when a kind could start with more values than its plan's
   `maxValues`, so adding a value means raising the limit or narrowing the value.
+- **Enum values are upper case** (ADR-012 decision 2): the person's `status` is `ACTIVE` since AVL-76.
+  Persons stored before it hold `active`, so the repository reads the stored value with `.upper()` until
+  the owner's one-off rewrite has run in both accounts; a follow-up removes that read.
 - **SSM paths are written inline** and pinned by exact-name tests, as in every repository here.
 - **The design rules are checked, not only read** (AVL-48): the rules under
   `${AVILA_REPOS_ROOT}/cdk-modulith-core/.claude/rules/design` name the check behind each one.
